@@ -1,0 +1,343 @@
+# Wallet USDC · Polygon Amoy
+
+Prototipo de wallet USDC en **Polygon Amoy (testnet)**. Cada usuario se registra con su email, obtiene una wallet propia y puede pedir USDC de prueba a una **tesorería** que administra la cuenta admin.
+
+> Todo funciona en **testnet**: los USDC y POL no tienen valor real.
+
+---
+
+## Definiciones
+
+| Término | Qué es |
+|---|---|
+| **Usuario** | Cualquier persona que se registra con su email. Privy le crea automáticamente una wallet embebida en Polygon Amoy. |
+| **Admin** | Usuario cuyo email está en `ADMIN_EMAILS`. Tiene acceso a `/admin`. |
+| **Tesorería** | Wallet desde la que salen los USDC del faucet. **Es la misma wallet de Privy de la cuenta admin** (`damian@sandler.com.uy` → `0x64Aa32E78CaAa86B6154dB5895C6465c38CFeDD5`). Se recarga manualmente. |
+| **Faucet interno** | Botón *Request* que envía USDC de prueba desde la tesorería a la wallet de un usuario. |
+| **Drip** | Cada envío individual del faucet. |
+| **USDC** | USDC de Circle en Amoy: `0x41E94Eb019C0762f9Bfcf9Fb1E58725BfB0e7582` (6 decimales). |
+| **POL** | Moneda nativa de Polygon. La tesorería la necesita para pagar el gas de cada envío. |
+
+### La cuenta admin es la tesorería
+- La wallet que el admin ve en su pantalla principal **es** la tesorería. Hay una sola wallet, así que el saldo es el mismo en la vista de usuario y en `/admin`.
+- El servidor firma los envíos con la clave privada de esa wallet, guardada en `TREASURY_PRIVATE_KEY`. La clave se obtuvo con **Export admin wallet key** en `/admin`, que abre una ventana segura de Privy.
+- `/admin` confirma esta relación: muestra *"The treasury is your admin wallet"* cuando la clave configurada coincide con la wallet del admin logueado.
+
+---
+
+## Vista de usuario (`/`)
+
+**Login**
+- Registro y login por **email con código OTP** (Privy). Es el único método habilitado.
+- Al primer login, Privy crea la wallet embebida del usuario en Polygon Amoy.
+
+**Pantalla de la wallet**
+- **Header**: título *Wallet* y avatar con iniciales. El avatar abre un menú con el email, la red y **Sign Out**.
+- **Wallet Address**: dirección abreviada, con el badge *Polygon Amoy* y el botón **Copy**.
+- **Balance**: saldo de USDC leído directamente de la red.
+  - **Send** abre el retiro a pesos colombianos por Bre-B (ver [Retiro a COP](#retiro-a-cop-vista-de-usuario)). Deshabilitado para la cuenta admin.
+  - **Receive** copia la dirección al portapapeles.
+  - **Sync Live Balance** vuelve a leer el saldo.
+- **Test Faucet** (solo para usuarios que **no** son admin):
+  - **Request** envía un drip de USDC desde la tesorería.
+  - Muestra cuánto le queda al usuario en las últimas 24 h, por ejemplo *0.97 of 1 USDC left today*.
+  - Muestra el progreso con spinner y barra: *Sending transaction…* → *Confirming on Polygon… Ns* (con link a la transacción) → *Received 0.01 USDC*.
+  - Si la confirmación tarda más de 2 minutos, avisa que va a llegar y deja el link a Polygonscan. Nunca la muestra como fallida por una demora.
+  - Al confirmarse, actualiza el saldo.
+  - Si se alcanzó el límite, el botón se deshabilita e indica cuándo vuelve a estar disponible.
+- **View on Polygonscan**: abre la wallet en `amoy.polygonscan.com`.
+- **Last transactions**: los últimos 3 movimientos, con tipo, descripción, estado, monto, antigüedad y link a la transacción. Se actualiza solo mientras haya algo en curso.
+  - **Deposit** (+): entra USDC a la wallet. Para un usuario: lo recibido del faucet.
+  - **Transfer** (−): sale USDC de la wallet. Para un usuario: cada retiro a COP (*Sent (sandbox)*, *Processing*, *Failed*…).
+  - Para la cuenta admin (tesorería) es al revés: lo que manda el faucet es Transfer, y lo que llega de los retiros es Deposit.
+  - Solo muestra movimientos hechos por la app. No incluye transferencias externas, como el faucet de Circle.
+
+**Si el usuario es admin**
+- Junto a *Wallet* aparece el label **Admin**, que lleva a `/admin`. El menú del avatar incluye *Admin · Treasury*.
+- La tarjeta **Test Faucet** no se muestra y **Send** queda deshabilitado. La tesorería no se fondea a sí misma ni retira; la API también lo rechaza (`403`).
+
+---
+
+## Retiro a COP (vista de usuario)
+
+El usuario toca **Send**, convierte USDC en pesos colombianos y los envía a una llave **Bre-B**. Hoy funciona con el **simulador de Mural**: no se entregan pesos reales.
+
+**Pasos en la pantalla** (pantalla completa, con la acción principal siempre abajo)
+1. **Monto y destinatario**:
+   - Monto grande en USDC, con botón *Max*.
+   - Llave Bre-B. Al verificarla muestra el **titular** como destinatario.
+   - **No pide datos del destinatario** (ni nombre ni dirección): con Bre-B la llave identifica a quién se le paga.
+   - Botón **Continue**.
+2. **Revisión**: COP estimados, comisiones, tasa y aviso de que la tasa final se fija al ejecutar. El gas lo cubre la app. Botón **Confirm & send**.
+3. **Confirmación**: Privy muestra *Confirm transfer* con el monto y el destinatario, y el botón *Confirm & send*. Por debajo, el usuario firma una **autorización de transferencia**, sin gas ni POL.
+4. **En curso**: solo el estado arriba (anillo animado, monto en COP, destinatario y barra con el paso actual) y la **línea de tiempo**: *Payout created* → *USDC sent* → *Deposit confirmed on Polygon* → *Converted to COP* → *Sent via Bre-B*.
+5. **Éxito**: check verde animado, el **recibo** (monto, lo que recibe el destinatario, tasa, comisiones, gas, llave, transacción con *Copy* y fecha) y **Download receipt**, que descarga un **comprobante PDF**.
+6. **Falla**: ícono rojo, motivo (y *"No funds left your wallet"* si corresponde) y la línea de tiempo marcando el paso donde se cortó.
+
+Mientras el servidor trabaja (cotizar, preparar o enviar la transferencia), se muestra una pantalla completa **Processing…** con el detalle del paso. No aparece mientras está abierta la ventana de confirmación de Privy.
+
+**Cómo se mueve el dinero**
+- USDC de Circle implementa **EIP-3009** (`transferWithAuthorization`). El servidor arma la autorización (desde la wallet del usuario, hacia la dirección de depósito del proveedor, por el monto exacto, válida 15 minutos y con un nonce único).
+- El usuario la firma. El servidor verifica la firma y la **tesorería la envía a la red pagando el gas**. El contrato vuelve a verificar la firma, así que nadie puede cambiar el destino ni el monto, y la misma firma no se puede usar dos veces.
+- En el simulador, la dirección de depósito es la **tesorería**: los USDC de prueba vuelven a ella. Cuando el depósito se confirma on-chain, se acredita en la cuenta simulada.
+
+**Estados de un retiro**
+
+`quoted` → `payout_created` → `awaiting_deposit` → `deposit_confirmed` → `executed_pending` → `completed` | `failed`
+
+- **El payout se crea antes del depósito.** Si el proveedor lo rechaza (términos, documentación, monto mínimo o datos del destinatario), el usuario todavía no movió fondos.
+- El depósito se rastrea por hash, igual que el faucet. Se da por acreditado cuando el saldo del proveedor **subió** al menos el monto respecto de antes del envío (no "saldo ≥ monto", porque el sandbox regala 100 USDC).
+- El payout se ejecuta en modo flexible: se ejecuta aunque la tasa haya cambiado.
+- Con `PENDING_IS_SUCCESS=true` (default, solo testnet), un pago fiat `pending` se muestra como **Sent (sandbox)**.
+- `on_hold` y *refund in progress* siguen en `executed_pending` con un aviso. `refunded`, `failed` y `canceled` pasan a `failed` con el motivo.
+- Si algo falla **después** del depósito, el motivo indica que el depósito se recibió y requiere reembolso manual.
+- Los estados avanzan cada vez que se consulta el retiro. Las consultas simultáneas no ejecutan el payout dos veces.
+
+**Datos del destinatario**: la API de Mural exige nombre, apellido y `physicalAddress` en todo destinatario individual, también en Bre-B. Como la app no los pide:
+- **Nombre y apellido** salen del **titular registrado** que devuelve la validación de la llave Bre-B (`recipientFromHolder` en `withdrawals/flow.ts`). La primera palabra es el nombre y el resto el apellido. Nunca se toman del cliente.
+- **Dirección**: el adaptador manda una genérica en Colombia (`DEFAULT_RECIPIENT_ADDRESS` en `mural/mapping.ts`).
+- Falta confirmar con Mural si acepta ambos.
+
+**Validaciones antes de mover fondos**: monto positivo con 2 decimales como máximo, llave existente, cotización disponible, monto mínimo del proveedor y saldo on-chain suficiente.
+
+---
+
+## Vista admin de tesorería (`/admin`)
+
+Accesible solo para emails en `ADMIN_EMAILS`. Cualquier otro usuario ve *"Your account is not in ADMIN_EMAILS"*, y la API responde `403`.
+
+- **Estado de la tesorería**: indica si la clave configurada corresponde a la wallet del admin. Si no corresponde, muestra los pasos y el botón **Export admin wallet key**.
+- **Treasury wallet**:
+  - Dirección completa, con **Copy** y link a Polygonscan.
+  - Saldo de **USDC**, con una estimación de cuántos envíos alcanzan.
+  - Saldo de **POL**, con un aviso *Low gas* por debajo de 0.05 POL.
+  - Botones para recargar: [Circle faucet](https://faucet.circle.com) para USDC y [Polygon faucet](https://faucet.polygon.technology) para POL (este último pide login con GitHub).
+  - **Refresh** para volver a leer los datos.
+- **Faucet**: configuración vigente (monto por envío, máximo por usuario cada 24 h y segundos mínimos entre pedidos) y botón **Pause / Resume faucet**.
+- **Activity**: USDC enviados en las últimas 24 h y en total, cantidad de transferencias y de usuarios.
+- **Recent transfers**: las últimas 50, con fecha, email y wallet, monto, estado y link a la transacción. Los estados son:
+  - `pending`: transmitida, esperando confirmación.
+  - `confirmed`: confirmada en la red.
+  - `failed`: rechazada, revertida o no apareció en la red en 10 minutos.
+
+---
+
+## Reglas del faucet
+
+| Regla | Valor actual | Variable |
+|---|---|---|
+| Monto por envío | 0.01 USDC | `FAUCET_DRIP_USDC` |
+| Máximo por usuario | 1 USDC en las **últimas 24 h** (ventana móvil) | `FAUCET_MAX_USDC_PER_DAY` |
+| Tiempo mínimo entre pedidos | 10 s | `FAUCET_MIN_SECONDS_BETWEEN` |
+
+- Los admins no pueden usar el faucet: la API responde `403`.
+- Si el faucet está pausado, responde `503`.
+- Si la tesorería no tiene USDC suficiente o no tiene POL, responde `503` (*The faucet is out of funds*).
+- Los envíos `pending` cuentan para el límite; los `failed` no.
+- **Cada envío se rastrea por su hash.** El servidor firma la transacción, calcula el hash y lo guarda **antes** de transmitirla. Si el RPC tarda o se corta, el envío queda `pending` (no `failed`) y se verifica contra la red cada vez que se consulta `/api/faucet` o `/api/admin`.
+- Solo se marca `failed` si la red la rechazó con certeza, si se revirtió o si no apareció en 10 minutos.
+- Los envíos de la tesorería salen de a uno, para que cada uno use el nonce siguiente.
+- La conexión a Amoy usa varios RPC públicos con *fallback* (publicnode, drpc, tenderly). Si `NEXT_PUBLIC_AMOY_RPC_URL` está definida, va primero.
+- El límite se chequea y el envío se reserva en una misma transacción de base de datos. Así, dos pedidos simultáneos no pueden superar el máximo.
+
+---
+
+## Seguridad
+
+- **Cada llamada a la API valida el access token de Privy** en el servidor.
+- El destino de cada envío es la wallet que **Privy tiene registrada** para el usuario, nunca una dirección enviada por el navegador.
+- El rol admin se decide en el servidor comparando el email del usuario con `ADMIN_EMAILS`. Ocultar botones en la interfaz no es la protección.
+- La clave de la tesorería y el App Secret de Privy solo existen en el servidor (`.env.local`). Las variables con prefijo `NEXT_PUBLIC_` llegan al navegador; por eso **ningún secreto lleva ese prefijo**.
+- `.env.local` y `data/` están en `.gitignore`.
+
+---
+
+## Arquitectura
+
+**Stack**: Next.js 16 (App Router) · React 19 · Tailwind CSS 4 · Privy (`@privy-io/react-auth` en el cliente, `@privy-io/node` en el servidor) · viem · SQLite (`node:sqlite`, incluido en Node).
+
+```
+src/
+├── app/
+│   ├── page.tsx              Vista de usuario (renderiza WalletApp)
+│   ├── admin/page.tsx        Vista admin (renderiza AdminApp)
+│   ├── providers.tsx         PrivyProvider: login email, wallet embebida, Polygon Amoy
+│   ├── layout.tsx            Fuentes (Geist, JetBrains Mono) y layout base
+│   └── api/
+│       ├── faucet/route.ts   GET estado del faucet · POST pedir un drip
+│       └── admin/route.ts    GET datos de tesorería · PATCH pausar/reanudar
+├── components/
+│   ├── wallet-app.tsx        UI de usuario (login, wallet, faucet)
+│   ├── cash-out.tsx          UI de retiro a COP que abre Send (formulario, revisión, progreso)
+│   └── admin-app.tsx         UI de admin (tesorería, faucet, historial)
+├── lib/
+│   ├── usdc.ts               Lectura de saldo USDC y espera de transacciones (cliente)
+│   ├── rpc.ts                Transporte con fallback entre RPC públicos de Amoy
+│   └── api.ts                fetch autenticado con el token de Privy
+└── server/                   Solo servidor (`server-only`)
+    ├── auth.ts               Verifica el token, obtiene email y wallet, rol admin
+    ├── config.ts             Variables de entorno y reglas del faucet
+    ├── db.ts                 SQLite: historial de drips, límites y pausa
+    ├── treasury.ts           Saldos de la tesorería y envío de USDC (firma, hash, transmisión)
+    ├── reconcile.ts          Verifica en la red los envíos `pending` y actualiza su estado
+    ├── activity.ts           Arma "Last transactions" a partir del faucet y los retiros
+    ├── offramp/              Adaptador de Mural Pay (ver sección Offramp)
+    └── withdrawals/          Retiros a COP: estados, depósito EIP-3009, orquestación, tabla y comprobante PDF (receipt.ts)
+    └── http.ts               Respuestas de error
+scripts/create-treasury.mjs   Genera una wallet de tesorería nueva (no se usa: la tesorería es la wallet admin)
+design/stitch/                Diseño original exportado de Stitch (HTML, captura y design system)
+data/app.db                   Base SQLite local (se crea sola)
+```
+
+### API
+
+Todas las rutas requieren el header `Authorization: Bearer <access token de Privy>`.
+
+| Método | Ruta | Quién | Qué hace |
+|---|---|---|---|
+| `GET` | `/api/faucet` | Usuario | Estado: `isAdmin`, `paused`, monto, máximo, usado y restante en 24 h, próximo horario disponible |
+| `POST` | `/api/faucet` | Usuario no admin | Envía un drip. Devuelve `txHash`, `amount` y `state` (`broadcast` o `unknown`; en ambos casos hay que esperar la confirmación por hash), o un error (`403`, `409`, `429`, `502`, `503`) |
+| `GET` | `/api/admin` | Admin | Tesorería (dirección, saldos, si coincide con la wallet admin), configuración, estadísticas y últimos 50 envíos |
+| `PATCH` | `/api/admin` | Admin | Body `{ "paused": boolean }` |
+| `GET` | `/api/activity?limit=3` | Usuario | Últimos movimientos (Deposit / Transfer) desde el punto de vista de la wallet |
+| `POST` | `/api/withdrawals/validate-key` | Usuario no admin | Body `{ keyValue }`. Devuelve si existe y el titular |
+| `POST` | `/api/withdrawals/quote` | Usuario no admin | Body `{ amountUsdc }`. Cotización estimada Bre-B |
+| `POST` | `/api/withdrawals` | Usuario no admin | Body `{ amountUsdc, keyValue }`. Inicia un retiro: valida, cotiza y crea el payout. Devuelve el retiro y la autorización a firmar (`typedData`) |
+| `GET` | `/api/withdrawals` | Usuario no admin | Últimos 20 retiros del usuario (los activos se actualizan) |
+| `GET` | `/api/withdrawals/[id]` | Dueño del retiro | Estado del retiro (se actualiza contra la red y el proveedor) |
+| `GET` | `/api/withdrawals/[id]/receipt` | Dueño del retiro | Comprobante PDF. Solo para retiros completados (`409` si no) |
+| `POST` | `/api/withdrawals/[id]/deposit` | Dueño del retiro | Body `{ signature }`. Verifica la firma y envía el depósito |
+
+---
+
+## Configuración (`.env.local`)
+
+Ver [`.env.example`](.env.example).
+
+| Variable | Pública | Descripción |
+|---|---|---|
+| `NEXT_PUBLIC_PRIVY_APP_ID` | Sí | App ID de Privy |
+| `NEXT_PUBLIC_AMOY_RPC_URL` | Sí | Opcional. RPC de Amoy; si está vacío usa el público |
+| `PRIVY_APP_SECRET` | **No** | App Secret de Privy, para verificar tokens y consultar usuarios |
+| `ADMIN_EMAILS` | No | Emails admin, separados por coma |
+| `TREASURY_PRIVATE_KEY` | **No** | Clave de la wallet admin/tesorería. Acepta el formato con o sin `0x` |
+| `FAUCET_DRIP_USDC` | No | Monto por envío (default `0.01`) |
+| `FAUCET_MAX_USDC_PER_DAY` | No | Máximo por usuario cada 24 h (default `1`) |
+| `FAUCET_MIN_SECONDS_BETWEEN` | No | Segundos mínimos entre pedidos (default `10`) |
+| `OFFRAMP_PROVIDER` | No | `simulated` (default). `mural` todavía no está implementado |
+| `PENDING_IS_SUCCESS` | No | Solo testnet. Muestra el pago fiat `pending` como *Sent (sandbox)* (default `true`) |
+| `SIM_DEPOSIT_ADDRESS` | No | Dirección de depósito simulada. Vacía = la tesorería |
+| `SIM_*`, `MURAL_BLOCKCHAIN` | No | Configuración del simulador (ver `.env.example`) |
+
+En Privy (dashboard.privy.io): el método de login **Email** está activado.
+
+---
+
+## Cómo levantarlo
+
+Requiere **Node 22.13 o superior** (por `node:sqlite`; el proyecto se usa con Node 26).
+
+```bash
+npm install
+cp .env.example .env.local   # completar las variables
+npm run dev                  # http://localhost:3000
+```
+
+Otros comandos: `npm run build`, `npm run lint` y `npm test`.
+
+### Recargar la tesorería
+1. Entrar a `/admin` con la cuenta admin y copiar la dirección de la tesorería.
+2. Pedir **USDC** en [faucet.circle.com](https://faucet.circle.com) (red Polygon Amoy; 20 USDC cada 2 h por dirección).
+3. Pedir **POL** en [faucet.polygon.technology](https://faucet.polygon.technology) (red Amoy).
+
+---
+
+## Offramp USDC → COP (adaptador simulado de Mural Pay)
+
+Capa de servidor para vender USDC y pagar en pesos colombianos por **Bre-B** (llave) o **ACH** (cuenta bancaria) usando Mural Pay. Mientras no hay acceso al sandbox de Mural, funciona con un **simulador**. La pantalla de retiro usa esta capa, por ahora solo con Bre-B.
+
+### Cómo está armado
+```
+src/server/offramp/
+├── types.ts           Tipos de la app (OffRampProvider, Quote, PayoutRequest, estados propios)
+├── errors.ts          Errores de la app (QuoteExpiredError, AgreementRequiredError, …)
+├── amounts.ts         Montos sin floats: centavos (2 dec.) y unidades on-chain (6 dec.)
+├── factory.ts         Elige el proveedor según OFFRAMP_PROVIDER
+├── index.ts           getOffRampProvider() para usar desde la app
+└── mural/             Lo ÚNICO que conoce nombres y formatos de Mural
+    ├── wire.ts        Formatos de la API de Mural (según su OpenAPI público)
+    ├── api.ts         Interfaz de los endpoints usados + nombres de errores
+    ├── mapping.ts     Traducción Mural ↔ tipos de la app
+    ├── provider.ts    MuralOffRampProvider (sirve igual para el simulador y para HTTP real)
+    └── simulated/     SimulatedMuralApi: imita el sandbox de Mural
+```
+
+`OffRampProvider` ofrece: `validateRecipientKey` (Bre-B, devuelve el titular), `listBanks` (ACH), `getQuote`, `getAccount`, `createPayout`, `executePayout` y `getPayout`. El simulador agrega `simulateDeposit`.
+
+### Comportamiento del simulador
+Replica el sandbox de Mural y no "mejora" su comportamiento:
+- La cuenta arranca con **100 USDC**.
+- `createPayout` deja el pedido en *esperando ejecución* y el pago fiat en *creado*.
+- `executePayout` descuenta el monto y pasa el pedido a *pendiente*. Después de `SIM_PENDING_DELAY_MS`, el pedido queda *ejecutado* y el pago fiat **pendiente para siempre**, porque el sandbox real no entrega fondos.
+- Los estados avanzan calculándolos con timestamps al consultar, sin timers.
+- **Idempotencia**: la misma clave con el mismo pedido devuelve el mismo payout; con otro pedido, da error.
+- El id de la transferencia de la app se guarda en el `memo`.
+- El estado se guarda en `data/app.db` (tabla `sim_mural_kv`). En los tests se guarda en memoria.
+
+**Llaves Bre-B para forzar resultados**
+
+| Llave | Resultado |
+|---|---|
+| `@sim-invalid` | La llave no es válida |
+| `@sim-fail` | El pago fiat termina `failed` |
+| `@sim-refund` | Pasa a reembolso en curso, luego reembolsado, y los USDC vuelven a la cuenta |
+| `@sim-hold` | El pago fiat queda retenido (`on_hold`) |
+| `@sim-complete` | El pago fiat se completa. **No es real**: solo sirve para probar pantallas |
+
+**Escenarios con `SIM_SCENARIO`**
+
+| Valor | Resultado |
+|---|---|
+| `quote_error` | La cotización devuelve un error (*temporarily unavailable*) |
+| `quote_expired` | Ejecutar en modo estricto lanza `QuoteExpiredError`; en modo flexible ejecuta con la tasa nueva |
+| `tos_required` | Crear el payout lanza `AgreementRequiredError` |
+| `supporting_details` | Crear el payout exige propósito y documento; reenviado con ellos, funciona |
+
+Los valores inventados (tasa, comisiones, mínimo, vencimiento de la cotización y nombres de algunos errores) están marcados `// UNVERIFIED` en el código y se configuran con las variables `SIM_*` (ver `.env.example`).
+
+### Tests
+```bash
+npm test
+```
+- `tests/amounts.test.ts`: conversiones de montos.
+- `tests/offramp.contract.test.ts`: contrato que debe cumplir **cualquier** proveedor. Corre contra el simulador y está pensado para correr contra Mural real con `OFFRAMP_PROVIDER=mural`.
+- `tests/simulated.scenarios.test.ts`: escenarios y llaves del simulador.
+- `tests/mural.mapping.test.ts`: forma del pedido enviado a Mural, y que ningún nombre de Mural aparezca fuera de `src/server/offramp/mural/`.
+- `tests/withdrawals.flow.test.ts`: flujo de retiro completo con el simulador, una base en memoria y una red falsa, con firmas EIP-3009 reales.
+- `tests/withdrawals.status.test.ts`: traducción de estados del payout a estados del retiro.
+- `tests/receipt.test.ts`: el comprobante PDF es válido, tiene una página y conserva acentos y ñ. Con `RECEIPT_OUT=/ruta/archivo.pdf` guarda una muestra.
+- `tests/live/eip3009.live.test.ts`: **en vivo contra Amoy**, solo con `LIVE=1 npx vitest run tests/live`. Fondea una wallet descartable con 0.01 USDC, deposita con una autorización firmada y verifica que reusarla falla. Gasta gas de la tesorería.
+
+---
+
+## Limitaciones actuales
+
+- **Send** no está implementado (el botón está deshabilitado).
+- No hay historial de movimientos en la vista de usuario: el RPC público de Amoy no permite consultar eventos de transferencia.
+- La base de datos es SQLite local en `data/app.db`. No funciona en hostings serverless.
+- La clave de la tesorería vive en `.env.local`. Es aceptable solo porque es testnet.
+- El retiro a COP solo funciona con el simulador: `OFFRAMP_PROVIDER=mural` todavía no está implementado y no se entregan pesos reales.
+- El retiro solo ofrece Bre-B en la pantalla. ACH está en el adaptador pero no en la UI.
+- Si un retiro falla después del depósito, el reembolso al usuario es manual.
+- `/admin` no muestra los retiros.
+
+## Preguntas pendientes para Mural
+
+Se responden cuando haya acceso al sandbox. Todo lo inventado está marcado `// UNVERIFIED` en el código.
+
+- ¿Exige nombre, apellido y dirección del destinatario en payouts Bre-B? ¿Acepta el nombre separado a partir del titular y la dirección genérica?
+- ¿Detecta depósitos USDC reales enviados en Amoy a la dirección de la Account, o solo funcionan los fondos simulados?
+- Valor de `blockchain` para Amoy (el enum solo tiene `POLYGON`).
+- Monto mínimo, comisiones reales y si la cotización tiene vencimiento.
+- Nombres y forma de los errores de fondos insuficientes, monto mínimo, documentación de respaldo e idempotencia.
+- Cuándo pasa el pedido de `PENDING` a `EXECUTED`.

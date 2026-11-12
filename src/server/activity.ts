@@ -1,0 +1,107 @@
+import 'server-only';
+import { formatUnits } from 'viem';
+import { USDC_DECIMALS } from '@/lib/usdc';
+import type { SessionUser } from './auth';
+import { recentDrips, userDrips, type Drip } from './db';
+import { reconcilePending } from './reconcile';
+import { treasuryAddress } from './treasury';
+import { withdrawalDeps } from './withdrawals/deps';
+import { listUserWithdrawals } from './withdrawals/flow';
+import { listAllWithdrawals, type Withdrawal } from './withdrawals/store';
+
+/**
+ * Movimientos de la wallet, desde el punto de vista de quien la mira:
+ *  - deposit:  entra USDC a la wallet.
+ *  - transfer: sale USDC de la wallet.
+ *
+ * Usuario: faucet = deposit, cash out = transfer.
+ * Admin (tesorería): faucet = transfer (sale de la tesorería), cash out = deposit (en el simulador
+ * los depósitos de retiro llegan a la tesorería).
+ *
+ * Solo incluye movimientos hechos por la app (no transferencias externas, como el faucet de Circle).
+ */
+export type ActivityItem = {
+  id: string;
+  type: 'deposit' | 'transfer';
+  amountUsdc: string;
+  status: 'pending' | 'confirmed' | 'processing' | 'sent_sandbox' | 'delivered' | 'failed';
+  /** Descripción corta: origen o destino. */
+  description: string;
+  txHash: string | null;
+  createdAt: number;
+};
+
+const dripAmount = (d: Drip) => formatUnits(BigInt(d.amount), USDC_DECIMALS);
+
+function withdrawalStatus(w: Withdrawal): ActivityItem['status'] {
+  if (w.status === 'completed') return w.sandbox ? 'sent_sandbox' : 'delivered';
+  if (w.status === 'failed') return 'failed';
+  return 'processing';
+}
+
+export async function activityFor(user: SessionUser, limit: number): Promise<ActivityItem[]> {
+  const items: ActivityItem[] = [];
+
+  if (!user.isAdmin) {
+    await reconcilePending(user.id);
+    for (const d of userDrips(user.id, limit)) {
+      if (d.status === 'failed') continue;
+      items.push({
+        id: `drip_${d.id}`,
+        type: 'deposit',
+        amountUsdc: dripAmount(d),
+        status: d.status === 'confirmed' ? 'confirmed' : 'pending',
+        description: 'Test faucet',
+        txHash: d.tx_hash,
+        createdAt: d.created_at,
+      });
+    }
+    if (user.walletAddress) {
+      const withdrawals = await listUserWithdrawals(
+        { id: user.id, email: user.email, walletAddress: user.walletAddress },
+        await withdrawalDeps(),
+      );
+      for (const w of withdrawals) {
+        if (!w.depositTxHash) continue; // nunca salió de la wallet (sin firmar o rechazado antes)
+        items.push({
+          id: `wd_${w.id}`,
+          type: 'transfer',
+          amountUsdc: w.amountUsdc,
+          status: withdrawalStatus(w),
+          description: `Cash out to ${w.holderName ?? w.keyValue} · Bre-B`,
+          txHash: w.depositTxHash,
+          createdAt: w.createdAt,
+        });
+      }
+    }
+  } else {
+    await reconcilePending();
+    for (const d of recentDrips(limit * 3)) {
+      if (d.status === 'failed') continue;
+      items.push({
+        id: `drip_${d.id}`,
+        type: 'transfer',
+        amountUsdc: dripAmount(d),
+        status: d.status === 'confirmed' ? 'confirmed' : 'pending',
+        description: `Test faucet to ${d.email ?? `${d.address.slice(0, 8)}…`}`,
+        txHash: d.tx_hash,
+        createdAt: d.created_at,
+      });
+    }
+    const treasury = treasuryAddress().toLowerCase();
+    for (const w of listAllWithdrawals(limit * 3)) {
+      if (!w.depositTxHash || w.depositAddress.toLowerCase() !== treasury) continue;
+      items.push({
+        id: `wd_${w.id}`,
+        type: 'deposit',
+        amountUsdc: w.amountUsdc,
+        status: w.status === 'awaiting_deposit' ? 'pending' : w.status === 'failed' && !w.depositCredited ? 'failed' : 'confirmed',
+        description: `Cash-out deposit from ${w.email ?? `${w.walletAddress.slice(0, 8)}…`}`,
+        txHash: w.depositTxHash,
+        createdAt: w.createdAt,
+      });
+    }
+  }
+
+  return items.sort((a, b) => b.createdAt - a.createdAt).slice(0, limit);
+}

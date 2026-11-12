@@ -1,0 +1,54 @@
+import 'server-only';
+import { requireUser } from '@/server/auth';
+import { handleError as baseHandleError } from '@/server/http';
+import { AuthError } from '@/server/auth';
+import { WithdrawalError, type SessionUser } from './flow';
+import type { Withdrawal } from './store';
+
+/** Usuario logueado que puede retirar (no admin: la cuenta admin es la tesorería). */
+export async function requireWithdrawalUser(request: Request): Promise<SessionUser> {
+  const user = await requireUser(request);
+  if (user.isAdmin) throw new AuthError(403, 'The treasury account cannot cash out');
+  if (!user.walletAddress) throw new WithdrawalError('invalid_state', 'Your Privy wallet is not ready yet', 409);
+  return { id: user.id, email: user.email, walletAddress: user.walletAddress };
+}
+
+export function handleError(e: unknown): Response {
+  if (e instanceof WithdrawalError) return Response.json({ error: e.message, code: e.code }, { status: e.httpStatus });
+  return baseHandleError(e);
+}
+
+/** En qué paso de la línea de tiempo falló un retiro. */
+function failedStep(w: Withdrawal): 'payout' | 'deposit' | 'confirmed' | 'executed' | 'sent' {
+  if (!w.providerPayoutId) return 'payout';
+  if (!w.depositTxHash) return 'deposit';
+  if (!w.depositCredited && !w.fiatStatus) return 'confirmed';
+  if (!w.fiatStatus) return 'executed';
+  return 'sent';
+}
+
+/** Vista pública de un retiro (sin datos internos como la autorización). */
+export function toPublic(w: Withdrawal) {
+  return {
+    id: w.id,
+    status: w.status,
+    amountUsdc: w.amountUsdc,
+    rail: w.rail,
+    keyValue: w.keyValue,
+    holderName: w.holderName,
+    quote: {
+      exchangeRate: w.quote.exchangeRate,
+      feeTotalUsdc: w.quote.feeTotalUsdc,
+      estimatedCop: w.quote.estimatedCop,
+    },
+    copAmount: w.copAmount,
+    exchangeRate: w.exchangeRate,
+    depositTxHash: w.depositTxHash,
+    sandbox: w.sandbox,
+    notice: w.notice,
+    failureReason: w.failureReason,
+    failedStep: w.status === 'failed' ? failedStep(w) : null,
+    createdAt: w.createdAt,
+    updatedAt: w.updatedAt,
+  };
+}

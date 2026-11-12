@@ -1,0 +1,37 @@
+import { randomUUID } from 'node:crypto';
+import type { CreatePayoutInput } from '@/server/offramp/types';
+
+export function payoutInput(overrides: Partial<CreatePayoutInput> & { keyValue?: string } = {}): CreatePayoutInput {
+  const { keyValue = '@CBSIMTEST01', ...rest } = overrides;
+  return {
+    idempotencyKey: randomUUID(),
+    amountUsdc: '5.67',
+    reference: `transfer_${randomUUID()}`,
+    recipient: {
+      firstName: 'Juan',
+      lastName: 'Pérez',
+      email: 'juan@example.com',
+      dateOfBirth: '1990-01-31',
+      address: { line1: 'Calle 100 # 10-20', city: 'Bogotá', state: 'DC', country: 'CO', zip: '110111' },
+    },
+    destination: { rail: 'bre-b', keyValue },
+    ...rest,
+  };
+}
+
+/** Consulta hasta que `check` devuelva true o se agote el tiempo. */
+export async function waitFor<T>(fn: () => Promise<T>, check: (v: T) => boolean, timeoutMs = 30_000, everyMs = 50) {
+  const start = Date.now();
+  for (;;) {
+    const v = await fn();
+    if (check(v)) return v;
+    if (Date.now() - start > timeoutMs) throw new Error(`Timed out waiting; last value: ${JSON.stringify(v)}`);
+    await new Promise((r) => setTimeout(r, everyMs));
+  }
+}
+
+/** Fecha controlable para los tests del simulador. */
+export function fakeClock(start = Date.parse('2026-01-01T00:00:00Z')) {
+  let t = start;
+  return { now: () => t, advance: (ms: number) => (t += ms) };
+}

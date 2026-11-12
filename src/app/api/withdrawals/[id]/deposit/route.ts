@@ -1,0 +1,20 @@
+import type { Hex } from 'viem';
+import { withdrawalDeps } from '@/server/withdrawals/deps';
+import { submitDeposit } from '@/server/withdrawals/flow';
+import { handleError, requireWithdrawalUser, toPublic } from '@/server/withdrawals/http';
+
+/** Recibe la firma EIP-3009 del usuario y envía el depósito. Body: { signature } */
+export async function POST(request: Request, ctx: RouteContext<'/api/withdrawals/[id]/deposit'>) {
+  try {
+    const user = await requireWithdrawalUser(request);
+    const { id } = await ctx.params;
+    const { signature } = ((await request.json().catch(() => ({}))) ?? {}) as { signature?: unknown };
+    if (typeof signature !== 'string' || !/^0x[0-9a-fA-F]+$/.test(signature)) {
+      return Response.json({ error: 'signature is required' }, { status: 400 });
+    }
+    const w = await submitDeposit(user, id, signature as Hex, await withdrawalDeps());
+    return Response.json({ withdrawal: toPublic(w) });
+  } catch (e) {
+    return handleError(e);
+  }
+}

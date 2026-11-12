@@ -1,0 +1,236 @@
+<!DOCTYPE html><html class="h-full bg-slate-50 text-slate-900 antialiased" lang="en"><head>
+<meta charset="utf-8">
+<meta content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" name="viewport">
+<title>USDC Wallet - Amoy Testnet</title>
+<!-- Tailwind CSS CDN with Plugins -->
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<!-- Google Fonts: Geist for sleek typography -->
+<link href="https://fonts.googleapis.com" rel="preconnect">
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<!-- Tailwind Config -->
+<script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            brand: {
+              50: '#eff6ff',
+              100: '#dbeafe',
+              400: '#38bdf8',
+              500: '#2775ca',
+              600: '#1e60a8',
+              700: '#1d4ed8',
+              glow: '#60a5fa'
+            },
+            surface: {
+              base: '#faf8ff',
+              card: '#ffffff',
+              cardHighlight: '#f1f5f9',
+              border: '#e2e8f0'
+            }
+          },
+          fontFamily: {
+            sans: ['Geist', '-apple-system', 'BlinkMacSystemFont', '"SF Pro Display"', '"SF Pro Text"', 'sans-serif'],
+            mono: ['"JetBrains Mono"', '"SF Mono"', 'Menlo', 'monospace']
+          },
+          boxShadow: {
+            'glow-blue': '0 12px 30px -8px rgba(39, 117, 202, 0.08), 0 4px 6px -4px rgba(39, 117, 202, 0.03)',
+            'card-subtle': '0 1px 2px 0 rgba(0, 0, 0, 0.03), 0 1px 6px -1px rgba(0, 0, 0, 0.02)',
+            'popover': '0 10px 30px -5px rgba(15, 23, 42, 0.12), 0 4px 12px -2px rgba(15, 23, 42, 0.06)'
+          }
+        }
+      }
+    }
+  </script>
+<!-- BEGIN: Custom Styles -->
+<style data-purpose="custom-utilities">
+    /* iOS Safe Area handling */
+    .pb-safe {
+      padding-bottom: max(env(safe-area-inset-bottom, 20px), 1.5rem);
+    }
+    .pt-safe {
+      padding-top: max(env(safe-area-inset-top, 14px), 1.25rem);
+    }
+
+    /* Crisp Light Card styling */
+    .glass-card {
+      background: #ffffff;
+      box-shadow: 0 1px 3px 0 rgba(15, 23, 42, 0.04), 0 1px 2px -1px rgba(15, 23, 42, 0.03);
+    }
+    
+    /* Smooth spin transition */
+    @keyframes spin-once {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+    .animate-spin-custom {
+      animation: spin-once 0.65s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+  </style>
+<!-- END: Custom Styles -->
+</head>
+<body class="min-h-full bg-slate-100/90 flex justify-center text-slate-900 selection:bg-blue-100 selection:text-blue-700">
+<!-- BEGIN: Mobile App Wrapper Container -->
+<main class="w-full max-w-md min-h-screen bg-slate-50 flex flex-col justify-start border-x border-slate-200/80 relative px-5 pt-safe pb-safe shadow-xl overflow-x-hidden">
+<!-- Top Subtle Ambient Glow -->
+<div class="absolute -top-24 left-1/2 -translate-x-1/2 w-80 h-64 bg-blue-500/5 rounded-full blur-[100px] pointer-events-none"></div>
+<div class="flex-1 flex flex-col gap-4">
+<!-- BEGIN: Header Bar with Profile Dropdown Popover -->
+<header class="relative flex items-center justify-between z-30 pt-1 pb-1" data-purpose="user-header">
+<div class="flex items-center gap-2">
+<span class="text-sm font-semibold tracking-tight text-slate-900">Wallet</span>
+</div>
+<!-- Interactive Profile Avatar / Popover Trigger -->
+<div class="relative">
+<button aria-expanded="false" aria-haspopup="true" class="flex items-center gap-2 p-1 pl-1.5 pr-2 rounded-full bg-white hover:bg-slate-100 border border-slate-200 shadow-card-subtle transition-all active:scale-95 duration-150" id="profile-menu-button" onclick="toggleDropdown()" type="button">
+<div class="relative">
+<div class="w-7 h-7 rounded-full bg-slate-900 flex items-center justify-center text-white text-[11px] font-semibold tracking-wider">
+          DS
+        </div>
+<span class="absolute bottom-0 right-0 w-2 h-2 bg-emerald-500 border-2 border-white rounded-full"></span>
+</div>
+<svg class="w-3.5 h-3.5 text-slate-500 transition-transform duration-200" fill="none" id="dropdown-chevron" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+<path d="M19.5 8.25l-7.5 7.5-7.5-7.5" stroke-linecap="round" stroke-linejoin="round"></path>
+</svg>
+</button>
+<!-- Avatar Dropdown Menu -->
+<div class="hidden absolute right-0 mt-2 w-64 rounded-2xl bg-white border border-slate-200 shadow-popover p-2 transform origin-top-right transition-all duration-150 z-50" id="profile-dropdown" role="menu">
+<div class="px-3 py-2.5 border-b border-slate-100">
+<p class="text-[11px] font-medium text-slate-400 uppercase tracking-wider mb-1">Account</p>
+<p class="text-xs font-semibold text-slate-900 truncate" id="user-email-label">damian@sandler.com.uy</p>
+<div class="mt-2 flex items-center gap-1.5">
+<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-50 border border-slate-200 text-[10px] text-slate-600 font-mono">
+<span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+            Polygon Amoy
+          </span>
+</div>
+</div>
+<div class="pt-1">
+<button class="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-rose-600 hover:bg-rose-50 rounded-xl transition-colors text-left" data-purpose="logout-trigger" onclick="confirmLogout()" role="menuitem" type="button">
+<svg class="w-3.5 h-3.5 text-rose-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+<path d="M15.75 9V5.25A2.25 2.25 0 0013.5 3h-6a2.25 2.25 0 00-2.25 2.25v13.5A2.25 2.25 0 007.5 21h6a2.25 2.25 0 002.25-2.25V15M12 9l-3 3m0 0l3 3m-3-3h12.75" stroke-linecap="round" stroke-linejoin="round"></path>
+</svg>
+<span>Sign Out</span>
+</button>
+</div>
+</div>
+</div>
+</header>
+<!-- END: Header Bar -->
+<!-- BEGIN: Wallet Address Section -->
+<section class="glass-card rounded-2xl p-3.5 border border-slate-200 relative" data-purpose="wallet-address-card"><div class="flex items-center justify-between mb-2.5"><div class="flex items-center gap-2"><span class="text-[11px] font-bold tracking-wider text-slate-500 uppercase">Wallet Address</span></div><span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-[10px] font-semibold text-emerald-700 font-mono tracking-tight shadow-sm"><span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>Polygon Amoy</span></div><div class="flex items-center justify-between gap-3 bg-white rounded-xl p-3 border border-slate-200/90 shadow-sm"><div class="flex items-center gap-3 overflow-hidden"><div class="w-8 h-8 rounded-lg bg-slate-900 text-white flex items-center justify-center shrink-0 shadow-sm"><svg class="w-4 h-4 text-emerald-400" fill="currentColor" viewBox="0 0 24 24"><path d="M16.5 7.5L12 5 7.5 7.5v5l4.5 2.5 4.5-2.5v-5zM12 2.5l7 3.9v8.2L12 22.5 5 18.6V6.4l7-3.9z"></path></svg></div><div class="flex flex-col"><span class="hidden" id="full-address">0x64Aa32E78CaAa86B6154dB5895C6465c38CFeDD5</span><span class="font-mono text-xs text-slate-900 font-semibold tracking-tight">0x64Aa32...CFeDD5</span><span class="text-[10px] text-slate-400 font-medium">Connected • Active</span></div></div><div class="flex items-center shrink-0"><button class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-200 active:scale-95 transition-all shadow-sm" id="copy-address-btn" onclick="copyWalletAddress()" title="Copy address" type="button"><svg class="w-3.5 h-3.5 text-slate-600" fill="none" id="copy-icon" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect height="13" rx="2" ry="2" width="13" x="9" y="9"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg><span id="copy-text">Copy</span></button></div></div></section>
+<!-- END: Wallet Address Section -->
+<!-- BEGIN: Hero Balance Section -->
+<section class="glass-card rounded-3xl p-6 border border-slate-200 shadow-glow-blue relative overflow-hidden text-center" data-purpose="balance-display"><div class="absolute -top-12 -right-12 w-40 h-40 bg-blue-500/10 rounded-full blur-2xl pointer-events-none"></div><div class="absolute -bottom-10 -left-10 w-36 h-36 bg-emerald-500/10 rounded-full blur-2xl pointer-events-none"></div><div class="relative z-10"><div class="my-3"><div class="flex items-baseline justify-center gap-2.5"><span class="text-7xl font-extrabold tracking-tighter text-slate-900 font-sans" id="balance-value">20</span><span class="text-3xl font-extrabold text-[#2775CA] tracking-tight flex items-center gap-1">USDC</span></div></div><div class="grid grid-cols-2 gap-3 mt-6"><button class="py-3.5 px-4 rounded-2xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-bold flex items-center justify-center gap-2 transition-all active:scale-[0.97] shadow-lg hover:shadow-slate-900/20 border border-slate-900" type="button"><div class="w-5 h-5 rounded-full bg-white/10 flex items-center justify-center"><svg class="w-3 h-3 text-white" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path d="M7 17L17 7M17 7H7M17 7V17" stroke-linecap="round" stroke-linejoin="round"></path></svg></div><span>Send</span></button><button class="py-3.5 px-4 rounded-2xl bg-white hover:bg-slate-50 text-slate-900 text-sm font-bold flex items-center justify-center gap-2 transition-all active:scale-[0.97] shadow-sm hover:shadow border-2 border-slate-200" onclick="copyWalletAddress()" type="button"><div class="w-5 h-5 rounded-full bg-slate-100 flex items-center justify-center"><svg class="w-3 h-3 text-slate-800" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path d="M17 7L7 17M7 17H17M7 17V7" stroke-linecap="round" stroke-linejoin="round"></path></svg></div><span>Receive</span></button></div><div class="mt-3 pt-3 border-t border-slate-100 flex items-center justify-center"><button class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-slate-50 hover:bg-slate-100 text-slate-600 hover:text-slate-900 text-xs font-semibold transition-all border border-slate-200/80 active:scale-95 shadow-sm" data-purpose="actualizar-cta" onclick="refreshBalance()" type="button"><svg class="w-3.5 h-3.5 text-slate-500" fill="none" id="refresh-icon" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" stroke-linecap="round" stroke-linejoin="round"></path><path d="M3 3v5h5" stroke-linecap="round" stroke-linejoin="round"></path><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16" stroke-linecap="round" stroke-linejoin="round"></path><path d="M16 16h5v5" stroke-linecap="round" stroke-linejoin="round"></path></svg><span>Sync Live Balance</span></button></div></div></section>
+<!-- END: Hero Balance Section -->
+<!-- BEGIN: Explorer & Activity Section -->
+<section class="flex flex-col gap-3" data-purpose="activity-and-explorer"><a class="group flex items-center justify-between p-3.5 rounded-2xl bg-white hover:bg-slate-50 border border-slate-200/90 shadow-sm transition-all duration-200 active:scale-[0.99]" href="https://amoy.polygonscan.com/address/0x64Aa32E78CaAa86B6154dB5895C6465c38CFeDD5" rel="noopener noreferrer" target="_blank"><div class="flex items-center gap-3"><div class="w-9 h-9 rounded-xl bg-slate-900 text-white flex items-center justify-center shrink-0 shadow-sm group-hover:scale-105 transition-transform"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z" stroke-linecap="round" stroke-linejoin="round"></path><circle cx="12" cy="12" r="3" stroke-linecap="round" stroke-linejoin="round"></circle></svg></div><div class="text-left"><div class="text-xs font-bold text-slate-900 flex items-center gap-1.5"><span>View on Polygonscan</span><svg class="w-3 h-3 text-slate-400 group-hover:text-slate-900 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M7 17L17 7M17 7H7M17 7V17" stroke-linecap="round" stroke-linejoin="round"></path></svg></div><p class="text-[11px] text-slate-500 font-mono font-medium">amoy.polygonscan.com</p></div></div><span class="text-xs font-bold text-slate-700 group-hover:text-slate-900 flex items-center gap-1 transition-colors px-2.5 py-1 rounded-lg bg-slate-100 group-hover:bg-slate-200/80">Explore →</span></a><div class="rounded-2xl bg-white border border-slate-200/90 p-4 shadow-sm"><div class="flex items-center justify-between mb-3"><span class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Recent Activity</span></div><div class="flex items-center justify-between py-2 border-t border-slate-100"><div class="flex items-center gap-3"><div class="w-9 h-9 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center justify-center shrink-0 text-emerald-600 shadow-sm"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path d="M12 4v16m0 0l-5-5m5 5l5-5" stroke-linecap="round" stroke-linejoin="round"></path></svg></div><div class="flex flex-col"><span class="text-xs font-bold text-slate-900">USDC Received</span><div class="flex items-center gap-1.5 mt-0.5"><span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span><span class="text-[11px] font-medium text-slate-500">Confirmed</span></div></div></div><div class="text-right"><span class="text-sm font-extrabold text-slate-900 font-mono tracking-tight block">+20.00 USDC</span><p class="text-[11px] font-medium text-slate-400 mt-0.5">12m ago</p></div></div></div></section>
+<!-- END: Explorer & Activity Section -->
+</div>
+</main>
+<!-- END: Mobile App Wrapper Container -->
+<!-- BEGIN: Interactive Feedback Toast -->
+<div class="fixed bottom-6 left-1/2 -translate-x-1/2 transform translate-y-16 opacity-0 transition-all duration-300 pointer-events-none z-50" id="toast">
+<div class="flex items-center gap-2 px-4 py-2.5 rounded-full bg-slate-900 text-white text-xs font-medium border border-slate-700 shadow-2xl backdrop-blur-md">
+<svg class="w-4 h-4 text-emerald-400" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+<path d="M4.5 12.75l6 6 9-13.5" stroke-linecap="round" stroke-linejoin="round"></path>
+</svg>
+<span id="toast-message">Address copied to clipboard</span>
+</div>
+</div>
+<!-- END: Interactive Feedback Toast -->
+<!-- BEGIN: Client Interactivity Scripts -->
+<script data-purpose="wallet-interactions">
+    // Helper to trigger toast notifications
+    function showToast(message) {
+      const toast = document.getElementById('toast');
+      const toastMsg = document.getElementById('toast-message');
+      toastMsg.textContent = message;
+      toast.classList.remove('translate-y-16', 'opacity-0');
+      toast.classList.add('translate-y-0', 'opacity-100');
+
+      setTimeout(() => {
+        toast.classList.remove('translate-y-0', 'opacity-100');
+        toast.classList.add('translate-y-16', 'opacity-0');
+      }, 2400);
+    }
+
+    // Toggle Dropdown Popover
+    function toggleDropdown() {
+      const dropdown = document.getElementById('profile-dropdown');
+      const chevron = document.getElementById('dropdown-chevron');
+      const isHidden = dropdown.classList.contains('hidden');
+      if (isHidden) {
+        dropdown.classList.remove('hidden');
+        chevron.classList.add('rotate-180');
+      } else {
+        dropdown.classList.add('hidden');
+        chevron.classList.remove('rotate-180');
+      }
+    }
+
+    // Close Dropdown when clicking outside
+    document.addEventListener('click', function(e) {
+      const btn = document.getElementById('profile-menu-button');
+      const dropdown = document.getElementById('profile-dropdown');
+      if (btn && dropdown && !btn.contains(e.target) && !dropdown.contains(e.target)) {
+        dropdown.classList.add('hidden');
+        const chevron = document.getElementById('dropdown-chevron');
+        if (chevron) chevron.classList.remove('rotate-180');
+      }
+    });
+
+    // Copy Wallet Address handler
+    function copyWalletAddress() {
+      const address = document.getElementById('full-address').innerText;
+      if (navigator.clipboard) {
+        navigator.clipboard.writeText(address).then(() => {
+          showToast('Address copied to clipboard');
+          // Update button UI temporarily
+          const copyText = document.getElementById('copy-text');
+          if (copyText) {
+            copyText.textContent = 'Copied';
+            setTimeout(() => {
+              copyText.textContent = 'Copy';
+            }, 1500);
+          }
+        }).catch(() => {
+          showToast('Copied: 0x64Aa32E78CaAa86B6154dB5895C6465c38CFeDD5');
+        });
+      } else {
+        showToast('Address copied to clipboard');
+      }
+    }
+
+    // Refresh Balance Animation and Feedback
+    function refreshBalance() {
+      const refreshIcon = document.getElementById('refresh-icon');
+      if (refreshIcon) {
+        refreshIcon.classList.add('animate-spin-custom');
+      }
+      
+      showToast('Refreshing balance on Polygon...');
+
+      setTimeout(() => {
+        if (refreshIcon) {
+          refreshIcon.classList.remove('animate-spin-custom');
+        }
+        showToast('Balance updated: 20 USDC');
+      }, 700);
+    }
+
+    // Logout confirmation inside avatar dropdown
+    function confirmLogout() {
+      const dropdown = document.getElementById('profile-dropdown');
+      if (dropdown) dropdown.classList.add('hidden');
+      if (confirm('Do you want to sign out of damian@sandler.com.uy?')) {
+        showToast('Signed out successfully');
+      }
+    }
+  </script>
+<!-- END: Client Interactivity Scripts -->
+
+
+</body></html>

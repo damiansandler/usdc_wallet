@@ -1,0 +1,156 @@
+import 'server-only';
+import {
+  BaseError,
+  createPublicClient,
+  createWalletClient,
+  encodeFunctionData,
+  erc20Abi,
+  HttpRequestError,
+  keccak256,
+  TimeoutError,
+  TransactionReceiptNotFoundError,
+  TransactionNotFoundError,
+  type Address,
+  type Hash,
+  type Hex,
+} from 'viem';
+import { privateKeyToAccount } from 'viem/accounts';
+import { polygonAmoy } from 'viem/chains';
+import { USDC_AMOY } from '@/lib/usdc';
+import { amoyTransport } from '@/lib/rpc';
+import { config } from './config';
+import {
+  TRANSFER_WITH_AUTHORIZATION_ABI,
+  transferWithAuthorizationArgs,
+  type TransferAuthorization,
+} from './withdrawals/deposit';
+
+const publicClient = createPublicClient({ chain: polygonAmoy, transport: amoyTransport() });
+
+function account() {
+  return privateKeyToAccount(config.treasuryKey());
+}
+
+export function treasuryAddress(): Address {
+  return account().address;
+}
+
+/** Saldo USDC on-chain (unidades de 6 decimales) de cualquier dirección. */
+export function usdcBalanceOf(address: Address): Promise<bigint> {
+  return publicClient.readContract({ address: USDC_AMOY, abi: erc20Abi, functionName: 'balanceOf', args: [address] });
+}
+
+export async function treasuryBalances() {
+  const address = treasuryAddress();
+  const [usdc, pol] = await Promise.all([
+    publicClient.readContract({ address: USDC_AMOY, abi: erc20Abi, functionName: 'balanceOf', args: [address] }),
+    publicClient.getBalance({ address }),
+  ]);
+  return { address, usdc, pol };
+}
+
+// Los envíos de la tesorería se hacen de a uno, para que cada uno tome el nonce siguiente sin choques.
+const g = globalThis as unknown as { __treasuryQueue?: Promise<unknown> };
+function serialized<T>(fn: () => Promise<T>): Promise<T> {
+  const run = (g.__treasuryQueue ?? Promise.resolve()).then(fn, fn);
+  g.__treasuryQueue = run.catch(() => undefined);
+  return run;
+}
+
+export type SendResult =
+  /** La red aceptó la transacción. */
+  | { state: 'broadcast'; hash: Hash }
+  /** No hubo respuesta clara del RPC: la transacción pudo haber salido. Hay que verificarla por hash. */
+  | { state: 'unknown'; hash: Hash; error: string }
+  /** Rechazada con certeza (no salió). */
+  | { state: 'rejected'; hash: Hash | null; error: string };
+
+/** Transfiere USDC desde la tesorería. Ver `sendTreasuryTx`. */
+export function sendUsdc(to: Address, amount: bigint, onSigned: (hash: Hash) => void): Promise<SendResult> {
+  return sendTreasuryTx(encodeFunctionData({ abi: erc20Abi, functionName: 'transfer', args: [to, amount] }), onSigned);
+}
+
+/**
+ * Envía a la red una transferencia de USDC firmada por el usuario (EIP-3009).
+ * La tesorería solo paga el gas: los fondos salen de `auth.from` hacia `auth.to`.
+ */
+export function submitTransferWithAuthorization(
+  auth: TransferAuthorization,
+  signature: Hex,
+  onSigned: (hash: Hash) => void,
+): Promise<SendResult> {
+  return sendTreasuryTx(
+    encodeFunctionData({
+      abi: TRANSFER_WITH_AUTHORIZATION_ABI,
+      functionName: 'transferWithAuthorization',
+      args: transferWithAuthorizationArgs(auth, signature),
+    }),
+    onSigned,
+  );
+}
+
+/**
+ * Firma y transmite una llamada al contrato USDC desde la tesorería.
+ * El hash se calcula ANTES de transmitir y se entrega vía `onSigned`, para poder
+ * guardarlo aunque el RPC tarde o se corte.
+ */
+function sendTreasuryTx(data: Hex, onSigned: (hash: Hash) => void): Promise<SendResult> {
+  return serialized(async () => {
+    const wallet = createWalletClient({ account: account(), chain: polygonAmoy, transport: amoyTransport() });
+
+    let raw: `0x${string}`;
+    try {
+      const request = await wallet.prepareTransactionRequest({
+        to: USDC_AMOY,
+        data,
+        nonce: await publicClient.getTransactionCount({ address: account().address, blockTag: 'pending' }),
+      });
+      raw = await wallet.signTransaction(request);
+    } catch (e) {
+      return { state: 'rejected', hash: null, error: errorMessage(e) };
+    }
+
+    const hash = keccak256(raw);
+    onSigned(hash);
+
+    try {
+      await wallet.sendRawTransaction({ serializedTransaction: raw });
+      return { state: 'broadcast', hash };
+    } catch (e) {
+      // Si el nodo ya la conoce, salió bien.
+      if (/already known|already imported|nonce too low/i.test(errorMessage(e))) {
+        const status = await txStatus(hash).catch(() => 'unknown' as const);
+        if (status !== 'not_found') return { state: 'broadcast', hash };
+      }
+      if (isAmbiguous(e)) return { state: 'unknown', hash, error: errorMessage(e) };
+      return { state: 'rejected', hash, error: errorMessage(e) };
+    }
+  });
+}
+
+/** Estado de una transacción en la red. */
+export async function txStatus(hash: Hash): Promise<'confirmed' | 'reverted' | 'pending' | 'not_found'> {
+  try {
+    const receipt = await publicClient.getTransactionReceipt({ hash });
+    return receipt.status === 'success' ? 'confirmed' : 'reverted';
+  } catch (e) {
+    if (!(e instanceof TransactionReceiptNotFoundError)) throw e;
+  }
+  try {
+    await publicClient.getTransaction({ hash });
+    return 'pending';
+  } catch (e) {
+    if (e instanceof TransactionNotFoundError) return 'not_found';
+    throw e;
+  }
+}
+
+function isAmbiguous(e: unknown) {
+  if (!(e instanceof BaseError)) return true;
+  return !!e.walk((err) => err instanceof TimeoutError || err instanceof HttpRequestError);
+}
+
+function errorMessage(e: unknown) {
+  if (e instanceof BaseError) return e.shortMessage;
+  return e instanceof Error ? e.message : String(e);
+}
