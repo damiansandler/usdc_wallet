@@ -58,6 +58,25 @@ Prototipo de wallet USDC en **Polygon Amoy (testnet)**. Cada usuario se registra
 
 ---
 
+## Add funds: compra con tarjeta (vista de usuario)
+
+El usuario toca **Add funds** (a la izquierda de Send), paga con una tarjeta en la pantalla segura de **Coinflow** y recibe USDC en su wallet. Todo en sandbox: tarjetas de prueba (por ejemplo `4242 4242 4242 4242`) y USDC de testnet. Detalle completo en [SPEC.md](SPEC.md).
+
+**Pasos**: monto (10, 25, 50 u otro, mínimo 5) → resumen (*Recibís · Fees · Pagás*, con detalle de fees) → pantalla de pago de Coinflow dentro de la app → estado → recibo PDF.
+
+**La tesorería es intermediaria.** La cuenta sandbox de Coinflow no permite liquidar en la wallet de un tercero (`destinationAuthKey is disabled for this merchant`), así que Coinflow liquida en la tesorería y la app reenvía al usuario:
+- Solo reenvía cuando verificó en Coinflow y en la red (2 confirmaciones) que llegó a la tesorería el monto exacto de **esa** compra.
+- Un solo reenvío por compra: se reserva con un `UPDATE` condicional en la base, aunque el webhook llegue repetido o se consulte en paralelo.
+- El gas del reenvío lo paga la tesorería (POL).
+
+**Estados**: `created` → `processing` | `in_review` → `paid` → `forwarding` → `deposited`; también `failed`, `delayed` (10 min sin depósito), `refunded` y `charged_back`.
+
+**Reglas**: solo usuarios (admin = `403`); máximo 200 USDC por usuario en 24 h; los fees los paga el usuario; la wallet destino la decide el servidor.
+
+**Coinflow**: adaptador en `src/server/onramp/coinflow/` (wrapper HTTP con timeout, reintentos y registro en `logs/coinflow.jsonl`). Flujo en `src/server/purchases/`. Webhook en `/api/webhooks/coinflow` (versión 3, header `Authorization` = `COINFLOW_WEBHOOK_KEY`); si se pierde, la compra se reconcilia consultando a Coinflow. Contrato de la API en [openapi.yaml](openapi.yaml).
+
+---
+
 ## Retiro a COP (vista de usuario)
 
 El usuario toca **Send**, convierte USDC en pesos colombianos y los envía a una llave **Bre-B**. Hoy funciona con el **simulador de Mural**: no se entregan pesos reales.
@@ -229,6 +248,10 @@ Ver [`.env.example`](.env.example).
 | `PENDING_IS_SUCCESS` | No | Solo testnet. Muestra el pago fiat `pending` como *Sent (sandbox)* (default `true`) |
 | `SIM_DEPOSIT_ADDRESS` | No | Dirección de depósito simulada. Vacía = la tesorería |
 | `SIM_*`, `MURAL_BLOCKCHAIN` | No | Configuración del simulador (ver `.env.example`) |
+| `COINFLOW_ENV` | No | `sandbox` (default) o `production` |
+| `COINFLOW_MERCHANT_ID` | No | Merchant ID de Coinflow |
+| `COINFLOW_API_KEY` | **No** | API key de Coinflow |
+| `COINFLOW_WEBHOOK_KEY` | **No** | Clave de validación de webhooks de Coinflow |
 
 En Privy (dashboard.privy.io): el método de login **Email** está activado.
 
