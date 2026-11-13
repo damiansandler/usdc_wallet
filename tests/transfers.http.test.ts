@@ -1,0 +1,143 @@
+/** Rutas de Send → USDC: sesión de Privy y red falsas, base de tests real. */
+import { randomUUID } from 'node:crypto';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { keccak256, toHex, type Address, type Hash, type Hex } from 'viem';
+import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
+import type { DirectoryUser, TransferDeps } from '@/server/transfers/flow';
+import { typedDataFor, type TransferAuthorization } from '@/server/withdrawals/deposit';
+
+const keys = vi.hoisted(() => ({ sender: '' as `0x${string}` }));
+const session = vi.hoisted(() => ({
+  user: { id: '', email: 'carlos@example.com' as string | null, walletAddress: null as Address | null, isAdmin: false },
+}));
+vi.mock('@/server/auth', async (orig) => {
+  const actual = await orig<typeof import('@/server/auth')>();
+  return { ...actual, requireUser: async () => session.user, requireAdmin: async () => ({ ...session.user, isAdmin: true }) };
+});
+
+const MARIA: DirectoryUser = { id: 'did:privy:maria', email: 'maria.gomez@example.com', walletAddress: '0x2222222222222222222222222222222222222222', isAdmin: false };
+const submitted: TransferAuthorization[] = [];
+const limitState = { maxPerDay: 500_000_000n };
+const deps: TransferDeps = {
+  directory: { findByEmail: async (email) => (email === MARIA.email ? MARIA : null) },
+  chain: {
+    usdcBalanceOf: async () => 100_000_000n,
+    submitAuthorization: async (auth: TransferAuthorization, signature: Hex, onSigned: (h: Hash) => void | Promise<void>) => {
+      const hash = keccak256(toHex(`${auth.nonce}${signature}`));
+      await onSigned(hash);
+      submitted.push(auth);
+      return { state: 'broadcast' as const, hash };
+    },
+    txStatus: async () => 'pending' as const,
+    authorizationUsed: async () => false,
+  },
+  limits: () => ({ min: 1_000_000n, maxPerDay: limitState.maxPerDay }),
+  authorizationTtlSeconds: 900,
+  now: Date.now,
+};
+vi.mock('@/server/transfers/deps', () => ({ transferDeps: () => deps }));
+
+const { POST: createTransfer } = await import('@/app/api/transfers/route');
+const { POST: lookup } = await import('@/app/api/transfers/lookup/route');
+const { GET: limits } = await import('@/app/api/transfers/limits/route');
+const { GET: getOne } = await import('@/app/api/transfers/[id]/route');
+const { POST: submit } = await import('@/app/api/transfers/[id]/submit/route');
+const { GET: recents } = await import('@/app/api/send/recents/route');
+
+const post = (body: unknown) => new Request('http://localhost/api', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+const get = () => new Request('http://localhost/api');
+const ctx = (id: string) => ({ params: Promise.resolve({ id }) });
+
+beforeEach(() => {
+  keys.sender = generatePrivateKey();
+  session.user = { id: `did:privy:${randomUUID()}`, email: 'carlos@example.com', walletAddress: privateKeyToAccount(keys.sender).address, isAdmin: false };
+  submitted.length = 0;
+  limitState.maxPerDay = 500_000_000n;
+});
+
+const sign = (auth: TransferAuthorization) =>
+  privateKeyToAccount(keys.sender).signTypedData({
+    ...typedDataFor(auth),
+    message: { ...auth, value: BigInt(auth.value), validAfter: BigInt(auth.validAfter), validBefore: BigInt(auth.validBefore) },
+  });
+
+describe('API de envíos de USDC', () => {
+  it('C22: la cuenta admin recibe 403 en todas las rutas', async () => {
+    session.user.isAdmin = true;
+    expect((await createTransfer(post({ email: MARIA.email, amountUsdc: '5', idempotencyKey: 'k' }))).status).toBe(403);
+    expect((await lookup(post({ email: MARIA.email }))).status).toBe(403);
+    expect((await limits(get())).status).toBe(403);
+    expect((await recents(get())).status).toBe(403);
+    expect((await getOne(get(), ctx(randomUUID()))).status).toBe(403);
+    expect((await submit(post({ signature: '0x00' }), ctx(randomUUID()))).status).toBe(403);
+  });
+
+  it('C5/C6/C8: la búsqueda informa si existe y nunca devuelve la wallet', async () => {
+    const found = await lookup(post({ email: ' MARIA.gomez@example.com' }));
+    const body = await found.json();
+    expect(body).toEqual({ status: 'found', email: 'maria.gomez@example.com' });
+    expect(JSON.stringify(body)).not.toMatch(/0x/i);
+    expect(await (await lookup(post({ email: 'nadie@example.com' }))).json()).toMatchObject({ status: 'not_found' });
+    const addr = await lookup(post({ email: MARIA.walletAddress }));
+    expect(addr.status).toBe(400);
+    expect(await addr.json()).toMatchObject({ code: 'wallet_address_not_accepted' });
+  });
+
+  it('C16: el destino y el monto los decide el servidor aunque el cliente mande otros', async () => {
+    const res = await createTransfer(
+      post({ email: MARIA.email, amountUsdc: '5', idempotencyKey: randomUUID(), to: '0x9999999999999999999999999999999999999999', value: '999000000' }),
+    );
+    expect(res.status).toBe(201);
+    const { transfer, typedData } = await res.json();
+    expect(typedData.message).toMatchObject({ from: session.user.walletAddress, to: MARIA.walletAddress, value: '5000000' });
+    expect(JSON.stringify(transfer)).not.toContain(MARIA.walletAddress!);
+
+    const sent = await submit(post({ signature: await sign(typedData.message) }), ctx(transfer.id));
+    expect(sent.status).toBe(200);
+    expect(submitted[0]).toMatchObject({ to: MARIA.walletAddress, value: '5000000' });
+  });
+
+  it('C17: crear y enviar la firma dos veces da un solo envío', async () => {
+    const key = randomUUID();
+    const a = await (await createTransfer(post({ email: MARIA.email, amountUsdc: '5', idempotencyKey: key }))).json();
+    const b = await (await createTransfer(post({ email: MARIA.email, amountUsdc: '5', idempotencyKey: key }))).json();
+    expect(a.transfer.id).toBe(b.transfer.id);
+    const sig = await sign(a.typedData.message);
+    const [r1, r2] = await Promise.all([submit(post({ signature: sig }), ctx(a.transfer.id)), submit(post({ signature: sig }), ctx(a.transfer.id))]);
+    expect([r1.status, r2.status]).toEqual([200, 200]);
+    expect(submitted).toHaveLength(1);
+  });
+
+  it('C12: superar el máximo diario responde 429 con el cupo restante', async () => {
+    limitState.maxPerDay = 10_000_000n;
+    expect((await createTransfer(post({ email: MARIA.email, amountUsdc: '7', idempotencyKey: randomUUID() }))).status).toBe(201);
+    const res = await createTransfer(post({ email: MARIA.email, amountUsdc: '5', idempotencyKey: randomUUID() }));
+    expect(res.status).toBe(429);
+    const body = await res.json();
+    expect(body).toMatchObject({ code: 'daily_limit', remainingUsdc: '3' });
+    expect(typeof body.retryAt).toBe('number');
+    expect(await (await limits(get())).json()).toMatchObject({ minUsdc: '1', maxPerDayUsdc: '10', usedUsdc: '7', remainingUsdc: '3' });
+  });
+
+  it('valida el body y los errores tienen código', async () => {
+    expect((await createTransfer(post({ email: MARIA.email }))).status).toBe(400);
+    expect((await submit(post({}), ctx(randomUUID()))).status).toBe(400);
+    const below = await createTransfer(post({ email: MARIA.email, amountUsdc: '0.5', idempotencyKey: randomUUID() }));
+    expect(await below.json()).toMatchObject({ code: 'below_minimum' });
+    expect((await getOne(get(), ctx(randomUUID()))).status).toBe(404);
+  });
+
+  it('otro usuario no puede ver ni enviar un envío ajeno', async () => {
+    const { transfer, typedData } = await (await createTransfer(post({ email: MARIA.email, amountUsdc: '5', idempotencyKey: randomUUID() }))).json();
+    const sig = await sign(typedData.message);
+    session.user = { ...session.user, id: 'did:privy:otro' };
+    expect((await getOne(get(), ctx(transfer.id))).status).toBe(404);
+    expect((await submit(post({ signature: sig }), ctx(transfer.id))).status).toBe(404);
+  });
+
+  it('C4: recientes del usuario', async () => {
+    const { transfer, typedData } = await (await createTransfer(post({ email: MARIA.email, amountUsdc: '7', idempotencyKey: randomUUID() }))).json();
+    await submit(post({ signature: await sign(typedData.message) }), ctx(transfer.id));
+    expect(await (await recents(get())).json()).toEqual({ recipients: [expect.objectContaining({ kind: 'usdc', email: MARIA.email, lastAmountUsdc: '7' })] });
+  });
+});

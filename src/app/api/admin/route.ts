@@ -5,6 +5,8 @@ import { dripStats, isPaused, recentDrips, setPaused } from '@/server/db';
 import { handleError } from '@/server/http';
 import { reconcilePending } from '@/server/reconcile';
 import { treasuryAddress, treasuryBalances } from '@/server/treasury';
+import { transferDeps } from '@/server/transfers/deps';
+import { reconcileTransfers } from '@/server/transfers/flow';
 import { USDC_DECIMALS } from '@/lib/usdc';
 
 const fmt = (v: bigint) => formatUnits(v, USDC_DECIMALS);
@@ -13,6 +15,7 @@ export async function GET(request: Request) {
   try {
     const admin = await requireAdmin(request);
     await reconcilePending();
+    await reconcileTransfers(null, transferDeps());
     const { drip, maxPerDay, minSecondsBetween } = config.faucet();
     const address = treasuryAddress();
 
@@ -36,6 +39,7 @@ export async function GET(request: Request) {
         isAdminWallet: !!admin.walletAddress && admin.walletAddress.toLowerCase() === address.toLowerCase(),
       },
       settings: { paused: await isPaused(), drip: fmt(drip), maxPerDay: fmt(maxPerDay), minSecondsBetween },
+      transfers: transferLimitsView(),
       stats: { sends: stats.count, users: stats.users, last24h: fmt(stats.last24h), total: fmt(stats.total) },
       drips: (await recentDrips(50)).map((d) => ({ ...d, amount: fmt(BigInt(d.amount)) })),
     });
@@ -56,5 +60,16 @@ export async function PATCH(request: Request) {
     return Response.json({ paused: await isPaused() });
   } catch (e) {
     return handleError(e);
+  }
+}
+
+/** Límites de envío de USDC vigentes (solo lectura: se cambian con variables de entorno). */
+function transferLimitsView(): { minUsdc: string; maxPerDayUsdc: string } | { error: string } {
+  try {
+    const { min, maxPerDay } = config.transfers();
+    return { minUsdc: fmt(min), maxPerDayUsdc: fmt(maxPerDay) };
+  } catch (e) {
+    // Una variable mal escrita no tiene que tirar abajo la vista de tesorería: se muestra el error.
+    return { error: e instanceof Error ? e.message : 'Invalid transfer limits' };
   }
 }

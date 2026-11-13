@@ -1,14 +1,15 @@
 openapi: 3.1.0
 info:
   title: USDC Wallet API (Polygon Amoy)
-  version: 0.2.0
+  version: 0.3.0
   description: |
-    Contrato de la API. Por ahora documenta los endpoints de **Add funds** (compra de USDC con
-    tarjeta vía Coinflow, SPEC.md). Los endpoints anteriores (faucet, admin, retiros) están
-    descriptos en README.md y quedan pendientes de pasar a este archivo.
+    Contrato de la API. Documenta los endpoints de **Add funds** (compra de USDC con tarjeta vía
+    Coinflow, `docs/specs/add-funds.md`) y de **Send → USDC** (envío de USDC a otro usuario por
+    email, SPEC.md). Los endpoints anteriores (faucet, retiros) están descriptos en README.md y
+    quedan pendientes de pasar a este archivo; de `/api/admin` solo se documenta lo que agrega Send.
 
     Todas las rutas de usuario requieren `Authorization: Bearer <access token de Privy>`.
-    La cuenta admin (tesorería) recibe `403` en todas las rutas de compras.
+    La cuenta admin (tesorería) recibe `403` en todas las rutas de compras y de envíos.
 servers:
   - url: http://localhost:3010
   - url: https://usdcwallet-testnet.up.railway.app
@@ -70,6 +71,82 @@ components:
         createdAt: { type: integer, description: ms }
         updatedAt: { type: integer, description: ms }
         depositedAt: { type: [integer, 'null'] }
+    TransferStatus:
+      type: string
+      description: |
+        created = autorización armada, esperando firma (vence a los 15 min) ·
+        pending = firmada y transmitida, esperando la red · confirmed · failed = no salió nada de la wallet.
+      enum: [created, pending, confirmed, failed]
+    Transfer:
+      type: object
+      description: Envío de USDC visto por quien lo envía. Nunca incluye direcciones de wallet.
+      required: [id, status, amountUsdc, recipientEmail, txHash, failureReason, createdAt, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        status: { $ref: '#/components/schemas/TransferStatus' }
+        amountUsdc: { type: string, example: '10' }
+        recipientEmail: { type: string, format: email }
+        txHash: { type: [string, 'null'] }
+        failureReason: { type: [string, 'null'], example: Not enough balance }
+        submittedAt: { type: [integer, 'null'], description: ms }
+        createdAt: { type: integer, description: ms }
+        updatedAt: { type: integer, description: ms }
+    TypedData:
+      type: object
+      description: Autorización EIP-712 (`TransferWithAuthorization` de USDC, EIP-3009) que firma el usuario.
+      required: [domain, types, primaryType, message]
+      properties:
+        domain: { type: object }
+        types: { type: object }
+        primaryType: { type: string, enum: [TransferWithAuthorization] }
+        message:
+          type: object
+          properties:
+            from: { type: string }
+            to: { type: string, description: Wallet de Privy del destinatario, decidida por el servidor }
+            value: { type: string, description: Unidades on-chain (6 decimales) }
+            validAfter: { type: string }
+            validBefore: { type: string }
+            nonce: { type: string }
+    TransferLimits:
+      type: object
+      required: [minUsdc, maxPerDayUsdc, usedUsdc, remainingUsdc, retryAt]
+      properties:
+        minUsdc: { type: string, example: '1' }
+        maxPerDayUsdc: { type: string, example: '500' }
+        usedUsdc: { type: string, example: '300', description: Enviado o en curso en las últimas 24 h }
+        remainingUsdc: { type: string, example: '200' }
+        retryAt: { type: [integer, 'null'], description: ms. Cuándo se libera cupo (el envío más viejo de la ventana cumple 24 h) }
+    TransferError:
+      type: object
+      required: [error, code]
+      properties:
+        error: { type: string }
+        code:
+          type: string
+          enum:
+            [invalid_email, wallet_address_not_accepted, recipient_not_found, recipient_self, recipient_cannot_receive,
+             invalid_amount, below_minimum, insufficient_balance, daily_limit, idempotency_conflict, not_found,
+             authorization_expired, invalid_signature]
+        remainingUsdc: { type: string, description: Solo en `daily_limit` }
+        retryAt: { type: integer, description: Solo en `daily_limit` (ms) }
+    RecentRecipient:
+      oneOf:
+        - type: object
+          required: [kind, email, lastAmountUsdc, lastAt]
+          properties:
+            kind: { type: string, enum: [usdc] }
+            email: { type: string }
+            lastAmountUsdc: { type: string }
+            lastAt: { type: integer }
+        - type: object
+          required: [kind, keyValue, lastAmountUsdc, lastAt]
+          properties:
+            kind: { type: string, enum: [bre-b] }
+            keyValue: { type: string }
+            holderName: { type: [string, 'null'] }
+            lastAmountUsdc: { type: string }
+            lastAt: { type: integer }
 
 security:
   - privy: []
@@ -203,3 +280,137 @@ paths:
         '200': { description: Recibido }
         '401': { description: Clave de validación incorrecta }
         '503': { description: COINFLOW_WEBHOOK_KEY no configurada }
+
+  /api/send/recents:
+    get:
+      summary: Últimos destinatarios del usuario (USDC y Bre-B), sin repetir
+      responses:
+        '200':
+          description: Lista (máximo 5), del más nuevo al más viejo
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  recipients: { type: array, items: { $ref: '#/components/schemas/RecentRecipient' } }
+        '403': { description: Cuenta admin }
+
+  /api/transfers/lookup:
+    post:
+      summary: Busca un usuario registrado por email
+      description: |
+        El email se normaliza (minúsculas, sin espacios). No devuelve la wallet del destinatario.
+        Una dirección `0x…` se rechaza con `wallet_address_not_accepted`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [email], properties: { email: { type: string } } }
+      responses:
+        '200':
+          description: Resultado de la búsqueda
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, email]
+                properties:
+                  status: { type: string, enum: [found, not_found, self, cannot_receive] }
+                  email: { type: string }
+        '400': { description: Email inválido o dirección de wallet, content: { application/json: { schema: { $ref: '#/components/schemas/TransferError' } } } }
+        '403': { description: Cuenta admin }
+
+  /api/transfers/limits:
+    get:
+      summary: Límites vigentes y cupo restante del usuario en las últimas 24 h
+      responses:
+        '200': { description: Límites, content: { application/json: { schema: { $ref: '#/components/schemas/TransferLimits' } } } }
+        '403': { description: Cuenta admin }
+
+  /api/transfers:
+    post:
+      summary: Inicia un envío y devuelve la autorización a firmar
+      description: |
+        Valida monto (mínimo, hasta 2 decimales), destinatario (registrado, no propio, no admin),
+        saldo on-chain y máximo de 24 h, y reserva el envío. El destino es la wallet de Privy del
+        destinatario, buscada en el servidor: el body no acepta direcciones. La misma
+        `idempotencyKey` devuelve el mismo envío.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, amountUsdc, idempotencyKey]
+              properties:
+                email: { type: string, example: maria.gomez@example.com }
+                amountUsdc: { type: string, example: '10' }
+                idempotencyKey: { type: string, description: Una por intento de envío (la genera el cliente al revisar) }
+      responses:
+        '201':
+          description: Envío creado (o el existente, si la clave se repite)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [transfer, typedData]
+                properties:
+                  transfer: { $ref: '#/components/schemas/Transfer' }
+                  typedData: { $ref: '#/components/schemas/TypedData' }
+        '400': { description: Email o monto inválido, menor al mínimo, content: { application/json: { schema: { $ref: '#/components/schemas/TransferError' } } } }
+        '403': { description: Cuenta admin }
+        '409': { description: La clave ya se usó con otros datos }
+        '422': { description: Destinatario no registrado, propio o admin; saldo insuficiente }
+        '429': { description: 'Supera el máximo de 24 h (devuelve remainingUsdc y retryAt)' }
+
+  /api/transfers/{id}:
+    get:
+      summary: Estado de un envío del usuario (se actualiza contra la red)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Envío, content: { application/json: { schema: { type: object, properties: { transfer: { $ref: '#/components/schemas/Transfer' } } } } } }
+        '403': { description: Cuenta admin }
+        '404': { description: No existe o no lo envió el usuario }
+
+  /api/transfers/{id}/submit:
+    post:
+      summary: Recibe la firma y la tesorería transmite el envío (paga el gas)
+      description: |
+        Verifica la firma y el saldo (descontando envíos en curso). El hash se guarda antes de
+        transmitir. Repetir el pedido no transmite dos veces: devuelve el envío actual.
+        Un envío que no salió vuelve con `status: failed` y `failureReason` (por ejemplo
+        `Not enough balance`); nunca se marca fallido por demora.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [signature], properties: { signature: { type: string, pattern: '^0x[0-9a-fA-F]+$' } } }
+      responses:
+        '200': { description: Envío actualizado, content: { application/json: { schema: { type: object, properties: { transfer: { $ref: '#/components/schemas/Transfer' } } } } } }
+        '400': { description: Firma ausente o que no corresponde a la wallet }
+        '403': { description: Cuenta admin }
+        '404': { description: No existe o no lo envió el usuario }
+        '410': { description: La autorización venció (el envío queda failed) }
+
+  /api/admin:
+    get:
+      summary: Datos de tesorería (solo admins). Se documenta solo el campo que agrega Send → USDC.
+      responses:
+        '200':
+          description: Tesorería, faucet, estadísticas y límites de envíos
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  transfers:
+                    type: object
+                    description: Límites vigentes de envío de USDC (solo lectura; se cambian con variables de entorno)
+                    required: [minUsdc, maxPerDayUsdc]
+                    properties:
+                      minUsdc: { type: string, example: '1' }
+                      maxPerDayUsdc: { type: string, example: '500' }
+        '403': { description: No es admin }
