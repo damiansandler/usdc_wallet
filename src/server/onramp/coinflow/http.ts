@@ -15,7 +15,8 @@ export class CoinflowHttpError extends Error {
     public status: number,
     public details: string | null,
   ) {
-    super(`Coinflow responded ${status}${details ? `: ${details}` : ''}`);
+    // El detalle de Coinflow puede repetir datos de facturación: no va en el mensaje (que se registra).
+    super(`Coinflow responded ${status}`);
   }
 }
 
@@ -70,7 +71,6 @@ export async function coinflowRequest<T>(req: Req): Promise<T> {
         attempt,
         // Solo las claves de la respuesta, nunca los valores.
         keys: data && typeof data === 'object' && !Array.isArray(data) ? Object.keys(data).slice(0, 20) : Array.isArray(data) ? `array(${data.length})` : null,
-        details,
       });
       if (res.ok) return data as T;
       lastError = new CoinflowHttpError(res.status, details);

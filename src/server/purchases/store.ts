@@ -188,20 +188,19 @@ export async function claimForward(id: string, now: number): Promise<Purchase | 
   return row ? fromRow(row) : null;
 }
 
-/** ¿Otra compra ya usó esta liquidación on-chain? */
-export async function settleHashUsedElsewhere(id: string, hash: string): Promise<boolean> {
-  const rows = await query(`SELECT 1 FROM purchases WHERE settle_tx_hash = $1 AND id <> $2 LIMIT 1`, [hash, id]);
-  return rows.length > 0;
-}
-
 /** Estados que cuentan para el tope de 24 h (SPEC.md, Reglas de negocio). */
 export const COUNTS_FOR_LIMIT: PurchaseStatus[] = ['processing', 'in_review', 'paid', 'forwarding', 'deposited', 'delayed'];
 
-export async function usedLast24h(db: Pick<PoolClient, 'query'>, userId: string, now: number): Promise<bigint> {
+/**
+ * Lo comprado en las últimas 24 h. También cuentan las `created` cuyo link de pago sigue vigente
+ * (`linkTtlMs`): si no, alguien podría abrir varios links y pagarlos todos por encima del tope.
+ */
+export async function usedLast24h(db: Pick<PoolClient, 'query'>, userId: string, now: number, linkTtlMs: number): Promise<bigint> {
   const { rows } = await db.query<{ total: string }>(
     `SELECT COALESCE(SUM(amount), 0) AS total FROM purchases
-     WHERE user_id = $1 AND status = ANY($2) AND created_at > $3`,
-    [userId, COUNTS_FOR_LIMIT, new Date(now - 24 * 60 * 60 * 1000)],
+     WHERE user_id = $1 AND created_at > $3
+       AND (status = ANY($2) OR (status = 'created' AND created_at > $4))`,
+    [userId, COUNTS_FOR_LIMIT, new Date(now - 24 * 60 * 60 * 1000), new Date(now - linkTtlMs)],
   );
   return BigInt(rows[0].total);
 }

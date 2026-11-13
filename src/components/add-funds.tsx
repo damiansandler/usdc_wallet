@@ -367,6 +367,14 @@ const STATUS_COPY: Record<PurchaseStatus, { eyebrow: string; caption: string }> 
   charged_back: { eyebrow: 'Charged back', caption: 'The card payment was disputed' },
 };
 
+/** Títulos de los 4 mensajes de error (SPEC.md, Errores). */
+const ERROR_TITLES: Record<string, string> = {
+  incorrect_card_details: 'Incorrect card details',
+  insufficient_funds: 'Insufficient funds',
+  contact_bank: 'Contact your bank',
+  card_declined: 'Card declined',
+};
+
 const STEPS: { label: string; activeLabel: string; doneWhen: PurchaseStatus[] }[] = [
   { label: 'Payment approved', activeLabel: 'Processing your card', doneWhen: ['paid', 'forwarding', 'deposited', 'delayed'] },
   { label: 'USDC received from Coinflow', activeLabel: 'Waiting for the USDC', doneWhen: ['forwarding', 'deposited'] },
@@ -421,7 +429,8 @@ function PurchaseProgress({ p }: { p: Purchase }) {
 
       {p.failure && (
         <div className="rounded-2xl bg-rose-50 border border-rose-200 px-4 py-3">
-          <p className="text-xs font-semibold text-rose-800">{p.failure.message}</p>
+          <p className="text-sm font-bold text-rose-900">{ERROR_TITLES[p.failure.category] ?? 'Card declined'}</p>
+          <p className="mt-0.5 text-xs text-rose-800">{p.failure.message}</p>
         </div>
       )}
       {p.status === 'delayed' && (
