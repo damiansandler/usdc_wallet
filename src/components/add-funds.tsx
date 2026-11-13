@@ -196,10 +196,9 @@ export function AddFundsSheet({ onClose }: { onClose: () => void }) {
         <div className={`flex-1 overflow-y-auto flex flex-col ${step === 'pay' ? '' : 'px-5 pt-5 pb-4'}`}>
           {step === 'amount' && (
             <div className="flex flex-col gap-4">
-              {/* Monto */}
-              <section className="relative overflow-hidden rounded-3xl bg-white border border-slate-200/80 shadow-glow-blue px-5 pt-7 pb-5 text-center">
-                <div className="pointer-events-none absolute -top-20 left-1/2 -translate-x-1/2 w-64 h-64 rounded-full bg-blue-500/10 blur-3xl" />
-                <div className="relative">
+              {/* Monto: directo sobre el fondo, sin tarjeta */}
+              <section className="px-2 pt-10 pb-4 text-center">
+                <div>
                   <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-slate-400">You receive</p>
                   <div className="mt-3 flex items-baseline justify-center gap-2">
                     <input
