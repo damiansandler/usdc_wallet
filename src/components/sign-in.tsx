@@ -39,7 +39,7 @@ export function SignInScreen() {
 
 function BrandPanel() {
   return (
-    <aside className="relative hidden lg:flex flex-col justify-end overflow-hidden bg-slate-950 p-14 xl:p-20">
+    <aside className="relative hidden lg:flex flex-col justify-end overflow-hidden bg-slate-950 px-14 pt-14 pb-28 xl:px-20 xl:pt-20 xl:pb-36">
       {/* Luces y textura */}
       <div className="pointer-events-none absolute -top-40 -left-24 w-[36rem] h-[36rem] rounded-full bg-usdc/30 blur-[120px]" />
       <div className="pointer-events-none absolute bottom-0 right-0 w-[28rem] h-[28rem] rounded-full bg-emerald-500/15 blur-[120px]" />
@@ -52,7 +52,7 @@ function BrandPanel() {
       />
 
       {/* Tarjetas */}
-      <div className="absolute inset-0 flex items-center justify-center -translate-y-16">
+      <div className="absolute inset-0 flex items-center justify-center -translate-y-24">
         <div className="relative w-[27rem] h-[19rem]">
           <WalletCard
             className="absolute left-0 top-0 animate-[float-a_7s_ease-in-out_infinite]"
