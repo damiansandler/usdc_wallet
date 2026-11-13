@@ -3,7 +3,7 @@
 Orden de contrato: primero servidor, después UI. "C<n>" = criterio n de SPEC.md.
 Las tareas de Add funds están en `docs/specs/add-funds-tasks.md`.
 
-## 1. Límites configurables y esquema ⬜
+## 1. Límites configurables y esquema ✅ (⚠️ `.env.example` sin editar: permisos)
 1. `src/server/config.ts`: `config.transfers()` → `{ min, maxPerDay }` en unidades de 6 decimales
    (`TRANSFER_MIN_USDC`, default `1`; `TRANSFER_MAX_USDC_PER_DAY`, default `500`). Valores
    inválidos = `ConfigError`. (C14)
@@ -14,7 +14,7 @@ Las tareas de Add funds están en `docs/specs/add-funds-tasks.md`.
 4. `tests/global-setup.ts`: incluir `transfers` en el TRUNCATE.
 - Test: `tests/transfers.config.test.ts` (C14: defaults, cambio por variable, inválidos).
 
-## 2. Dominio de envíos (servidor) ⬜
+## 2. Dominio de envíos (servidor) ✅
 1. `src/server/transfers/store.ts`: acceso a `transfers` (insertar, leer, actualizar, uso en 24 h,
    listados por emisor/destinatario, pendientes).
 2. `src/server/transfers/flow.ts` con dependencias inyectables (`TransferDeps`: directorio de
@@ -34,7 +34,7 @@ Las tareas de Add funds están en `docs/specs/add-funds-tasks.md`.
 5. `src/server/transfers/deps.ts`: dependencias reales.
 - Tests: `tests/transfers.flow.test.ts` (Postgres de tests, red y directorio falsos, firmas EIP-3009 reales).
 
-## 3. Contrato y rutas de la API ⬜
+## 3. Contrato y rutas de la API ✅
 1. `openapi.yaml`: `POST /api/transfers/lookup`, `GET /api/transfers/limits`, `POST /api/transfers`,
    `GET /api/transfers/{id}`, `POST /api/transfers/{id}/submit`, `GET /api/send/recents`, y
    `transfers` en `GET /api/admin`. Antes de implementar.
@@ -44,7 +44,7 @@ Las tareas de Add funds están en `docs/specs/add-funds-tasks.md`.
 5. `src/app/api/admin/route.ts`: devolver los límites vigentes (C14).
 - Test: `tests/transfers.http.test.ts` (C16, C17, C22, códigos de error).
 
-## 4. UI ⬜
+## 4. UI ✅ (⚠️ pantallas posteriores a la firma sin ver en el navegador: requieren login real)
 1. `src/components/send.tsx`: pantalla Send (buscador, Cash/USDC, Recent) y Send cash (Colombia /
    Mexico *Soon*) (C1–C4).
 2. `src/components/cash-out.tsx`: prop `onBack` para volver a la lista de países (C2).
@@ -55,7 +55,7 @@ Las tareas de Add funds están en `docs/specs/add-funds-tasks.md`.
 - Verificación: `tsc`, `eslint`, `next build` y recorrido en el navegador hasta donde lo permite
   el login (Privy pide código por email).
 
-## 5. Cierre ⬜
+## 5. Cierre ✅
 - `npx tsc --noEmit && npx eslint src tests && npm test && npm run build`.
 - README (Send, API, variables, tablas), `docs/estado.md`, enlaces a `docs/specs/add-funds.md`.
 - `refuter`, push de la rama.
