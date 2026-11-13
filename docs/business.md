@@ -1,0 +1,95 @@
+# Business
+
+Last updated: 2026-11-13.
+
+## What the product is
+A **USDC wallet** that lets you **add funds by paying with a card** and **send** those
+digital dollars:
+- to **another user of the app**, by email (USDC);
+- to **Colombia** (pesos via Bre-B, done with the simulated provider);
+- to **Mexico** (pending).
+
+Today it runs on testnet (Polygon Amoy): no real money.
+
+## Who it's for
+- **Now:** people in the **United States**.
+- **Later:** anyone in a **non-sanctioned country**.
+
+## Business model
+For now **the goal is not to make money**: the app charges no fees of its own. The user only pays
+the providers' costs (for example, Coinflow's card fees), which are shown before paying.
+
+## Actors
+| Actor | What it does |
+|---|---|
+| **User** | Signs up with their email, adds funds with a card and sends USDC or pesos |
+| **Recipient** | Receives Colombian pesos via Bre-B, or USDC from another user (later: Mexican pesos) |
+| **Treasury** | The app's wallet (the admin account). Today it receives the USDC Coinflow settles and forwards it to the user, gives out the faucet's test USDC, and pays the gas of users' signed transfers |
+| **Privy** | Email login and each user's embedded wallet |
+| **Coinflow** | Charges the card and settles USDC (onramp) |
+| **Mural Pay** | Converts USDC to pesos and pays via Bre-B (offramp). Simulated today |
+| **Bre-B** | Colombia's instant payment system; the key identifies the recipient |
+| **Polygon** | The network where the USDC and the wallets live |
+
+## End-to-end flows
+
+### Adding funds with a card (Add funds / Deposit)
+1. The user chooses how much USDC they want to receive and sees the fees and the total to pay.
+2. They pay with a card on Coinflow's secure screen, inside the app.
+3. Coinflow charges the card and settles the USDC into the treasury.
+4. The app checks in Coinflow and on chain that the exact amount of that purchase arrived.
+5. The treasury forwards the USDC to the user (only once) and the purchase is deposited, with a receipt.
+
+### Sending to Colombia (Send → Cash → Colombia)
+1. The user enters the USDC amount and the recipient's Bre-B key; the app shows the holder.
+2. They see the quote: estimated pesos, rate and fees.
+3. They confirm with a signature (no gas: the app pays the gas).
+4. The USDC leaves their wallet to the payments provider; the provider converts it to pesos and pays via Bre-B.
+5. The user sees the progress and, at the end, the receipt.
+
+### Sending USDC to another user (Send → USDC)
+1. The user taps Send → USDC and types the recipient's email; the app confirms they have an account.
+2. They choose the amount (minimum 1 USDC, maximum 500 USDC per user in 24 h) and review: no fee, the app pays the gas.
+3. They confirm with a signature; the treasury broadcasts the transaction and the USDC goes directly to the recipient's wallet.
+4. The recipient sees it in their movements as *Received from …* (no email notification).
+
+Only between registered users: wallet addresses and people without an account are not accepted.
+
+### Sending to Mexico (pending)
+To be defined with `/spec` (provider and local payment method to be confirmed).
+
+## Business rules
+- **Card top-up:** minimum 5 USDC per purchase; maximum 200 USDC per user in 24 h.
+- **USDC transfer to another user:** minimum 1 USDC; maximum 500 USDC per user in 24 h (configurable); no fee, the treasury pays the gas.
+- **Fees:** paid by the user and shown before paying. The app adds no fee of its own.
+- **Destination:** the user's wallet is always decided by the server (the Privy one), never by the browser.
+- **Admin account (treasury):** can't add funds, send, receive transfers from users or use the faucet.
+- **Test faucet:** 0.01 USDC per request, maximum 1 USDC per user in 24 h (testnet only).
+- **Amounts:** USDC with 6 decimals and pesos in cents; never floating-point numbers.
+- **Language:** the app is in English only.
+
+## Glossary
+| Term | What it means |
+|---|---|
+| **USDC** | Digital dollar (stablecoin) issued by Circle; 1 USDC ≈ 1 USD |
+| **Wallet** | Account on the network where the user keeps their USDC |
+| **Onramp** | Going from traditional money (card) to USDC |
+| **Offramp** | Going from USDC to traditional money (pesos) |
+| **Settlement** | When the provider delivers the USDC after charging the card |
+| **Payout** | The payment in local currency to the recipient |
+| **Bre-B** | Colombia's instant payment system that uses "keys" (alias, phone, email, ID document) |
+| **Bre-B key** | The recipient's identifier in Bre-B |
+| **Testnet / Amoy** | Polygon's test network: the USDC has no real value |
+| **Gas** | The cost of processing a transaction on the network (paid in POL) |
+| **Chargeback** | When the cardholder disputes a payment with their bank |
+| **KYC / KYB** | Identity verification of a person / of a company |
+| **IC++** | Card pricing model: the bank's and network's real cost plus a processor margin |
+| **EIP-3009** | USDC feature that lets a user sign a transfer that someone else broadcasts (and pays the gas for) |
+
+## What is still unclear
+- **Mexico:** which provider and which method (for example, SPEI) and what recipient details it requires.
+- **Expansion to other countries:** which specific countries and what identity verification is needed.
+- **Coinflow in production:** whether it enables direct settlement into the user's wallet, whether it accepts the company depending on where it is incorporated, and the final price.
+- **Real Mural:** whether it accepts the recipient details we send for Bre-B and how it detects deposits (see the README).
+- **Regulation:** which licenses or registrations are needed depending on the model (consult a lawyer).
+- **Future monetization:** if an own fee is charged later, how much and how it is shown.
