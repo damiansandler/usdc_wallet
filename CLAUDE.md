@@ -27,6 +27,9 @@ definiciones y arquitectura: @README.md
 3. `/debug`: investigar un error hasta la causa raíz y arreglarlo ahí.
 El subagente `refuter` revisa cada tarea intentando refutar los criterios.
 
+## Estado actual
+Antes de empezar, leé @docs/estado.md: qué está hecho, cómo está configurado y qué quedó pendiente.
+
 ## Contexto del negocio
 - Antes de tocar una integración, leé `docs/proveedores/` (un archivo por proveedor).
 - Para entender el producto y el flujo, leé `docs/negocio.md`.

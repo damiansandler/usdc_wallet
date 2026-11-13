@@ -1,269 +1,234 @@
 Estado: aprobado
 
-# SPEC: Add funds (compra de USDC con tarjeta vía Coinflow)
+# SPEC: Send con opciones (Cash o USDC) y envío de USDC a otro usuario por email
+
+> La spec anterior (Add funds, aprobada y construida) está en `docs/specs/add-funds.md`.
 
 ## Objetivo
-Que un usuario pueda **cargar saldo** en su wallet pagando con una tarjeta de
-crédito o débito (de prueba). El pago en dólares se convierte en USDC y llega
-a la wallet del usuario (Polygon Amoy).
+Que un usuario pueda **enviarle USDC a otro usuario de la app** escribiendo su
+**email**, sin conocer ni pegar direcciones de wallet. Solo se puede enviar a
+personas **registradas** en la app.
 
-**La tesorería es intermediaria:** Coinflow liquida los USDC en la tesorería y
-la app se los reenvía al usuario. Es así porque la cuenta sandbox de Coinflow
-no tiene habilitado el envío directo a la wallet de un tercero
-(`destinationAuthKey`), y ese permiso solo lo activa Coinflow. Si algún día se
-habilita, se cambia solo el paso de reenvío y la tesorería deja de intervenir.
+Para eso, **Send** deja de abrir directo el retiro a Colombia y pasa a ser una
+pantalla donde el usuario elige **qué** enviar:
+- **Cash**: pesos a una cuenta bancaria. Hoy solo Colombia (Bre-B), con el flujo actual sin cambios.
+- **USDC**: a otro usuario de la app, por email. Gratis para el usuario e instantáneo.
 
-Ese saldo es el mismo que ya usa **Send** (retiro a COP): no hace falta ningún
-cambio en Send para gastarlo.
+Ejemplo: Carlos (en EE.UU.) tiene 42.50 USDC y le quiere pasar 10 USDC a María,
+que también usa la app. Toca Send → USDC, escribe `maria.gomez@example.com`, la
+app confirma que existe, elige 10, revisa y confirma. María los ve en su
+*Last transactions* como *"Received from carlos@…"*.
 
-Todo en **sandbox**: tarjetas de prueba y USDC de testnet, sin plata real.
+Todo en **testnet** (Polygon Amoy): sin plata real.
+
+## Cómo se mueve la plata (decisión del PM: opción A)
+**El usuario firma y la tesorería envía y paga el gas**, igual que el depósito
+del retiro a Colombia (EIP-3009, `transferWithAuthorization` de USDC):
+1. El servidor arma la autorización: **desde** la wallet de Privy de quien envía,
+   **hacia** la wallet de Privy de quien recibe (buscada por email en el
+   servidor), por el **monto exacto**, válida 15 minutos y con un nonce único.
+2. El usuario la firma en la ventana de Privy (*Confirm transfer*), sin gas ni POL.
+3. El servidor verifica la firma y la tesorería la manda a la red pagando el gas.
+   El contrato de USDC vuelve a verificar la firma: nadie puede cambiar destino
+   ni monto, y la misma firma no se puede usar dos veces.
+
+Los USDC van **directo** de wallet a wallet; la tesorería nunca los tiene.
+
+Alternativas descartadas:
+- **B. Transferencia directa desde la wallet del usuario:** necesita POL para el
+  gas, y los usuarios no tienen.
+- **C. Libro interno en la base sin pasar por la red:** rompe el modelo actual
+  (el saldo se lee de la red) y convierte a la app en custodio.
 
 ## Flujo
-1. En la home, el usuario toca **Add funds**. El botón está a la izquierda de
-   **Send** y ocupa una pantalla completa, igual que Send.
-2. En la misma pantalla escribe el monto en USDC a recibir (campo libre, mínimo **5**, con
-   hasta 2 decimales) o toca uno de los atajos **10**, **25** o **50**.
-3. Apenas hay un monto válido, debajo aparece el resumen calculado por Coinflow:
-   **Recibís 10 USDC · Fees USD 1.27 · Pagás USD 11.27**.
-   - Todos los fees los paga el usuario y se muestran juntos en una sola
-     línea, **Fees**, con un detalle desplegable (tarjeta, protección contra
-     contracargos, gas, red y conversión, según lo que informe Coinflow).
-   - No hay una pantalla de revisión aparte: el botón **Pay USD 11.27** abre
-     directamente el pago.
-4. Se abre la **pantalla de pago de Coinflow** dentro de la app:
-   - El email del usuario ya viene completo.
-   - El usuario carga la tarjeta y los datos de facturación, y paga.
-   - Los datos de la tarjeta nunca pasan por nuestro servidor.
-5. **Pago aprobado**: se muestra *"Payment approved · Your USDC is on the way"*,
-   con el monto.
-6. **Enviando a tu wallet**: cuando los USDC llegan a la tesorería, la app se
-   los reenvía al usuario. Se muestra *"Sending to your wallet"*.
-7. **Depositado**: cuando el reenvío se confirma en la red:
-   - Check verde, el **recibo** con monto recibido, total pagado, fees,
-     transacción y fecha, y **Download receipt** en PDF.
-   - El saldo de la home se actualiza.
-8. En **Last transactions** aparece como **Deposit · Card purchase**, con el
-   monto en USDC y su estado.
+1. En la home, el usuario toca **Send**. Se abre la pantalla **Send** (pantalla
+   completa, ancha en escritorio con el menú lateral visible, como hoy):
+   - **Buscador** arriba: *"Search a contact or enter an email"*. Filtra los
+     recientes; si lo escrito contiene `@`, aparece la opción *"Send USDC to <email>"*,
+     que lleva al paso 3 con el email ya cargado y buscado.
+   - **What do you want to send?** con dos tarjetas: **Cash** y **USDC**.
+   - **Recent**: últimos destinatarios del usuario (envíos USDC y retiros Bre-B),
+     sin repetir. Tocar uno de USDC lleva al paso 4 con ese destinatario; uno de
+     Bre-B, al flujo de Colombia. Si no hay, *"No recent recipients yet"*.
+2. **Cash** → pantalla **Send cash** con la lista de países: **Colombia** (activo)
+   y **Mexico** (deshabilitado, *Soon*). Colombia abre el **flujo actual de retiro
+   a COP sin cambios**; la flecha atrás vuelve a esta lista.
+3. **USDC** → **Recipient's email**:
+   - Campo de email y botón **Find**. Texto de ayuda: *"They must already have a
+     USDC Wallet account. Wallet addresses aren't accepted."*
+   - Mientras busca: *"Looking up <email>…"* con spinner.
+   - Encontrado: tarjeta verde *"USDC Wallet user"* con iniciales y el email.
+     Se habilita **Continue**.
+   - No encontrado: *"No USDC Wallet account with this email"* y que la persona
+     tiene que registrarse primero.
+   - Es el propio email: *"That's your own email. Enter someone else's."*
+   - Es una cuenta admin (tesorería): *"This account can't receive transfers."*
+4. **Monto**: arriba el destinatario con **Change**; monto grande en USDC con
+   saldo y **Max**; aviso *"More than your balance"*; mínimo y máximo diario (ver
+   reglas). **Continue**.
+5. **Revisión**: *"<email> gets 10.00 USDC"*; detalle **To**, **You send**,
+   **Fee 0.00 USDC**, **Network fee: Covered by the app**, **Arrives: In seconds**,
+   y el aviso *"Transfers between USDC Wallet users can't be reversed. Check the
+   email before you confirm."* Botón **Confirm & send**.
+6. **Confirmación de Privy**: *Confirm transfer* · *"Send 10.00 USDC to <email>"* ·
+   botón *Confirm & send*. Si el usuario la cierra, vuelve a la revisión sin que
+   se haya movido nada.
+7. **Processing…** a pantalla completa mientras el servidor prepara, envía y
+   espera la confirmación en Polygon (no se muestra con la ventana de Privy abierta).
+8. **Éxito**: check verde animado, *"Sent 10.00 USDC to <email>"*, recibo con
+   monto, destinatario, fee (0, gas cubierto), transacción (link a Polygonscan y
+   **Copy**) y fecha. Botón **Done**.
+9. **Falla**: ícono rojo, *"Transfer failed"*, motivo y *"No funds left your
+   wallet"* cuando corresponde. Botones **Try again** y **Back to home**.
+10. Si la confirmación tarda más de 2 minutos: se avisa que va a llegar y se deja
+    el link a Polygonscan; nunca se muestra como fallida por demora (como el faucet).
 
-### Estados de una compra
-`created` → `processing` | `in_review` → `paid` → `forwarding` → `deposited`, o terminales
-`failed` | `refunded` | `charged_back`, y `delayed` como aviso.
+### Del lado de quien recibe
+- Solo dentro de la app (decisión del PM): en *Last transactions* y en
+  *Transactions* aparece **Deposit** · *"Received from <email de quien envía>"* ·
+  monto en verde · estado. El saldo se actualiza al leer la red.
+- **No** se manda email ni notificación.
 
-| Estado | Significa | Qué ve el usuario |
-|---|---|---|
-| `created` | Se armó el link de pago; el usuario todavía no pagó | Nada en *Last transactions* |
-| `processing` | Coinflow todavía está procesando el cobro (por ejemplo, la tarjeta solo está autorizada o el pago se demoró) | *"Payment processing · Don't retry"*, sin botón de reintentar |
-| `in_review` | Coinflow dejó el pago en revisión antifraude | *"In review · We'll let you know when it's done"* |
-| `paid` | Coinflow confirmó el cobro; los USDC todavía no llegaron a la tesorería | *Payment approved · USDC on the way* |
-| `forwarding` | Los USDC de esta compra llegaron a la tesorería (verificado con Coinflow y en la red) y la app los está reenviando | *Sending to your wallet* |
-| `deposited` | El reenvío a la wallet del usuario se confirmó en la red | Check verde y recibo |
-| `failed` | La tarjeta fue rechazada o el pago falló | Uno de 4 mensajes (ver Errores) y "No se te cobró" |
-| `delayed` | Pasaron 10 minutos desde `paid` y los USDC no llegaron a la tesorería, o el reenvío no se pudo confirmar | *"Delayed"* con el número de pago de Coinflow |
-| `refunded` | Coinflow reembolsó el pago después de cobrarlo | *"Refunded"* |
-| `charged_back` | El titular de la tarjeta desconoció el pago (contracargo) | *"Charged back"* |
+### En *Last transactions* de quien envía
+**Transfer** · *"Sent to <email>"* · monto con signo menos · estado
+(*Processing*, *Confirmed*, *Failed*).
 
-- `processing` e `in_review` no son fallas: no cuentan como `failed` y no
-  permiten reintentar, para que nadie pague dos veces.
-- Una compra `delayed` puede seguir a `forwarding` y `deposited` si los USDC
-  llegan después o si el reenvío se confirma.
-- Una compra en `created` que nunca se paga no se muestra y no cuenta para el
-  límite diario.
-- `refunded` y `charged_back` solo se registran y se muestran. No hay ninguna
-  acción automática sobre el saldo del usuario.
+## Pantallas confirmadas
+Prototipo aprobado por el PM: `prototype/index.html` (se abre con
+`python3 -m http.server 4100 --directory prototype` y http://localhost:4100).
+Pantallas: Send (elegir Cash/USDC, buscador, recientes con y sin datos), Send
+cash (países), Colombia (flujo actual), USDC · email (buscando, encontrado, no
+encontrado, propio, admin), USDC · monto (saldo, Max, excede saldo), USDC ·
+revisión, ventana de Privy, Processing, éxito, falla y lo que ve quien recibe.
 
-### Errores
-Los códigos de rechazo de Coinflow y del banco se agrupan en **4 mensajes**:
-
-| Mensaje | Cuándo |
-|---|---|
-| **Incorrect card details** | Número, CVV o vencimiento incorrectos |
-| **Insufficient funds** | Fondos insuficientes o límite de la tarjeta |
-| **Contact your bank** | El banco exige autorizar la compra (es común con cripto). Pasos: llamar al banco, autorizar el pago y volver a intentar |
-| **Card declined** | Cualquier otro rechazo, incluido fraude o tarjeta bloqueada |
-
-Además:
-- **Demasiados intentos:** *"Too many attempts. Please wait a few minutes."*
-- **Usuario bloqueado por Coinflow:** *"Your account has been restricted."*
-- **Verificación requerida:** *"Additional verification is required."* No
-  esperamos que pase en sandbox (ver Fuera de alcance).
+Estilo: el de la app (claro, slate, azul USDC `#2775ca`, Geist, cards
+`rounded-2xl`/`rounded-3xl`); de la referencia se tomó la estructura, no los colores.
 
 ## Reglas de negocio
-- **Solo usuarios.** La cuenta admin (tesorería) no ve **Add funds** y la API
-  la rechaza (`403`).
-- **Destino fijo:** Coinflow liquida siempre en la tesorería (configurado en su
-  panel). El reenvío va siempre a la wallet que Privy tiene registrada para el
-  usuario. El servidor arma el destino; nunca se acepta una dirección enviada
-  por el navegador.
-- **Reenvío solo con la plata recibida:** la app reenvía únicamente después de
-  verificar con Coinflow y en la red que llegaron a la tesorería los USDC de
-  **esa** compra (mismo hash y monto exacto).
-- **Un solo reenvío por compra:** la base de datos impide un segundo reenvío,
-  aunque el webhook llegue repetido o se consulte la compra en paralelo. Solo
-  se vuelve a intentar si la red rechazó con certeza el anterior (nada se movió).
-- **Monto del reenvío:** exactamente el subtotal (lo que eligió el usuario). El
-  gas del reenvío lo paga la tesorería en POL.
-- **Montos:** mínimo **5 USDC** por compra. Máximo **200 USDC por usuario en
-  las últimas 24 h** (ventana móvil), contando lo que recibe el usuario.
-  - Cuentan las compras `processing`, `in_review`, `paid`, `forwarding`,
-    `deposited` y `delayed`. No cuentan `failed`, `created`, `refunded` ni `charged_back`.
-  - Si el monto supera lo que le queda, se avisa cuánto puede comprar.
-- **Fees:** los paga todos el usuario. Lo que elige es lo que recibe; el total
-  a pagar lo informa Coinflow antes de pagar.
-- **Montos sin decimales flotantes:** centavos (USD) y unidades de USDC
-  (6 decimales) como enteros.
-- **Nunca se adelanta plata:** si los USDC de Coinflow no llegaron a la
-  tesorería, la app no le manda nada al usuario, aunque la tesorería tenga
-  saldo.
-- **Email:** se le pasa a Coinflow el email del usuario para completar la
-  pantalla de pago (dato personal compartido con un tercero, aceptado).
-- **Protección contra contracargos:** se instala el componente de Coinflow
-  que identifica el dispositivo, en todas las páginas. Si la cuenta sandbox
-  no la tiene habilitada, queda inactiva sin romper el pago.
-- **El faucet sigue igual.**
+| Regla | Valor | Variable |
+|---|---|---|
+| Monto mínimo por envío | 1 USDC | `TRANSFER_MIN_USDC` |
+| Máximo por usuario | 500 USDC en las **últimas 24 h** (ventana móvil) | `TRANSFER_MAX_USDC_PER_DAY` |
+| Decimales | hasta 2 | — |
+| Fee para el usuario | 0 (el gas lo paga la tesorería) | — |
+
+- Los límites se cambian por variable de configuración. **/admin los muestra**
+  (solo lectura) en una tarjeta *USDC transfers*.
+- Los envíos en curso cuentan para el máximo diario; los fallidos no. El chequeo
+  del límite y la reserva del envío van juntos (una transacción con lock por
+  usuario, como el faucet), para que dos pedidos simultáneos no lo superen.
+- Solo a usuarios **registrados**: el destinatario se busca por email en Privy
+  **desde el servidor**. El destino es siempre la wallet de Privy de ese usuario;
+  el cliente nunca manda una dirección.
+- La cuenta **admin (tesorería)** no puede enviar USDC (`403`) ni recibirlos
+  (mensaje *"This account can't receive transfers"*).
+- No se puede enviar a uno mismo.
+- El monto y el destino los fija el servidor en la autorización; el cliente solo firma.
+- Antes de enviar, el servidor vuelve a chequear el saldo on-chain de quien envía.
+
+## Estados de un envío
+`created` (autorización armada, esperando firma) → `pending` (firmado, hash
+calculado y guardado, transmitido) → `confirmed` | `failed`.
+
+- El hash se calcula y se guarda **antes** de transmitir (como el faucet y el retiro).
+- `failed` solo si la red lo rechazó con certeza, se revirtió o no apareció en 10
+  minutos; nunca por timeout del RPC.
+- Un envío `created` sin firma vence con la autorización (15 min) y no cuenta
+  para el límite diario después de vencer.
+- Si la transmisión falla de forma segura (nada salió), **Try again** reusa la
+  misma firma mientras siga vigente o pide una nueva; nunca se envía dos veces.
 
 ## Casos borde
-- **El usuario cierra la pantalla de pago a la mitad:**
-  - La compra queda en `created`.
-  - Si vuelve a tocar **Add funds**, empieza una compra nueva.
-- **La tarjeta se rechaza:** pasa a `failed` con uno de los 4 mensajes.
-- **Coinflow responde que el pago sigue procesando:** pasa a `processing` y no
-  se ofrece reintentar.
-- **El webhook de Coinflow llega repetido:** se procesa una sola vez (por id de
-  pago y tipo de evento).
-- **El webhook llega sin la clave de validación correcta:** se descarta y queda
-  registrado.
-- **El webhook menciona un pago que no conocemos:** se registra y se ignora.
-- **Se pierde un webhook:** la compra se reconcilia consultando a Coinflow
-  (ver Notas técnicas).
-- **Llegan a la tesorería menos USDC que los esperados, o con otro hash:** no
-  se reenvía. Queda `delayed` y se registra la diferencia.
-- **La tesorería no tiene POL para el gas del reenvío:** queda `forwarding` y
-  se reintenta al consultar la compra; a los 10 minutos se muestra `delayed`.
-- **El reenvío se demora en la red:** no se marca como fallido por una demora;
-  el hash se guarda antes de transmitir y se verifica contra la red (igual que
-  el faucet).
-- **Sin webhooks (desarrollo local):** la app consulta el estado del pago a
-  Coinflow y mira la red cada vez que se consulta la compra.
-- **Coinflow sin USDC de prueba en sandbox:** la compra queda `paid` y después
-  `delayed`. Es un comportamiento esperado de este MVP.
-- **Reembolso o contracargo después de depositar:** la compra pasa a
-  `refunded` o `charged_back`. El saldo no se toca.
+- **Doble toque en Confirm & send o red lenta:** un solo envío por clave de
+  idempotencia; los pedidos repetidos devuelven el mismo envío.
+- **El usuario cierra Privy o abandona antes de firmar:** no se mueve nada; el
+  envío queda `created` y vence solo.
+- **El saldo cambió entre la revisión y la firma** (por ejemplo, otro envío en
+  otra pestaña): el servidor lo detecta antes de transmitir y responde *"Not
+  enough balance"*, sin mover fondos.
+- **El destinatario no tiene wallet en Privy** (caso raro): se trata como *"No
+  USDC Wallet account with this email"*.
+- **Mayúsculas o espacios en el email:** se normaliza (minúsculas, sin espacios)
+  antes de buscar.
+- **La tesorería no tiene POL para el gas:** el envío no sale y se muestra
+  *"Transfers are temporarily unavailable"*; no se mueve nada.
+- **Se superó el máximo diario:** se avisa cuánto queda disponible y cuándo se libera.
+- **El monto es menor al mínimo:** *"The minimum is 1 USDC"*; Continue deshabilitado.
+- **Webhooks:** este flujo no tiene; el estado se decide consultando la red.
 
 ## Criterios de aceptación
-1. Un usuario no admin ve **Add funds** a la izquierda de **Send** y
-   **Receive** sigue visible. El admin no ve **Add funds**.
-2. Puede escribir cualquier monto o usar los atajos 10, 25 y 50. El campo
-   rechaza montos menores a 5, con más de 2 decimales o que superen lo que le
-   queda en 24 h.
-3. En la misma pantalla del monto, antes de pagar, ve cuánto recibe, una línea
-   **Fees** con detalle desplegable y el total a pagar.
-4. Paga con una tarjeta de prueba de Coinflow (por ejemplo `4242 4242 4242 4242`)
-   sin salir de la app.
-5. Con una tarjeta aprobada, ve *Payment approved* y, cuando llegan los USDC,
-   el check verde con el recibo. El saldo de la home sube el monto comprado.
-6. Con una tarjeta rechazada (código postal `99999` en sandbox), ve uno de los
-   4 mensajes de error y la compra queda `failed`.
-7. Una compra en `processing` o `in_review` muestra su mensaje y no ofrece
-   reintentar.
-8. La compra aparece en *Last transactions* como **Deposit · Card purchase**.
-9. El recibo PDF se descarga solo para compras `deposited`.
-10. Los USDC comprados se pueden usar en **Send** sin pasos extra.
-11. Una llamada a la API de compras desde la cuenta admin responde `403`.
-12. La API nunca acepta del navegador la wallet de destino.
-13. Un webhook repetido no cambia el resultado. Un webhook sin la clave de
-    validación correcta se descarta.
-14. La app solo reenvía si el hash y el monto que llegaron a la tesorería
-    coinciden con lo que informa Coinflow y con la red. Una compra solo pasa a
-    `deposited` cuando el reenvío a la wallet del usuario se confirma.
-15. Cada compra se reenvía una sola vez, aunque el webhook llegue repetido o se
-    consulte en paralelo.
-16. Si a los 10 minutos de `paid` no llegaron los USDC, la compra se muestra
-    `delayed`. Si llegan después, pasa a `deposited`.
-17. Si se pierde el webhook, la compra igual llega a su estado final al
-    consultarla.
-18. Cada llamada a Coinflow y cada webhook queda registrado en `logs/` sin
-    secretos, datos de tarjeta ni datos personales.
-19. Los tests simulan Coinflow (no dependen del sandbox real) y cubren los
-    criterios 2, 5, 6, 7, 11, 12, 13, 14, 15, 16 y 17.
+**Pantalla Send**
+1. Tocar **Send** abre la pantalla de opciones con buscador, tarjetas **Cash** y
+   **USDC** y la sección **Recent**.
+2. **Cash** muestra Colombia (activo) y Mexico (deshabilitado, *Soon*); Colombia
+   abre el retiro a COP actual y funciona igual que antes.
+3. Escribir un email en el buscador muestra *"Send USDC to <email>"* y lleva a la
+   pantalla de email con el email buscado.
+4. **Recent** muestra los últimos destinatarios del usuario (USDC y Bre-B) sin
+   repetir; si no hay, muestra *"No recent recipients yet"*.
+
+**Buscar destinatario**
+5. Un email de un usuario registrado muestra la tarjeta *"USDC Wallet user"* y
+   habilita Continue.
+6. Un email no registrado muestra *"No USDC Wallet account with this email"* y no
+   permite continuar.
+7. El propio email y el de una cuenta admin muestran su mensaje y no permiten continuar.
+8. Una dirección de wallet (`0x…`) no se acepta como destinatario.
+9. El email se busca sin importar mayúsculas ni espacios.
+
+**Monto y límites**
+10. Un monto mayor al saldo muestra *"More than your balance"* y no permite continuar.
+11. Un monto menor a 1 USDC no permite continuar.
+12. Si con el monto se superan los 500 USDC en 24 h, se avisa cuánto queda y no se envía.
+13. Dos envíos simultáneos del mismo usuario no pueden superar el máximo diario.
+14. Cambiar `TRANSFER_MIN_USDC` o `TRANSFER_MAX_USDC_PER_DAY` cambia los límites
+    sin tocar código, y /admin muestra los valores vigentes.
+
+**Envío**
+15. Al confirmar, los USDC salen de la wallet de quien envía y llegan a la wallet
+    de quien recibe por el monto exacto, sin que el usuario tenga POL.
+16. Aunque el navegador mande otro destino u otro monto, el envío va a la wallet
+    del destinatario buscado en el servidor y por el monto revisado.
+17. Tocar Confirm & send dos veces, o reintentar el pedido, genera un solo envío.
+18. Cerrar la ventana de Privy no mueve fondos y vuelve a la revisión.
+19. Si el saldo bajó antes de transmitir, el envío no sale y se muestra *"Not enough balance"*.
+20. Un envío lento queda *Processing* y nunca se marca fallido por demora; pasa a
+    *Confirmed* cuando la red lo confirma.
+21. Un envío que la red rechaza muestra la pantalla de falla con *"No funds left
+    your wallet"* y no cuenta para el límite diario.
+22. La cuenta admin no puede enviar USDC: la API responde `403`.
+
+**Después del envío**
+23. La pantalla de éxito muestra monto, destinatario, fee 0, link a la
+    transacción con Copy y fecha.
+24. Quien envía ve **Transfer** · *"Sent to <email>"* en *Last transactions* y en
+    *Transactions*.
+25. Quien recibe ve **Deposit** · *"Received from <email>"* en *Last transactions*
+    y en *Transactions*, y su saldo refleja el monto.
 
 ## Fuera de alcance
-- **Send con pago por tarjeta** cuando no alcanza el saldo. Se define después
-  como un flujo aparte.
-- Guardar tarjetas para la próxima compra, y un formulario de tarjeta propio
-  (se usa la pantalla alojada por Coinflow).
-- Verificación 3DS (queda apagada).
-- Vista de compras en `/admin`.
-- Acciones sobre reembolsos y contracargos (solo se registran), y bloqueo de
-  usuarios después de un contracargo.
-- **Verificación de identidad (KYC) y datos AFT** (identidad del pagador que
-  Visa y Mastercard exigen para cargar wallets). Hacen falta antes de
-  producción y dependen de qué países y usuarios se apunte.
-- Sacar el botón **Receive** (se hará más adelante).
-- Producción con plata real.
+- Enviar a direcciones de wallet o a personas no registradas (invitaciones).
+- Avisos por email o notificaciones a quien recibe.
+- Editar los límites desde /admin (queda como pendiente; ahora solo se muestran).
+- *Send paga con tarjeta* (pagar con tarjeta la diferencia si no alcanza el saldo).
+- México (aparece como *Soon*, sin funcionalidad).
+- Contactos guardados o agenda; *Recent* sale solo de envíos anteriores.
+- Comprobante PDF del envío de USDC.
+- Mostrar los envíos de USDC en /admin.
+- Cancelar o revertir un envío ya confirmado.
 
 ## Notas técnicas (para el build)
-- **Integración:** link de pago alojado por Coinflow (`POST /api/checkout/link`),
-  embebido en un iframe.
-  - Parámetros: `blockchain: "polygon"` y `settlementType: "USDC"`, sin
-    `destinationAuthKey` (deshabilitado en la cuenta: la API responde
-    *"destinationAuthKey is disabled for this merchant"*). Coinflow liquida en
-    la dirección de la cuenta, `settlementAddresses.polygon` = tesorería.
-  - El total con fees sale de `POST /api/checkout/totals/{merchantId}`.
-  - Identidad del usuario en Coinflow: `x-coinflow-auth-user-id` = id de Privy.
-    Coinflow lo devuelve en los webhooks como `rawCustomerId`.
-  - Cada compra lleva su id en `webhookInfo`, para identificarla en los
-    webhooks.
-- **Token:** el USDC de sandbox de Coinflow en Polygon es
-  `0x41e94eb019c0762f9bfcf9fb1e58725bfb0e7582`, el mismo que usa la app.
-- **Webhooks:**
-  - Versión 3, configurada en el panel de Coinflow.
-  - Autenticación: header `Authorization` igual a la clave de validación,
-    comparado en tiempo constante.
-  - Responder `200` en menos de 5 segundos y procesar después. Coinflow
-    reintenta hasta 36 horas y puede repetir eventos.
-  - Eventos: `Settled`, `Card Payment Authorized`, `Card Payment Declined`,
-    `Card Payment Suspected Fraud`, `Payment Pending Review`, `Refund` y
-    `Card Payment Chargeback Opened`/`Won`/`Lost`.
-  - El evento `Refund` trae el id del reembolso en `data.id` y el del pago en
-    `data.paymentId`.
-- **Reconciliación:** al consultar una compra abierta se pide su estado a
-  Coinflow (`GET /api/merchant/payments/{paymentId}`). Una tarea periódica
-  repasa los pagos de las últimas 24 h para recuperar webhooks perdidos.
-  - Estados de Coinflow: `SETTLED`, `DEPOSITED` y `CHARGEBACK_WON` cuentan como
-    cobrado; `FAILED`, `VOIDED`, `EXPIRED`, `REFUNDED`, `CHARGEBACK` y
-    `CHARGEBACK_LOST` como terminales; `AUTHORIZED` como pendiente.
-- **Validación antes de reenviar:** el hash (`signature`) y el monto
-  (`subtotal`) coinciden con Coinflow, y en la red hay una transferencia de USDC
-  a la tesorería por ese monto, con al menos 2 confirmaciones.
-- **Reenvío:** usa el mismo envío de la tesorería que el faucet (`sendUsdc`:
-  serializado, hash guardado antes de transmitir, reconciliado contra la red).
-  Una restricción única en la base (una fila de reenvío por compra) garantiza un
-  solo envío.
-- **Sandbox, fees de ejemplo:** para 10 USDC, Coinflow informó USD 11.27 de
-  total (tarjeta 0.75, protección contra contracargos 0.48, gas 0.04).
-- **Protección contra contracargos:** componente `CoinflowPurchaseProtection`
-  (`@coinflowlabs/react`) en el layout.
-- **Logs:** los errores de Coinflow pueden incluir datos de facturación. Se
-  registra el código y las claves de la respuesta, nunca la respuesta completa.
-- **Contrato primero:** los endpoints nuevos se documentan en `openapi.yaml`
-  antes de implementarlos.
-- **Estructura:** nombres y formatos de Coinflow solo dentro de un adaptador
-  propio (como `offramp/mural/`). Todas las llamadas HTTP pasan por un wrapper
-  con timeout, reintentos y registro.
-- **Variables nuevas:** `COINFLOW_API_KEY` (secreta), `COINFLOW_MERCHANT_ID`,
-  `COINFLOW_WEBHOOK_KEY` (secreta), `COINFLOW_ENV=sandbox`.
-
-## Pendiente de confirmar con Coinflow (en la primera prueba)
-- Que Coinflow realmente liquide USDC de prueba en la tesorería, en Amoy.
-- Por qué cobra fee de protección contra contracargos si el panel la muestra
-  "not enabled".
-- Si el link de pago acepta el email completado y un monto fijo no editable.
-- Si su reserva de USDC de prueba en Amoy tiene fondos.
-
-## Lo que necesitamos del PM antes del build
-1. **API key de sandbox** de Coinflow, en `.env.local` y en Railway. **Hecho.**
-2. **Merchant ID.** **Hecho.**
-3. En el panel de Coinflow: liquidación en la wallet propia (tesorería, Polygon).
-   **Hecho.** La opción de dominios permitidos no aparece en el panel.
-4. **Webhook** (versión 3) apuntando a la URL de Railway que se defina en el
-   build, y su clave de validación (en `.env.local` y Railway).
+- **Reusar** `src/server/withdrawals/deposit.ts` (`newAuthorization`,
+  `typedDataFor`, `isValidAuthorizationSignature`, `transferWithAuthorizationArgs`)
+  y el envío serializado de la tesorería (`treasury.ts`, `onSigned` antes de transmitir).
+- **Búsqueda por email:** `@privy-io/node` tiene búsqueda de usuario por email.
+  Va en `src/server/` y devuelve solo si existe y si puede recibir; **nunca** la
+  dirección de la wallet al cliente.
+- Tabla nueva `transfers` en una migración nueva (`db/migrations/00N_transfers.sql`).
+- **Contrato primero:** documentar los endpoints nuevos en `openapi.yaml` antes de
+  implementarlos (buscar destinatario, crear envío, enviar firma, consultar envío).
+- Toda ruta valida la sesión con `requireUser`; el rol admin se decide en el servidor.
+- `reconcilePending` (o su equivalente) también reconcilia los envíos `pending`.
+- `activity.ts` agrega los envíos (Transfer / Deposit según el punto de vista).
+- Montos en `bigint` con 6 decimales; límites leídos por `src/server/config.ts`
+  y documentados en `.env.example`.
