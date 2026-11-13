@@ -143,7 +143,9 @@ export function SendUsdcSheet({
   const belowMin = amountOk && limits !== null && Number(amount) < Number(limits.minUsdc);
   const overDaily = amountOk && limits !== null && Number(amount) > Number(limits.remainingUsdc);
   const amountReady = amountOk && !overBalance && !belowMin && !overDaily;
-  const maxAmount = balance === null ? null : limits ? floor2(String(Math.min(Number(balance), Number(limits.remainingUsdc)))) : floor2(balance);
+  // Se elige el menor de los dos strings (sin pasar el resultado por number, que podría dar notación científica).
+  const maxAmount =
+    balance === null ? null : floor2(limits && Number(limits.remainingUsdc) < Number(balance) ? limits.remainingUsdc : balance);
 
   function toReview() {
     setError(null);
@@ -153,6 +155,7 @@ export function SendUsdcSheet({
 
   async function confirm() {
     setError(null);
+    let createdId: string | null = null;
     try {
       setBusy('Preparing your transfer');
       const created = await api<{ transfer: Transfer; typedData: TypedData }>('/api/transfers', {
@@ -160,6 +163,7 @@ export function SendUsdcSheet({
         body: JSON.stringify({ email: recipientEmail, amountUsdc: amount, idempotencyKey }),
       });
       setTransfer(created.transfer);
+      createdId = created.transfer.id;
       if (created.transfer.status !== 'created') {
         // Ya se había enviado con esta clave (reintento): se muestra su estado.
         setStep('status');
@@ -181,6 +185,16 @@ export function SendUsdcSheet({
       setNow(Date.now());
       setStep('status');
     } catch (e) {
+      // La autorización venció mientras firmaba: el envío quedó fallido; se muestra la pantalla de falla.
+      if (e instanceof ApiError && e.body.code === 'authorization_expired' && createdId) {
+        const id = createdId;
+        const r = await api<{ transfer: Transfer }>(`/api/transfers/${id}`).catch(() => null);
+        if (r) {
+          setTransfer(r.transfer);
+          setStep('status');
+          return;
+        }
+      }
       setError(errorText(e));
       // Un rechazo del límite actualiza el cupo mostrado.
       if (e instanceof ApiError && e.body.code === 'daily_limit') api<Limits>('/api/transfers/limits').then(setLimits).catch(() => undefined);
