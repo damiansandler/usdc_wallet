@@ -73,13 +73,6 @@ function BrandPanel() {
       <div className="relative">
         <p className="text-sm font-semibold text-blue-300/90">Welcome to {APP_NAME}</p>
         <h1 className="mt-3 text-5xl xl:text-6xl font-semibold tracking-tight leading-[1.05] text-white">{APP_TAGLINE}</h1>
-        <div className="mt-8 flex flex-wrap gap-2">
-          {['Add funds with a card', 'Send to Colombia via Bre-B', 'USDC on Polygon'].map((t) => (
-            <span key={t} className="px-3 py-1.5 rounded-full bg-white/5 border border-white/10 text-xs font-medium text-slate-300">
-              {t}
-            </span>
-          ))}
-        </div>
       </div>
     </aside>
   );
