@@ -10,10 +10,13 @@ function required(name: string): string {
 
 export class ConfigError extends Error {}
 
-/** Monto USDC positivo (hasta 6 decimales) leído de una variable; un valor inválido es error, no un default silencioso. */
+/**
+ * Monto USDC positivo con hasta 2 decimales (lo que la UI deja escribir) leído de una variable.
+ * Sin definir o vacía = default; un valor inválido es error, no un default silencioso.
+ */
 function usdcEnv(name: string, fallback: string): bigint {
-  const raw = (process.env[name] || fallback).trim();
-  if (!/^\d+(\.\d{1,6})?$/.test(raw)) throw new ConfigError(`${name} must be a positive USDC amount`);
+  const raw = (process.env[name]?.trim() || fallback).trim();
+  if (!/^\d+(\.\d{1,2})?$/.test(raw)) throw new ConfigError(`${name} must be a positive USDC amount with at most 2 decimals`);
   const value = parseUnits(raw, USDC_DECIMALS);
   if (value <= 0n) throw new ConfigError(`${name} must be greater than 0`);
   return value;

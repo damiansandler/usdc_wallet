@@ -29,8 +29,19 @@ describe('transfer limits', () => {
     process.env.TRANSFER_MIN_USDC = '10';
     process.env.TRANSFER_MAX_USDC_PER_DAY = '5'; // máximo menor que el mínimo
     expect(() => config.transfers()).toThrow(ConfigError);
-    process.env.TRANSFER_MAX_USDC_PER_DAY = '0';
     process.env.TRANSFER_MIN_USDC = '0';
+    process.env.TRANSFER_MAX_USDC_PER_DAY = '500';
     expect(() => config.transfers()).toThrow(ConfigError);
+    delete process.env.TRANSFER_MIN_USDC;
+    process.env.TRANSFER_MAX_USDC_PER_DAY = '0';
+    expect(() => config.transfers()).toThrow(/greater than 0/);
+    process.env.TRANSFER_MAX_USDC_PER_DAY = '500.001'; // la UI solo maneja 2 decimales
+    expect(() => config.transfers()).toThrow(ConfigError);
+  });
+
+  it('an empty variable means "use the default"', () => {
+    process.env.TRANSFER_MIN_USDC = '';
+    process.env.TRANSFER_MAX_USDC_PER_DAY = '  ';
+    expect(config.transfers()).toEqual({ min: 1_000_000n, maxPerDay: 500_000_000n });
   });
 });

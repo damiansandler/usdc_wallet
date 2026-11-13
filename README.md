@@ -244,6 +244,8 @@ Ver [`.env.example`](.env.example).
 | `FAUCET_DRIP_USDC` | No | Monto por envío (default `0.01`) |
 | `FAUCET_MAX_USDC_PER_DAY` | No | Máximo por usuario cada 24 h (default `1`) |
 | `FAUCET_MIN_SECONDS_BETWEEN` | No | Segundos mínimos entre pedidos (default `10`) |
+| `TRANSFER_MIN_USDC` | No | Envío de USDC entre usuarios: mínimo por envío, hasta 2 decimales (default `1`) |
+| `TRANSFER_MAX_USDC_PER_DAY` | No | Envío de USDC entre usuarios: máximo por usuario en las últimas 24 h (default `500`) |
 | `OFFRAMP_PROVIDER` | No | `simulated` (default). `mural` todavía no está implementado |
 | `PENDING_IS_SUCCESS` | No | Solo testnet. Muestra el pago fiat `pending` como *Sent (sandbox)* (default `true`) |
 | `SIM_DEPOSIT_ADDRESS` | No | Dirección de depósito simulada. Vacía = la tesorería |

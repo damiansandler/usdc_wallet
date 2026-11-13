@@ -30,3 +30,5 @@ CREATE TABLE transfers (
 CREATE INDEX transfers_sender_time ON transfers (sender_id, created_at DESC);
 CREATE INDEX transfers_recipient_time ON transfers (recipient_id, created_at DESC);
 CREATE INDEX transfers_pending ON transfers (created_at) WHERE status = 'pending';
+-- Defensa extra contra el doble envío: una transacción on-chain pertenece a un solo envío.
+CREATE UNIQUE INDEX transfers_tx_hash ON transfers (tx_hash) WHERE tx_hash IS NOT NULL;
