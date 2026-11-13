@@ -80,7 +80,7 @@ describe('EIP-3009 authorization', () => {
 describe('recipient from the Bre-B holder', () => {
   it('splits first name and the rest as last name', () => {
     expect(recipientFromHolder('Juan Pérez Gómez')).toEqual({ firstName: 'Juan', lastName: 'Pérez Gómez' });
-    expect(recipientFromHolder('  Titular   Simulado ')).toEqual({ firstName: 'Titular', lastName: 'Simulado' });
+    expect(recipientFromHolder('  Simulated   Holder ')).toEqual({ firstName: 'Simulated', lastName: 'Holder' });
   });
 
   it('handles a single-word holder', () => {
@@ -90,7 +90,7 @@ describe('recipient from the Bre-B holder', () => {
   it('the payout uses the holder, not data from the client', async () => {
     const { deps, user } = setup();
     const { withdrawal } = await startWithdrawal(user, { amountUsdc: '5', keyValue: '@CBTEST' }, deps);
-    expect(withdrawal.recipient).toEqual({ firstName: 'Titular', lastName: 'Simulado' });
+    expect(withdrawal.recipient).toEqual({ firstName: 'Simulated', lastName: 'Holder' });
   });
 });
 
@@ -101,7 +101,7 @@ describe('withdrawal flow', () => {
     const { deps, user, sign, clock, provider } = setup();
     const { withdrawal } = await startWithdrawal(user, { amountUsdc: '10', keyValue: '@CBTEST' }, deps);
     expect(withdrawal.status).toBe('payout_created');
-    expect(withdrawal.holderName).toBe('Titular Simulado');
+    expect(withdrawal.holderName).toBe('Simulated Holder');
 
     const afterDeposit = await submitDeposit(user, withdrawal.id, await sign(withdrawal.authorization!), deps);
     // Depósito confirmado al instante en la red falsa → se ejecuta el payout en la misma llamada.

@@ -174,26 +174,26 @@ export function AddFundsSheet({ onClose }: { onClose: () => void }) {
   const subtitle = { amount: 'Pay with card', pay: 'Secure checkout · Coinflow', status: 'Purchase status' }[step];
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-center bg-slate-100" role="dialog" aria-modal aria-label="Add funds">
-      <div className="relative w-full max-w-md h-full flex flex-col bg-slate-50 border-x border-slate-200/80 shadow-xl">
-        <header className="flex items-center justify-between gap-3 px-5 pt-safe pb-3 bg-slate-50/90 backdrop-blur border-b border-slate-200/70">
+    <div className="fixed inset-0 lg:left-64 z-50 flex justify-center bg-slate-100 lg:bg-slate-50" role="dialog" aria-modal aria-label="Add funds">
+      <div className="relative w-full max-w-md lg:max-w-none h-full flex flex-col bg-slate-50 border-x border-slate-200/80 shadow-xl lg:border-0 lg:shadow-none lg:overflow-y-auto">
+        <header className="flex items-center justify-between gap-3 px-5 pt-safe pb-3 bg-slate-50/90 backdrop-blur border-b border-slate-200/70 lg:justify-start lg:gap-5 lg:px-10 lg:pt-8 lg:pb-6 lg:border-0 lg:bg-transparent lg:backdrop-blur-none">
           {step === 'status' ? (
             <span className="w-9" />
           ) : (
-            <button type="button" onClick={back} disabled={!!busy} aria-label="Back" className={iconBtnCls}>
+            <button type="button" onClick={back} disabled={!!busy} aria-label="Back" className={`${iconBtnCls} lg:w-12 lg:h-12`}>
               ←
             </button>
           )}
-          <div className="text-center min-w-0">
-            <p className="text-sm font-bold text-slate-900">Add funds</p>
-            <p className="text-[11px] text-slate-500">{subtitle}</p>
+          <div className="text-center lg:text-left min-w-0">
+            <p className="text-sm font-bold text-slate-900 lg:text-3xl lg:font-semibold lg:tracking-tight">Add funds</p>
+            <p className="text-[11px] text-slate-500 lg:text-sm lg:mt-1">{subtitle}</p>
           </div>
-          <button type="button" onClick={onClose} disabled={!!busy} aria-label="Close" className={iconBtnCls}>
+          <button type="button" onClick={onClose} disabled={!!busy} aria-label="Close" className={`${iconBtnCls} lg:ml-auto lg:w-11 lg:h-11`}>
             ✕
           </button>
         </header>
 
-        <div className={`flex-1 overflow-y-auto flex flex-col ${step === 'pay' ? '' : 'px-5 pt-5 pb-4'}`}>
+        <div className={`flex-1 overflow-y-auto flex flex-col lg:flex-none lg:overflow-visible lg:pt-6 lg:pb-6 lg:px-[max(2.5rem,calc((100%-600px)/2))] ${step === 'pay' ? '' : 'px-5 pt-5 pb-4'}`}>
           {step === 'amount' && (
             <div className="flex flex-col gap-4">
               {/* Un solo panel: monto + atajos arriba y el resumen de fees abajo, separados por una línea. */}
@@ -259,20 +259,20 @@ export function AddFundsSheet({ onClose }: { onClose: () => void }) {
               src={checkoutUrl}
               title="Coinflow secure checkout"
               allow="payment *; clipboard-write"
-              className="flex-1 w-full min-h-[560px] border-0 bg-white"
+              className="flex-1 w-full min-h-[560px] lg:min-h-[640px] border-0 bg-white lg:rounded-3xl lg:border lg:border-slate-200"
             />
           )}
 
           {step === 'status' && purchase && <PurchaseProgress p={purchase} />}
 
           {error && (
-            <p role="alert" className="mt-4 mx-5 text-xs font-medium text-rose-700 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2">
+            <p role="alert" className="mt-4 mx-5 lg:mx-0 text-xs font-medium text-rose-700 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2">
               {error}
             </p>
           )}
         </div>
 
-        <footer className="px-5 pt-3 pb-safe border-t border-slate-200/70 bg-slate-50">
+        <footer className="px-5 pt-3 pb-safe border-t border-slate-200/70 bg-slate-50 lg:border-0 lg:bg-transparent lg:pt-2 lg:pb-12 lg:px-[max(2.5rem,calc((100%-600px)/2))]">
           {step === 'amount' && (
             <div className="flex flex-col gap-2.5">
               <PrimaryButton onClick={startPayment} disabled={!quoteReady || quoting || overLimit || !!busy}>

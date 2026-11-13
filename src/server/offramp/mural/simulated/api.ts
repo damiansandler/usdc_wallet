@@ -87,7 +87,7 @@ export class SimulatedMuralApi implements MuralApi {
   async validateBreBKey(keyValue: string): Promise<MuralBreBValidation> {
     const key = keyValue.trim();
     if (!key || key.toLowerCase() === MAGIC_KEYS.invalid) return { type: 'failure' };
-    return { type: 'success', holderName: 'Titular Simulado', holderIdNumber: '1000000000' };
+    return { type: 'success', holderName: 'Simulated Holder', holderIdNumber: '1000000000' };
   }
 
   async getBankDetails(rail: MuralFiatAndRailCode): Promise<MuralBanksInfo> {

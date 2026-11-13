@@ -9,7 +9,7 @@ export default function Providers({ children }: { children: React.ReactNode }) {
   if (!appId) {
     return (
       <main className="p-8 text-red-600">
-        Falta <code>NEXT_PUBLIC_PRIVY_APP_ID</code> en <code>.env.local</code>.
+        Missing <code>NEXT_PUBLIC_PRIVY_APP_ID</code> in <code>.env.local</code>.
       </main>
     );
   }

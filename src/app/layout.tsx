@@ -16,7 +16,7 @@ const jetbrainsMono = JetBrains_Mono({
 
 export const metadata: Metadata = {
   title: "USDC Wallet - Amoy Testnet",
-  description: "Wallet USDC en Polygon Amoy con Privy",
+  description: "USDC wallet on Polygon Amoy (testnet)",
 };
 
 export const viewport: Viewport = {

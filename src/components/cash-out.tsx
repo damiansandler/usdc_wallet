@@ -167,37 +167,37 @@ export function CashOutSheet({ balance, onClose }: { balance: string | null; onC
   const goBack = () => (step === 'review' ? setStep('form') : onClose());
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-center bg-slate-100" role="dialog" aria-modal aria-label="Send">
-      <div className="relative w-full max-w-md h-full flex flex-col bg-slate-50 border-x border-slate-200/80 shadow-xl">
+    <div className="fixed inset-0 lg:left-64 z-50 flex justify-center bg-slate-100 lg:bg-slate-50" role="dialog" aria-modal aria-label="Send">
+      <div className="relative w-full max-w-md lg:max-w-none h-full flex flex-col bg-slate-50 border-x border-slate-200/80 shadow-xl lg:border-0 lg:shadow-none lg:overflow-y-auto">
         {/* Header */}
-        <header className="flex items-center justify-between gap-3 px-5 pt-safe pb-3 bg-slate-50/90 backdrop-blur border-b border-slate-200/70">
+        <header className="flex items-center justify-between gap-3 px-5 pt-safe pb-3 bg-slate-50/90 backdrop-blur border-b border-slate-200/70 lg:justify-start lg:gap-5 lg:px-10 lg:pt-8 lg:pb-6 lg:border-0 lg:bg-transparent lg:backdrop-blur-none">
           {step === 'progress' ? (
             <span className="w-9" />
           ) : (
-            <button type="button" onClick={goBack} disabled={!!busy} aria-label="Back" className={iconBtnCls}>
+            <button type="button" onClick={goBack} disabled={!!busy} aria-label="Back" className={`${iconBtnCls} lg:w-12 lg:h-12`}>
               ←
             </button>
           )}
-          <div className="text-center min-w-0">
-            <p className="text-sm font-bold text-slate-900">Send</p>
-            <p className="text-[11px] text-slate-500">
+          <div className="text-center lg:text-left min-w-0">
+            <p className="text-sm font-bold text-slate-900 lg:text-3xl lg:font-semibold lg:tracking-tight">Send</p>
+            <p className="text-[11px] text-slate-500 lg:text-sm lg:mt-1">
               {step === 'form' ? 'Cash out to COP · Bre-B' : step === 'review' ? 'Review' : 'Transfer status'}
             </p>
           </div>
-          <button type="button" onClick={onClose} disabled={!!busy} aria-label="Close" className={iconBtnCls}>
+          <button type="button" onClick={onClose} disabled={!!busy} aria-label="Close" className={`${iconBtnCls} lg:ml-auto lg:w-11 lg:h-11`}>
             ✕
           </button>
         </header>
 
         {step !== 'progress' && (
-          <div className="flex gap-1.5 px-5 pt-3" aria-hidden>
+          <div className="flex gap-1.5 px-5 pt-3 lg:px-[max(2.5rem,calc((100%-600px)/2))]" aria-hidden>
             <span className="h-1 flex-1 rounded-full bg-slate-900" />
             <span className={`h-1 flex-1 rounded-full ${step === 'review' ? 'bg-slate-900' : 'bg-slate-200'}`} />
           </div>
         )}
 
         {/* Body */}
-        <div className="flex-1 overflow-y-auto px-5 pt-5 pb-4 flex flex-col">
+        <div className="flex-1 overflow-y-auto px-5 pt-5 pb-4 flex flex-col lg:flex-none lg:overflow-visible lg:pt-6 lg:pb-6 lg:px-[max(2.5rem,calc((100%-600px)/2))]">
           {step === 'form' && (
             <div className="flex flex-col gap-5">
               <div className="text-center py-4">
@@ -301,7 +301,7 @@ export function CashOutSheet({ balance, onClose }: { balance: string | null; onC
         </div>
 
         {/* Footer: acción principal siempre abajo, como en apps de envío */}
-        <footer className="px-5 pt-3 pb-safe border-t border-slate-200/70 bg-slate-50">
+        <footer className="px-5 pt-3 pb-safe border-t border-slate-200/70 bg-slate-50 lg:border-0 lg:bg-transparent lg:pt-2 lg:pb-12 lg:px-[max(2.5rem,calc((100%-600px)/2))]">
           {step === 'form' && (
             <PrimaryButton onClick={review} disabled={!formOk || !!busy}>
               Continue
