@@ -1,0 +1,304 @@
+import { randomUUID } from 'node:crypto';
+import { describe, expect, it } from 'vitest';
+import type { Address, Hash } from 'viem';
+import type { CheckoutLinkInput, CoinflowApi, CoinflowTotals } from '@/server/onramp/coinflow/api';
+import type { CoinflowPayment } from '@/server/onramp/coinflow/mapping';
+import {
+  advancePurchase,
+  applyWebhook,
+  bindPayment,
+  DELAY_AFTER_MS,
+  parseAmount,
+  PurchaseError,
+  quotePurchase,
+  startPurchase,
+  webhookAuthorized,
+  type PurchaseDeps,
+  type SessionUser,
+  type TransferCheck,
+} from '@/server/purchases/flow';
+import { getPurchase } from '@/server/purchases/store';
+import { fakeClock } from './helpers';
+
+const TREASURY = '0x64Aa32E78CaAa86B6154dB5895C6465c38CFeDD5' as Address;
+const usdc = (n: number) => BigInt(Math.round(n * 100)) * 10_000n;
+
+class FakeCoinflow implements CoinflowApi {
+  links: CheckoutLinkInput[] = [];
+  payments = new Map<string, CoinflowPayment>();
+  async getTotals({ subtotalCents }: { subtotalCents: number }): Promise<CoinflowTotals> {
+    return { subtotalCents, cardCents: 75, chargebackProtectionCents: 48, gasCents: 4, networkCents: 0, fxCents: 0, totalCents: subtotalCents + 127 };
+  }
+  async createCheckoutLink(input: CheckoutLinkInput) {
+    this.links.push(input);
+    return `https://sandbox.coinflow.cash/checkout/${input.purchaseId}`;
+  }
+  async getPayment(id: string) {
+    return this.payments.get(id) ?? null;
+  }
+  async listRecentPayments() {
+    return [...this.payments.values()];
+  }
+  /** Simula que el usuario pagó en la pantalla de Coinflow. */
+  pay(purchaseId: string, cents: number, status = 'SETTLED', signature: string | null = `0x${randomUUID().replace(/-/g, '').repeat(2)}`) {
+    const p: CoinflowPayment = { paymentId: `pay_${randomUUID()}`, status, signature, subtotalCents: cents, purchaseId };
+    this.payments.set(p.paymentId, p);
+    return p;
+  }
+}
+
+class FakeChain {
+  transfers = new Map<string, TransferCheck>();
+  statuses = new Map<string, 'confirmed' | 'reverted' | 'pending' | 'not_found'>();
+  sends: { to: Address; amount: bigint; hash: Hash }[] = [];
+  sendDelayMs = 0;
+  treasuryAddress = () => TREASURY;
+  usdcTransferTo = async (hash: Hash, to: Address): Promise<TransferCheck> => {
+    expect(to).toBe(TREASURY);
+    return this.transfers.get(hash) ?? { state: 'not_found' };
+  };
+  sendUsdc = async (to: Address, amount: bigint, onSigned: (h: Hash) => void | Promise<void>) => {
+    const hash = `0x${(this.sends.length + 1).toString(16).padStart(64, 'f')}` as Hash;
+    await onSigned(hash);
+    if (this.sendDelayMs) await new Promise((r) => setTimeout(r, this.sendDelayMs));
+    this.sends.push({ to, amount, hash });
+    this.statuses.set(hash, 'pending');
+    return { state: 'broadcast' as const, hash };
+  };
+  txStatus = async (hash: Hash) => this.statuses.get(hash) ?? 'not_found';
+}
+
+function setup() {
+  const coinflow = new FakeCoinflow();
+  const chain = new FakeChain();
+  const clock = fakeClock(Date.now());
+  const deps: PurchaseDeps = { coinflow, chain, now: clock.now };
+  const user: SessionUser = { id: `did:privy:${randomUUID()}`, email: 'ana@example.com', walletAddress: `0x${randomUUID().replace(/-/g, '').padEnd(40, '1')}` as Address };
+  return { coinflow, chain, clock, deps, user };
+}
+
+const settled = (pay: CoinflowPayment, cents: number) => ({
+  eventType: 'Settled',
+  category: 'Purchase',
+  data: { id: pay.paymentId, signature: pay.signature, subtotal: { cents }, webhookInfo: { purchaseId: pay.purchaseId } },
+});
+
+describe('Add funds: montos y tope (criterio 2)', () => {
+  it('valida el monto', () => {
+    expect(() => parseAmount('4.99')).toThrow(PurchaseError);
+    expect(() => parseAmount('5.001')).toThrow(/2 decimals/);
+    expect(() => parseAmount('abc')).toThrow(PurchaseError);
+    expect(parseAmount('5')).toEqual({ amount: usdc(5), cents: 500 });
+    expect(parseAmount('10.50')).toEqual({ amount: usdc(10.5), cents: 1050 });
+  });
+
+  it('cotiza con los fees de Coinflow y respeta el tope de 200 USDC en 24 h', async () => {
+    const { deps, user, coinflow } = setup();
+    const q = await quotePurchase(user, '10', deps);
+    expect(q).toMatchObject({ amountUsdc: '10.00', totalUsd: '11.27', remainingTodayUsdc: '200.00', fees: { total: '1.27', card: '0.75' } });
+
+    // Compra pagada de 150: queda cupo de 50.
+    const { purchase } = await startPurchase(user, '150', deps);
+    const pay = coinflow.pay(purchase.id, 15000, 'AUTHORIZED', null);
+    await applyWebhook({ eventType: 'Card Payment Authorized', data: { id: pay.paymentId, webhookInfo: { purchaseId: purchase.id } } }, deps);
+    expect((await getPurchase(purchase.id))?.status).toBe('processing');
+
+    await expect(quotePurchase(user, '60', deps)).rejects.toThrow('You can add up to 50.00 USDC more today');
+    await expect(startPurchase(user, '60', deps)).rejects.toThrow(PurchaseError);
+    expect((await quotePurchase(user, '50', deps)).remainingTodayUsdc).toBe('50.00');
+  });
+
+  it('las compras sin pagar (created) no cuentan para el tope', async () => {
+    const { deps, user } = setup();
+    await startPurchase(user, '200', deps);
+    expect((await quotePurchase(user, '200', deps)).remainingTodayUsdc).toBe('200.00');
+  });
+});
+
+describe('Add funds: flujo completo', () => {
+  it('pago aprobado → tesorería recibe → reenvío a la wallet de Privy → depositado (criterios 5 y 12)', async () => {
+    const { deps, user, coinflow, chain } = setup();
+    const { purchase, checkoutUrl } = await startPurchase(user, '10', deps);
+    expect(checkoutUrl).toContain(purchase.id);
+    expect(coinflow.links[0]).toMatchObject({ purchaseId: purchase.id, wallet: user.walletAddress, email: user.email, subtotalCents: 1000 });
+
+    const pay = coinflow.pay(purchase.id, 1000);
+    expect(await applyWebhook(settled(pay, 1000), deps)).toBe('processed');
+    // La liquidación todavía no está en la red: queda pagada, sin reenvío.
+    expect((await getPurchase(purchase.id))?.status).toBe('paid');
+    expect(chain.sends).toHaveLength(0);
+
+    chain.transfers.set(pay.signature!, { state: 'confirmed', amount: usdc(10), confirmations: 3 });
+    let p = await advancePurchase(purchase.id, deps);
+    expect(p.status).toBe('forwarding');
+    expect(chain.sends).toEqual([{ to: user.walletAddress, amount: usdc(10), hash: p.forwardTxHash }]);
+
+    chain.statuses.set(p.forwardTxHash!, 'confirmed');
+    p = await advancePurchase(purchase.id, deps);
+    expect(p.status).toBe('deposited');
+    expect(p.depositedAt).not.toBeNull();
+  });
+
+  it('tarjeta rechazada → failed con uno de los 4 mensajes (criterio 6)', async () => {
+    const { deps, user } = setup();
+    const { purchase } = await startPurchase(user, '25', deps);
+    await applyWebhook(
+      { eventType: 'Card Payment Declined', data: { id: 'pay_declined_' + purchase.id, webhookInfo: { purchaseId: purchase.id }, declineCode: '51', declineDescription: 'Insufficient funds' } },
+      deps,
+    );
+    const p = await getPurchase(purchase.id);
+    expect(p).toMatchObject({ status: 'failed', failureCategory: 'insufficient_funds' });
+  });
+
+  it('autorizado y en revisión no son fallas (criterio 7)', async () => {
+    const { deps, user, coinflow } = setup();
+    const { purchase } = await startPurchase(user, '10', deps);
+    const pay = coinflow.pay(purchase.id, 1000, 'AUTHORIZED', null);
+    await applyWebhook({ eventType: 'Card Payment Authorized', data: { id: pay.paymentId, webhookInfo: { purchaseId: purchase.id } } }, deps);
+    expect((await getPurchase(purchase.id))?.status).toBe('processing');
+    await applyWebhook({ eventType: 'Payment Pending Review', data: { id: pay.paymentId } }, deps);
+    expect((await getPurchase(purchase.id))?.status).toBe('in_review');
+  });
+
+  it('reembolso después de depositar → refunded, sin tocar el saldo', async () => {
+    const { deps, user, coinflow, chain } = setup();
+    const { purchase } = await startPurchase(user, '10', deps);
+    const pay = coinflow.pay(purchase.id, 1000);
+    chain.transfers.set(pay.signature!, { state: 'confirmed', amount: usdc(10), confirmations: 2 });
+    await applyWebhook(settled(pay, 1000), deps);
+    chain.statuses.set((await getPurchase(purchase.id))!.forwardTxHash!, 'confirmed');
+    expect((await advancePurchase(purchase.id, deps)).status).toBe('deposited');
+
+    await applyWebhook({ eventType: 'Refund', data: { id: 'refund_1', paymentId: pay.paymentId } }, deps);
+    expect((await getPurchase(purchase.id))?.status).toBe('refunded');
+    expect(chain.sends).toHaveLength(1);
+  });
+});
+
+describe('Add funds: webhooks (criterio 13)', () => {
+  it('valida la clave en tiempo constante', () => {
+    expect(webhookAuthorized('secret-key', 'secret-key')).toBe(true);
+    expect(webhookAuthorized('secret-kez', 'secret-key')).toBe(false);
+    expect(webhookAuthorized('short', 'secret-key')).toBe(false);
+    expect(webhookAuthorized(null, 'secret-key')).toBe(false);
+    expect(webhookAuthorized('anything', null)).toBe(false);
+  });
+
+  it('un webhook repetido no cambia el resultado ni reenvía dos veces', async () => {
+    const { deps, user, coinflow, chain } = setup();
+    const { purchase } = await startPurchase(user, '10', deps);
+    const pay = coinflow.pay(purchase.id, 1000);
+    chain.transfers.set(pay.signature!, { state: 'confirmed', amount: usdc(10), confirmations: 5 });
+    expect(await applyWebhook(settled(pay, 1000), deps)).toBe('processed');
+    expect(await applyWebhook(settled(pay, 1000), deps)).toBe('duplicate');
+    expect(chain.sends).toHaveLength(1);
+  });
+
+  it('ignora pagos desconocidos y cuerpos inválidos', async () => {
+    const { deps } = setup();
+    expect(await applyWebhook({ eventType: 'Settled', data: { id: `pay_${randomUUID()}` } }, deps)).toBe('ignored');
+    expect(await applyWebhook({ hello: 'world' }, deps)).toBe('invalid');
+  });
+});
+
+describe('Add funds: el reenvío (criterios 14 y 15)', () => {
+  it('no reenvía si la tesorería recibió otro monto', async () => {
+    const { deps, user, coinflow, chain } = setup();
+    const { purchase } = await startPurchase(user, '10', deps);
+    const pay = coinflow.pay(purchase.id, 1000);
+    chain.transfers.set(pay.signature!, { state: 'confirmed', amount: usdc(9.5), confirmations: 5 });
+    await applyWebhook(settled(pay, 1000), deps);
+    const p = await advancePurchase(purchase.id, deps);
+    expect(p.status).toBe('delayed');
+    expect(p.notice).toMatch(/^Mismatch/);
+    expect(chain.sends).toHaveLength(0);
+  });
+
+  it('no reenvía dos compras con la misma liquidación on-chain', async () => {
+    const { deps, user, coinflow, chain } = setup();
+    const a = (await startPurchase(user, '10', deps)).purchase;
+    const b = (await startPurchase(user, '10', deps)).purchase;
+    const payA = coinflow.pay(a.id, 1000);
+    const payB = coinflow.pay(b.id, 1000, 'SETTLED', payA.signature);
+    chain.transfers.set(payA.signature!, { state: 'confirmed', amount: usdc(10), confirmations: 3 });
+    await applyWebhook(settled(payA, 1000), deps);
+    await applyWebhook(settled(payB, 1000), deps);
+    expect(chain.sends).toHaveLength(1);
+    expect((await getPurchase(b.id))?.notice).toMatch(/already used/);
+  });
+
+  it('no reenvía con menos de 2 confirmaciones', async () => {
+    const { deps, user, coinflow, chain } = setup();
+    const { purchase } = await startPurchase(user, '10', deps);
+    const pay = coinflow.pay(purchase.id, 1000);
+    chain.transfers.set(pay.signature!, { state: 'confirmed', amount: usdc(10), confirmations: 1 });
+    await applyWebhook(settled(pay, 1000), deps);
+    expect((await advancePurchase(purchase.id, deps)).status).toBe('paid');
+    expect(chain.sends).toHaveLength(0);
+  });
+
+  it('no reenvía si el pago informado por el navegador es de otra compra', async () => {
+    const { deps, user, coinflow } = setup();
+    const { purchase } = await startPurchase(user, '10', deps);
+    const other = coinflow.pay(randomUUID(), 1000);
+    await expect(bindPayment(user, purchase.id, other.paymentId, deps)).rejects.toMatchObject({ httpStatus: 409 });
+    const wrongAmount = coinflow.pay(purchase.id, 999);
+    await expect(bindPayment(user, purchase.id, wrongAmount.paymentId, deps)).rejects.toMatchObject({ httpStatus: 409 });
+  });
+
+  it('consultas simultáneas reenvían una sola vez', async () => {
+    const { deps, user, coinflow, chain } = setup();
+    chain.sendDelayMs = 30;
+    const { purchase } = await startPurchase(user, '10', deps);
+    const pay = coinflow.pay(purchase.id, 1000);
+    await bindPayment(user, purchase.id, pay.paymentId, deps);
+    chain.transfers.set(pay.signature!, { state: 'confirmed', amount: usdc(10), confirmations: 4 });
+    await Promise.all(Array.from({ length: 6 }, () => advancePurchase(purchase.id, deps)));
+    expect(chain.sends).toHaveLength(1);
+  });
+});
+
+describe('Add funds: demoras y webhooks perdidos (criterios 16 y 17)', () => {
+  it('a los 10 minutos sin depósito se muestra delayed, y sigue si llega después', async () => {
+    const { deps, user, coinflow, chain, clock } = setup();
+    const { purchase } = await startPurchase(user, '10', deps);
+    const pay = coinflow.pay(purchase.id, 1000);
+    await applyWebhook(settled(pay, 1000), deps);
+    clock.advance(DELAY_AFTER_MS + 1000);
+    expect((await advancePurchase(purchase.id, deps)).status).toBe('delayed');
+
+    chain.transfers.set(pay.signature!, { state: 'confirmed', amount: usdc(10), confirmations: 3 });
+    const p = await advancePurchase(purchase.id, deps);
+    expect(chain.sends).toHaveLength(1);
+    chain.statuses.set(p.forwardTxHash!, 'confirmed');
+    expect((await advancePurchase(purchase.id, deps)).status).toBe('deposited');
+  });
+
+  it('sin webhook ni aviso del navegador, la compra llega al final consultando a Coinflow', async () => {
+    const { deps, user, coinflow, chain } = setup();
+    const { purchase } = await startPurchase(user, '10', deps);
+    const pay = coinflow.pay(purchase.id, 1000);
+    chain.transfers.set(pay.signature!, { state: 'confirmed', amount: usdc(10), confirmations: 3 });
+
+    let p = await advancePurchase(purchase.id, deps);
+    expect(p.coinflowPaymentId).toBe(pay.paymentId);
+    expect(p.status).toBe('forwarding');
+    chain.statuses.set(p.forwardTxHash!, 'confirmed');
+    p = await advancePurchase(purchase.id, deps);
+    expect(p.status).toBe('deposited');
+  });
+
+  it('un reenvío descartado por la red se reintenta (nada se movió)', async () => {
+    const { deps, user, coinflow, chain, clock } = setup();
+    const { purchase } = await startPurchase(user, '10', deps);
+    const pay = coinflow.pay(purchase.id, 1000);
+    chain.transfers.set(pay.signature!, { state: 'confirmed', amount: usdc(10), confirmations: 3 });
+    const first = await advancePurchase(purchase.id, deps);
+    chain.statuses.set(first.forwardTxHash!, 'not_found');
+    clock.advance(11 * 60 * 1000);
+    expect((await advancePurchase(purchase.id, deps)).forwardStatus).toBe('failed');
+    const retried = await advancePurchase(purchase.id, deps);
+    expect(chain.sends).toHaveLength(2);
+    expect(retried.forwardAttempts).toBe(2);
+  });
+});
