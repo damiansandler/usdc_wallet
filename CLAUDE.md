@@ -59,12 +59,13 @@ Antes de empezar, leé @docs/estado.md: qué está hecho, cómo está configurad
 ### Brechas conocidas con estas reglas (código anterior al template)
 Están pendientes; no las des por cumplidas ni las marques como fallas nuevas de
 otra tarea:
-- No existe `openapi.yaml`: los endpoints actuales (`src/app/api/`) no están documentados ahí.
-- No hay registro en `logs/` de llamadas a proveedores.
+- `openapi.yaml` documenta Add funds y Send → USDC; faltan faucet, admin
+  (salvo los límites de envío), actividad y retiros.
+- El registro en `logs/` existe solo para Coinflow; falta para Mural.
 - No hay cliente HTTP real de Mural todavía (`MuralOffRampProvider` sin
   implementar; se usa el simulador). Cuando se escriba, va con timeout,
   reintentos, idempotencia y registro.
-- No hay webhooks todavía.
+- El único webhook es el de Coinflow (`/api/webhooks/coinflow`); Mural no tiene.
 
 ## Tests
 - Test primero: cada criterio testeable de `SPEC.md` tiene un test que falla
