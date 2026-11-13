@@ -1,0 +1,205 @@
+openapi: 3.1.0
+info:
+  title: USDC Wallet API (Polygon Amoy)
+  version: 0.2.0
+  description: |
+    Contrato de la API. Por ahora documenta los endpoints de **Add funds** (compra de USDC con
+    tarjeta vía Coinflow, SPEC.md). Los endpoints anteriores (faucet, admin, retiros) están
+    descriptos en README.md y quedan pendientes de pasar a este archivo.
+
+    Todas las rutas de usuario requieren `Authorization: Bearer <access token de Privy>`.
+    La cuenta admin (tesorería) recibe `403` en todas las rutas de compras.
+servers:
+  - url: http://localhost:3010
+  - url: https://usdcwallet-testnet.up.railway.app
+
+components:
+  securitySchemes:
+    privy:
+      type: http
+      scheme: bearer
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error: { type: string }
+        code: { type: string }
+    Fees:
+      type: object
+      description: Fees de Coinflow, en USD con 2 decimales (string). Los paga el usuario.
+      required: [total]
+      properties:
+        card: { type: string }
+        chargebackProtection: { type: string }
+        gas: { type: string }
+        network: { type: string }
+        fx: { type: string }
+        total: { type: string }
+    Quote:
+      type: object
+      required: [amountUsdc, fees, totalUsd, remainingTodayUsdc]
+      properties:
+        amountUsdc: { type: string, example: '10.00', description: Lo que recibe el usuario }
+        fees: { $ref: '#/components/schemas/Fees' }
+        totalUsd: { type: string, example: '11.27', description: Lo que paga con la tarjeta }
+        remainingTodayUsdc: { type: string, example: '190.00' }
+    PurchaseStatus:
+      type: string
+      enum: [created, processing, in_review, paid, forwarding, deposited, failed, delayed, refunded, charged_back]
+    ErrorCategory:
+      type: string
+      enum: [incorrect_card_details, insufficient_funds, contact_bank, card_declined]
+    Purchase:
+      type: object
+      required: [id, status, amountUsdc, totalUsd, fees, createdAt, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        status: { $ref: '#/components/schemas/PurchaseStatus' }
+        amountUsdc: { type: string }
+        totalUsd: { type: string }
+        fees: { $ref: '#/components/schemas/Fees' }
+        coinflowPaymentId: { type: [string, 'null'] }
+        forwardTxHash: { type: [string, 'null'], description: Reenvío tesorería → usuario }
+        failure:
+          type: [object, 'null']
+          properties:
+            category: { $ref: '#/components/schemas/ErrorCategory' }
+            message: { type: string }
+        notice: { type: [string, 'null'] }
+        createdAt: { type: integer, description: ms }
+        updatedAt: { type: integer, description: ms }
+        depositedAt: { type: [integer, 'null'] }
+
+security:
+  - privy: []
+
+paths:
+  /api/purchases/quote:
+    post:
+      summary: Cotiza una compra (totales de Coinflow y cupo restante)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [amountUsdc]
+              properties:
+                amountUsdc: { type: string, example: '10' }
+      responses:
+        '200': { description: Cotización, content: { application/json: { schema: { $ref: '#/components/schemas/Quote' } } } }
+        '400': { description: Monto inválido (mínimo 5, hasta 2 decimales) o supera el cupo de 24 h, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '403': { description: Cuenta admin }
+        '502': { description: Coinflow no respondió }
+
+  /api/purchases:
+    get:
+      summary: Compras del usuario (las abiertas se reconcilian antes de responder)
+      responses:
+        '200':
+          description: Lista
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  purchases: { type: array, items: { $ref: '#/components/schemas/Purchase' } }
+    post:
+      summary: Inicia una compra y devuelve el link de pago de Coinflow
+      description: La wallet destino la decide el servidor (wallet de Privy del usuario); el body no la acepta.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [amountUsdc]
+              properties:
+                amountUsdc: { type: string, example: '25' }
+      responses:
+        '201':
+          description: Compra creada
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [purchase, checkoutUrl]
+                properties:
+                  purchase: { $ref: '#/components/schemas/Purchase' }
+                  checkoutUrl: { type: string, format: uri }
+        '400': { description: Monto inválido o supera el cupo }
+        '403': { description: Cuenta admin }
+        '502': { description: Coinflow no respondió }
+
+  /api/purchases/{id}:
+    get:
+      summary: Estado de una compra (se reconcilia contra Coinflow y la red)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Compra, content: { application/json: { schema: { type: object, properties: { purchase: { $ref: '#/components/schemas/Purchase' } } } } } }
+        '404': { description: No existe o no es del usuario }
+
+  /api/purchases/{id}/payment:
+    post:
+      summary: Informa el paymentId que devolvió la pantalla de pago de Coinflow
+      description: El servidor lo verifica contra Coinflow (monto, cliente y que no pertenezca a otra compra) antes de guardarlo.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [paymentId]
+              properties:
+                paymentId: { type: string }
+      responses:
+        '200': { description: Compra actualizada, content: { application/json: { schema: { type: object, properties: { purchase: { $ref: '#/components/schemas/Purchase' } } } } } }
+        '409': { description: El pago no corresponde a esta compra }
+
+  /api/purchases/{id}/receipt:
+    get:
+      summary: Recibo PDF (solo compras `deposited`)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: PDF, content: { application/pdf: {} } }
+        '409': { description: La compra todavía no está depositada }
+
+  /api/webhooks/coinflow:
+    post:
+      summary: Webhook de Coinflow (versión 3)
+      security: []
+      description: |
+        Autenticación: header `Authorization` igual a `COINFLOW_WEBHOOK_KEY` (comparación en tiempo
+        constante). Responde 200 enseguida y procesa después. Los eventos repetidos (mismo pago y
+        tipo) se ignoran.
+      parameters:
+        - { name: Authorization, in: header, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [eventType, data]
+              properties:
+                eventType: { type: string, example: Settled }
+                category: { type: string }
+                created: { type: string }
+                data:
+                  type: object
+                  properties:
+                    id: { type: string }
+                    paymentId: { type: string }
+                    signature: { type: string }
+                    webhookInfo: { type: object }
+                    declineCode: { type: string }
+                    declineDescription: { type: string }
+      responses:
+        '200': { description: Recibido }
+        '401': { description: Clave de validación incorrecta }
+        '503': { description: COINFLOW_WEBHOOK_KEY no configurada }
