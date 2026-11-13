@@ -1,5 +1,5 @@
 import 'server-only';
-import { PrivyClient } from '@privy-io/node';
+import { NotFoundError, PrivyClient } from '@privy-io/node';
 import { config } from './config';
 
 const globalForPrivy = globalThis as unknown as { __privy?: PrivyClient };
@@ -38,7 +38,14 @@ export async function requireUser(request: Request): Promise<SessionUser> {
     throw new AuthError(401, 'Invalid or expired access token');
   }
 
-  const user = await client.users()._get(userId);
+  const { email, walletAddress } = accountsOf(await client.users()._get(userId));
+  return { id: userId, email, walletAddress, isAdmin: !!email && config.adminEmails().includes(email) };
+}
+
+type PrivyUser = Awaited<ReturnType<ReturnType<PrivyClient['users']>['_get']>>;
+
+/** Email y wallet embebida (Ethereum) de un usuario de Privy, tal como los tiene Privy. */
+function accountsOf(user: PrivyUser) {
   let email: string | null = null;
   let walletAddress: `0x${string}` | null = null;
   for (const acc of user.linked_accounts) {
@@ -54,7 +61,24 @@ export async function requireUser(request: Request): Promise<SessionUser> {
     }
   }
 
-  return { id: userId, email, walletAddress, isAdmin: !!email && config.adminEmails().includes(email) };
+  return { email, walletAddress };
+}
+
+/**
+ * Busca un usuario registrado por email en Privy (desde el servidor). `null` si no existe.
+ * Devuelve la wallet porque el servidor la necesita como destino; nunca se manda al cliente.
+ */
+export async function findUserByEmail(email: string): Promise<{ id: string; email: string; walletAddress: `0x${string}` | null; isAdmin: boolean } | null> {
+  let user: PrivyUser;
+  try {
+    user = await privy().users().getByEmailAddress({ address: email });
+  } catch (e) {
+    if (e instanceof NotFoundError) return null;
+    throw e;
+  }
+  const accounts = accountsOf(user);
+  const found = accounts.email ?? email;
+  return { id: user.id, email: found, walletAddress: accounts.walletAddress, isAdmin: config.adminEmails().includes(found) };
 }
 
 export async function requireAdmin(request: Request): Promise<SessionUser> {
