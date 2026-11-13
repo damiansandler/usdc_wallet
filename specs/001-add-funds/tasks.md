@@ -1,6 +1,6 @@
-# TASKS: Add funds (docs/specs/add-funds.md)
+# TASKS: Add funds (spec.md)
 
-Contract order: server first, then UI. Criteria = numbers in the spec.
+Contract order: server first, then UI. Criteria = numbers in `spec.md`.
 
 ## 1. Contract and schema
 - `openapi.yaml` (root): new purchase endpoints and the webhook.

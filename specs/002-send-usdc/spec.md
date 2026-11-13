@@ -2,7 +2,7 @@ Status: approved
 
 # SPEC: Send with options (Cash or USDC) and USDC transfers to another user by email
 
-> The previous spec (Add funds, approved and built) is in `docs/specs/add-funds.md`.
+> The previous spec (Add funds, approved and built) is in `specs/001-add-funds/spec.md`.
 
 ## Goal
 Let a user **send USDC to another user of the app** by typing their **email**,
@@ -94,8 +94,8 @@ Discarded alternatives:
 (*Processing*, *Confirmed*, *Failed*).
 
 ## Confirmed screens
-Prototype approved by the PM: `prototype/index.html` (open it with
-`python3 -m http.server 4100 --directory prototype` and http://localhost:4100).
+Prototype approved by the PM: `prototype/index.html` in this folder (open it with
+`python3 -m http.server 4100 --directory specs/002-send-usdc/prototype` and http://localhost:4100).
 Screens: Send (choose Cash/USDC, search, recents with and without data), Send
 cash (countries), Colombia (current flow), USDC · email (searching, found, not
 found, own, admin), USDC · amount (balance, Max, over balance), USDC · review,
@@ -135,7 +135,7 @@ computed and stored, broadcast) → `confirmed` | `failed`.
   doesn't show up on chain once its authorization has expired and the contract
   confirms the nonce wasn't used; never because of an RPC timeout. (This replaces
   the original "didn't show up within 10 minutes", which could have allowed a
-  double payment; see `DECISIONS.md`.)
+  double payment; see `decisions.md` in this folder.)
 - A `created` transfer without a signature expires with the authorization (15 min)
   and doesn't count toward the daily limit after expiring.
 - If broadcasting fails safely (nothing went out), **Try again** builds a new

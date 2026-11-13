@@ -22,7 +22,7 @@ import {
 } from './store';
 
 /**
- * Envío de USDC entre usuarios de la app (SPEC.md, Send → USDC).
+ * Envío de USDC entre usuarios de la app (specs/002-send-usdc/spec.md, Send → USDC).
  * El usuario firma una autorización EIP-3009 que arma el servidor (desde su wallet, hacia la wallet
  * de Privy del destinatario, por el monto exacto) y la tesorería la envía pagando el gas.
  */

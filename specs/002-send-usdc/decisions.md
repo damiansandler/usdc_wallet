@@ -1,6 +1,6 @@
 # DECISIONS (Send USDC build)
 
-> The Add funds build decisions are in `docs/specs/add-funds-decisions.md`.
+> The Add funds build decisions are in `specs/001-add-funds/decisions.md`.
 
 - Ruling (resolved afterwards): `TRANSFER_MIN_USDC` and `TRANSFER_MAX_USDC_PER_DAY` were NOT added to `.env.example` during the build — the project's permission settings block reading or writing `.env*` files — they were documented in the README's configuration table and the PM later added them to `.env.example` by hand — cost if wrong: none (the defaults 1 and 500 work without setting them).
 - Ruling: an unset or empty limit variable uses the default (like the faucet's); an invalid value (non-numeric, 0, more than 2 decimals, or maximum < minimum) is a configuration error, not a silent default — a misspelled limit that is silently ignored is worse than a visible error — cost if wrong: the transfer responds 500 until the variable is fixed.

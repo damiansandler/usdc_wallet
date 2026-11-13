@@ -35,7 +35,7 @@ import {
 } from './store';
 
 /**
- * Add funds: compra de USDC con tarjeta vía Coinflow (SPEC.md).
+ * Add funds: compra de USDC con tarjeta vía Coinflow (specs/001-add-funds/spec.md).
  *
  * Coinflow liquida en la tesorería (la cuenta sandbox no permite liquidar en la wallet del
  * usuario) y la app reenvía exactamente el monto comprado, una sola vez, y solo después de
@@ -125,7 +125,7 @@ function assertWithinLimit(amount: bigint, remaining: bigint) {
   }
 }
 
-/** Errores de Coinflow con mensaje propio (SPEC.md, Errores). */
+/** Errores de Coinflow con mensaje propio (specs/001-add-funds/spec.md, Errores). */
 function providerError(e: CoinflowHttpError) {
   if (e.status === 429) return new PurchaseError('provider', 'Too many attempts. Please wait a few minutes.', 409);
   if (e.status === 423) return new PurchaseError('provider', 'Your account has been restricted.', 409);
@@ -368,7 +368,7 @@ async function applyStage(
       return;
     case 'refunded':
     case 'charged_back':
-      // Se registra y se muestra; el saldo del usuario no se toca (SPEC.md).
+      // Se registra y se muestra; el saldo del usuario no se toca (specs/001-add-funds/spec.md).
       if (p.status !== stage && p.status !== 'failed') await updatePurchase(p.id, { status: stage }, now);
       return;
     default:
