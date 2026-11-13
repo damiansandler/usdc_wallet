@@ -19,8 +19,9 @@ vi.mock('@/server/auth', async (orig) => {
 const MARIA: DirectoryUser = { id: 'did:privy:maria', email: 'maria.gomez@example.com', walletAddress: '0x2222222222222222222222222222222222222222', isAdmin: false };
 const submitted: TransferAuthorization[] = [];
 const limitState = { maxPerDay: 500_000_000n };
+const findMaria = async (email: string) => (email === MARIA.email ? MARIA : null);
 const deps: TransferDeps = {
-  directory: { findByEmail: async (email) => (email === MARIA.email ? MARIA : null) },
+  directory: { findByEmail: findMaria },
   chain: {
     usdcBalanceOf: async () => 100_000_000n,
     submitAuthorization: async (auth: TransferAuthorization, signature: Hex, onSigned: (h: Hash) => void | Promise<void>) => {
@@ -54,6 +55,7 @@ beforeEach(() => {
   session.user = { id: `did:privy:${randomUUID()}`, email: 'carlos@example.com', walletAddress: privateKeyToAccount(keys.sender).address, isAdmin: false };
   submitted.length = 0;
   limitState.maxPerDay = 500_000_000n;
+  deps.directory.findByEmail = findMaria;
 });
 
 const sign = (auth: TransferAuthorization) =>

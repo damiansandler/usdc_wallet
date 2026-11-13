@@ -54,13 +54,26 @@ const TERMINAL: WithdrawalStatus[] = ['completed', 'failed'];
 
 type Step = 'form' | 'review' | 'progress';
 
-/** Retiro a COP por Bre-B: formulario → revisión → firma → progreso. Se abre desde el botón Send. */
-export function CashOutSheet({ balance, onClose }: { balance: string | null; onClose: () => void }) {
+/**
+ * Retiro a COP por Bre-B: formulario → revisión → firma → progreso. Se abre desde Send → Cash → Colombia.
+ * `onBack` vuelve a la lista de países; `initialKey` precarga una llave (destinatario reciente).
+ */
+export function CashOutSheet({
+  balance,
+  onClose,
+  onBack,
+  initialKey,
+}: {
+  balance: string | null;
+  onClose: () => void;
+  onBack?: () => void;
+  initialKey?: string;
+}) {
   const api = useApi();
   const { signTypedData } = useSignTypedData();
 
   const [step, setStep] = useState<Step>('form');
-  const [form, setForm] = useState<Form>(EMPTY_FORM);
+  const [form, setForm] = useState<Form>({ ...EMPTY_FORM, keyValue: initialKey ?? '' });
   const [holder, setHolder] = useState<{ status: 'idle' | 'checking' | 'valid' | 'invalid'; name?: string }>({ status: 'idle' });
   const [quote, setQuote] = useState<Extract<Quote, { ok: true }> | null>(null);
   const [withdrawal, setWithdrawal] = useState<Withdrawal | null>(null);
@@ -164,7 +177,7 @@ export function CashOutSheet({ balance, onClose }: { balance: string | null; onC
     return () => clearTimeout(id);
   }, [api, step, withdrawal]);
 
-  const goBack = () => (step === 'review' ? setStep('form') : onClose());
+  const goBack = () => (step === 'review' ? setStep('form') : (onBack ?? onClose)());
 
   return (
     <div className="fixed inset-0 lg:left-64 z-50 flex justify-center bg-slate-100 lg:bg-slate-50" role="dialog" aria-modal aria-label="Send">
@@ -634,7 +647,7 @@ export function TxRow({ hash }: { hash: string }) {
 
 // ============================================================================ helpers
 
-type TypedData = {
+export type TypedData = {
   domain: { name: string; version: string; chainId: number; verifyingContract: string };
   types: Record<string, { name: string; type: string }[]>;
   primaryType: string;
@@ -642,7 +655,7 @@ type TypedData = {
 };
 
 /** eth_signTypedData_v4 espera el tipo EIP712Domain declarado. */
-function withDomainType(t: TypedData) {
+export function withDomainType(t: TypedData) {
   return {
     ...t,
     types: {
@@ -657,13 +670,13 @@ function withDomainType(t: TypedData) {
   };
 }
 
-function message(e: unknown) {
+export function message(e: unknown) {
   if (e instanceof ApiError) return e.message;
   if (e instanceof Error) return /reject|denied|cancel/i.test(e.message) ? 'Signature cancelled. Nothing was sent.' : e.message;
   return 'Something went wrong';
 }
 
-function floor2(v: string) {
+export function floor2(v: string) {
   const [i, d = ''] = v.split('.');
   return d ? `${i}.${d.slice(0, 2)}`.replace(/\.?0+$/, '') || '0' : i;
 }
@@ -676,7 +689,7 @@ export const inputCls =
   'w-full min-w-0 rounded-xl bg-white border border-slate-200 px-3 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-usdc focus:ring-3 focus:ring-usdc/15';
 export const iconBtnCls =
   'w-9 h-9 rounded-full bg-white border border-slate-200 text-slate-500 hover:text-slate-900 disabled:opacity-40 inline-flex items-center justify-center text-base';
-const smallBtnCls =
+export const smallBtnCls =
   'shrink-0 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-200 text-xs font-bold text-slate-800 disabled:opacity-40 inline-flex items-center';
 
 function Field({ label, hint, error, ok, children }: { label: string; hint?: string; error?: string; ok?: boolean; children: React.ReactNode }) {

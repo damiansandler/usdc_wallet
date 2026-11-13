@@ -7,7 +7,7 @@ import Link from 'next/link';
 import { getUsdcBalance, waitForTx } from '@/lib/usdc';
 import { ApiError, useApi, type FaucetStatus } from '@/lib/api';
 import { AddFundsSheet } from './add-funds';
-import { CashOutSheet } from './cash-out';
+import { SendSheet } from './send';
 import { SignInScreen } from './sign-in';
 import { APP_NAME } from '@/lib/brand';
 
@@ -237,7 +237,7 @@ function AppShell({ view, address, email, onLogout }: { view: AppView; address: 
         />
       )}
       {sheet === 'send' && (
-        <CashOutSheet
+        <SendSheet
           balance={balance}
           onClose={() => {
             setSheet(null);
@@ -303,7 +303,7 @@ function BalanceCard(props: {
           <ActionButton label="Deposit" onClick={props.onDeposit} disabled={!props.canTransact} title={props.canTransact ? 'Add funds with a card' : disabledTitle} primary>
             <ArrowDown className="w-5 h-5" />
           </ActionButton>
-          <ActionButton label="Send" onClick={props.onSend} disabled={!props.canTransact} title={props.canTransact ? 'Cash out to Colombian pesos (Bre-B)' : disabledTitle}>
+          <ActionButton label="Send" onClick={props.onSend} disabled={!props.canTransact} title={props.canTransact ? 'Send cash to Colombia or USDC to another user' : disabledTitle}>
             <ArrowUpRight className="w-5 h-5" />
           </ActionButton>
           <ActionButton label="Receive" onClick={props.onReceive} title="Show your wallet address">
