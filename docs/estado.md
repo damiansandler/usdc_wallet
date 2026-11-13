@@ -14,15 +14,17 @@
 | Home de escritorio: menú lateral (Home, Transactions), saldo con Deposit / Send / Receive, Last transactions + View all | ✅ |
 | Manage wallet (dirección, Copy, Polygonscan, test faucet) desde el menú de cuenta o Receive | ✅ |
 | Transactions (`/transactions`, hasta 50 movimientos) | ✅ |
-| **Add funds / Deposit**: compra de USDC con tarjeta vía Coinflow (ver `SPEC.md`) | ✅ probado en sandbox de punta a punta |
-| **Send**: retiro a COP por Bre-B con Mural **simulado** | ✅ (Mural real nunca probado) |
+| **Add funds / Deposit**: compra de USDC con tarjeta vía Coinflow (ver `docs/specs/add-funds.md`) | ✅ probado en sandbox de punta a punta |
+| **Send**: pantalla para elegir **Cash** o **USDC** (ver `SPEC.md`) | ✅ en la rama `build/send-usdc`; falta probar con login real |
+| **Send → Cash → Colombia**: retiro a COP por Bre-B con Mural **simulado** | ✅ (Mural real nunca probado) |
+| **Send → USDC**: envío a otro usuario registrado por email (gas a cargo de la tesorería, mín. 1 / máx. 500 USDC en 24 h) | ✅ en la rama `build/send-usdc`; falta probar con login real en Amoy |
 | Faucet de prueba (0.01 USDC, máx. 1/día) y `/admin` de tesorería | ✅ |
 | Flujos Send y Add funds anchos en escritorio (columna de 600px, menú lateral visible) | ✅ |
 
 ## Cómo se trabaja
 - Abrir Claude Code **desde esta carpeta** (`offramp-usdc`), no desde `Applications`: así cargan `CLAUDE.md` y los comandos.
 - Ciclo: `/spec` → "aprobado" → `/build` → probar → `/debug` si falla → `/deploy`.
-- `SPEC.md` hoy es la spec (aprobada y construida) de **Add funds**. Al empezar una spec nueva, moverla a `docs/specs/add-funds.md`.
+- `SPEC.md` hoy es la spec de **Send con opciones y envío de USDC por email**. Las specs anteriores (y sus tareas y decisiones) están en `docs/specs/`. Al empezar una spec nueva, mover la actual a `docs/specs/send-usdc.md`.
 - El PM (Damian) no es programador: explicar en lenguaje llano y en español.
 
 ## Cuentas y configuración (los valores secretos NO van acá)
@@ -36,14 +38,15 @@
 
 ### Próximo (definido por el PM)
 - **"Send paga con tarjeta":** si al hacer Send no alcanza el saldo, pagar la diferencia con tarjeta. Quedó fuera de alcance de Add funds; arrancar con `/spec`.
-- **Enviar a otra wallet** (USDC a cualquier dirección): no existe todavía.
-- **Enviar a México**: no existe todavía; falta definir proveedor y método.
+- **Enviar a México**: no existe todavía (aparece como *Soon* en Send → Cash); falta definir proveedor y método.
+- **Send → USDC, pendientes:** editar los límites desde `/admin` (hoy solo se ven), avisos por email a quien recibe, invitar a quien no tiene cuenta, enviar a direcciones externas (decidido: no por ahora).
 
 Visión de producto, actores, reglas y preguntas abiertas: `docs/negocio.md`.
 
 ### Producto / UX
 - Mínimo de compra: hoy 5 USDC. A $10 los fees son ~8–13%; evaluar subir el mínimo o el primer atajo a 25.
-- `/admin` no muestra las compras ni los retiros.
+- `/admin` no muestra las compras, los retiros ni los envíos de USDC entre usuarios.
+- `.env.example` no tiene `TRANSFER_MIN_USDC` ni `TRANSFER_MAX_USDC_PER_DAY` (los permisos del proyecto no dejan que Claude edite archivos `.env*`): agregarlas a mano (defaults 1 y 500).
 - El webhook no reconoce *Card Payment Voided* (la app igual se entera consultando a Coinflow).
 
 ### Antes de producción (plata real)
@@ -56,6 +59,6 @@ Visión de producto, actores, reglas y preguntas abiertas: `docs/negocio.md`.
 - **Mural real:** probar el sandbox; responder las preguntas abiertas del README.
 
 ### Deuda con las reglas del template
-- `openapi.yaml` solo documenta los endpoints de Add funds; faltan faucet, admin, actividad y retiros.
+- `openapi.yaml` documenta Add funds y Send → USDC; faltan faucet, admin (salvo los límites de envío), actividad y retiros.
 - Registro en `logs/` solo existe para Coinflow; falta para Mural cuando sea real.
 - Nombre de la app: provisorio ("USDC Wallet"), se cambia en `src/lib/brand.ts`.
