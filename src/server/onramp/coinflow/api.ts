@@ -79,6 +79,17 @@ export class HttpCoinflowApi implements CoinflowApi {
         blockchain: 'polygon',
         settlementType: 'USDC',
         allowedPaymentMethods: ['card'],
+        // Coinflow lo exige para pagar con tarjeta aunque el panel muestre la protección contra
+        // contracargos como "not enabled". El partnerId de sandbox es "test" (el de producción lo da
+        // Coinflow al completar su formulario de protección).
+        chargebackProtectionData: [
+          {
+            productName: 'USDC',
+            productType: 'cryptoOnramp',
+            quantity: 1,
+            ...(config.coinflow().env === 'sandbox' ? { partnerId: 'test' } : {}),
+          },
+        ],
         webhookInfo: { purchaseId: input.purchaseId },
         idempotencyKey: input.purchaseId,
         expiresIn: { minutes: 30 },
