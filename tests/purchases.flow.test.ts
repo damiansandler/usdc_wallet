@@ -216,6 +216,33 @@ describe('Add funds: webhooks (criterio 13)', () => {
     expect((await getPurchase(purchase.id))?.coinflowPaymentId).toBeNull();
   });
 
+  it('un signature que no es hash (id interno de Coinflow) no se usa: el hash real sale de la API', async () => {
+    const { deps, user, coinflow, chain } = setup();
+    const { purchase } = await startPurchase(user, '50', deps);
+    const pay = coinflow.pay(purchase.id, 5000);
+    chain.transfers.set(pay.signature!, { state: 'confirmed', amount: usdc(50), confirmations: 3 });
+    const webhook = settled(pay, 5000);
+    webhook.data.signature = '3bcc842f-fecd-4008-abc8-4c393a239e6e';
+    expect(await applyWebhook(webhook, deps)).toBe('processed');
+    const p = await getPurchase(purchase.id);
+    expect(p?.settleTxHash).toBe(pay.signature);
+    expect(chain.sends).toHaveLength(1);
+  });
+
+  it('una compra con un signature inválido ya guardado se repara al consultarla', async () => {
+    const { updatePurchase } = await import('@/server/purchases/store');
+    const { deps, user, coinflow, chain } = setup();
+    const { purchase } = await startPurchase(user, '10', deps);
+    const pay = coinflow.pay(purchase.id, 1000);
+    await bindPayment(user, purchase.id, pay.paymentId, deps);
+    // Estado que dejó la versión anterior: id interno guardado como hash.
+    await updatePurchase(purchase.id, { settleTxHash: 'not-a-hash-uuid' }, Date.now());
+    chain.transfers.set(pay.signature!, { state: 'confirmed', amount: usdc(10), confirmations: 3 });
+    const fixed = await advancePurchase(purchase.id, deps);
+    expect(fixed.settleTxHash).toBe(pay.signature);
+    expect(chain.sends).toHaveLength(1);
+  });
+
   it('ignora pagos desconocidos y cuerpos inválidos', async () => {
     const { deps } = setup();
     expect(await applyWebhook({ eventType: 'Settled', data: { id: `pay_${randomUUID()}` } }, deps)).toBe('ignored');

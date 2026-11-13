@@ -356,7 +356,9 @@ async function applyStage(
       return;
     case 'paid':
       if (BEFORE_PAID.includes(p.status)) await updatePurchase(p.id, { status: 'paid', paidAt: now }, now);
-      if (extra.signature && !p.settleTxHash && !TERMINAL.includes(p.status)) await saveSettleHash(p.id, extra.signature, now);
+      // Solo se guarda si es un hash de transacción: en el webhook, `signature` puede ser un id interno
+      // de Coinflow (ej. un UUID). El hash real lo da la API de pagos.
+      if (isTxHash(extra.signature) && !isTxHash(p.settleTxHash) && !TERMINAL.includes(p.status)) await saveSettleHash(p.id, extra.signature, now);
       return;
     case 'failed':
       if (BEFORE_PAID.includes(p.status)) {
@@ -372,6 +374,11 @@ async function applyStage(
     default:
       return;
   }
+}
+
+/** ¿Es un hash de transacción EVM (0x + 64 hex)? */
+function isTxHash(v: string | null | undefined): v is string {
+  return typeof v === 'string' && /^0x[0-9a-fA-F]{64}$/.test(v);
 }
 
 /** Guarda el hash de la liquidación. El índice único impide que dos compras usen la misma. */
@@ -432,7 +439,9 @@ async function trackTerminalForward(p: Purchase, deps: PurchaseDeps): Promise<Pu
 
 async function syncWithCoinflow(p: Purchase, deps: PurchaseDeps): Promise<Purchase> {
   // Ya sabemos todo lo que necesitamos de Coinflow.
-  if (p.settleTxHash && !BEFORE_PAID.includes(p.status)) return p;
+  if (isTxHash(p.settleTxHash) && !BEFORE_PAID.includes(p.status)) return p;
+  // Un valor guardado que no es un hash (versiones anteriores lo tomaban del webhook) se descarta.
+  if (p.settleTxHash && !isTxHash(p.settleTxHash)) p = await updatePurchase(p.id, { settleTxHash: null }, deps.now());
 
   let payment: CoinflowPayment | null = null;
   if (p.coinflowPaymentId) {
@@ -489,7 +498,7 @@ async function settleAndForward(p: Purchase, deps: PurchaseDeps): Promise<Purcha
   if (p.forwardStatus === 'pending' || p.forwardStatus === 'confirmed') return p;
 
   // 2) Pagado: ¿llegaron a la tesorería los USDC de esta compra?
-  if (!['paid', 'forwarding', 'delayed'].includes(p.status) || !p.settleTxHash || !p.paidAt) return p;
+  if (!['paid', 'forwarding', 'delayed'].includes(p.status) || !isTxHash(p.settleTxHash) || !p.paidAt) return p;
   if (p.notice?.startsWith('Mismatch')) return p; // diferencia registrada: no se reenvía nunca
   const check = await deps.chain.usdcTransferTo(p.settleTxHash as Hash, treasury);
   if (check.state !== 'confirmed' || check.confirmations < MIN_CONFIRMATIONS) return p;
