@@ -4,13 +4,14 @@
  */
 import { randomUUID } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { keccak256, toHex, type Address, type Hash, type Hex } from 'viem';
+import { keccak256, parseUnits, toHex, type Address, type Hash, type Hex } from 'viem';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { typedDataFor, type TransferAuthorization } from '@/server/withdrawals/deposit';
 import { insertWithdrawal, type Withdrawal } from '@/server/withdrawals/store';
 import {
   advanceTransfer,
   listUserTransfers,
+  reconcileTransfers,
   lookupRecipient,
   recentRecipients,
   startTransfer,
@@ -21,10 +22,10 @@ import {
   type TransferDeps,
 } from '@/server/transfers/flow';
 import { transferActivity } from '@/server/transfers/activity';
-import { getTransfer } from '@/server/transfers/store';
+import { getTransfer, transition } from '@/server/transfers/store';
 import { fakeClock } from './helpers';
 
-const USDC = (n: number) => BigInt(Math.round(n * 1_000_000));
+const USDC = (n: number) => parseUnits(String(n), 6);
 const MIN = 10 * 60 * 1000;
 
 function setup(opts: { balance?: bigint; min?: bigint; maxPerDay?: bigint } = {}) {
@@ -46,16 +47,28 @@ function setup(opts: { balance?: bigint; min?: bigint; maxPerDay?: bigint } = {}
   const lookups: string[] = [];
   const chain = {
     balance: opts.balance ?? USDC(1000),
-    mode: 'broadcast' as 'broadcast' | 'unknown' | 'rejected',
+    // prepare_rejected = falla al preparar (estimar gas / nonce), antes de firmar: como `sendTreasuryTx`.
+    mode: 'broadcast' as 'broadcast' | 'unknown' | 'rejected' | 'prepare_rejected',
     rejectError: 'execution reverted',
     txState: 'pending' as 'confirmed' | 'reverted' | 'pending' | 'not_found' | 'error',
+    nonceUsed: false as boolean | 'error',
+    /** Estado del envío en la base en el momento de transmitir (para verificar que el hash ya estaba guardado). */
+    statusAtBroadcast: [] as (string | null)[],
+    beforeSign: null as null | (() => Promise<void>),
     submitted: [] as { auth: TransferAuthorization; signature: Hex }[],
     async usdcBalanceOf() {
       return chain.balance;
     },
+    async authorizationUsed() {
+      if (chain.nonceUsed === 'error') throw new Error('RPC down');
+      return chain.nonceUsed;
+    },
     async submitAuthorization(auth: TransferAuthorization, signature: Hex, onSigned: (h: Hash) => void | Promise<void>) {
+      if (chain.mode === 'prepare_rejected') return { state: 'rejected' as const, hash: null, error: chain.rejectError };
       const hash = keccak256(toHex(`${auth.nonce}${signature}`));
+      await chain.beforeSign?.();
       await onSigned(hash);
+      chain.statusAtBroadcast.push((await findByHash(hash))?.status ?? null);
       chain.submitted.push({ auth, signature });
       if (chain.mode === 'rejected') return { state: 'rejected' as const, hash, error: chain.rejectError };
       if (chain.mode === 'unknown') return { state: 'unknown' as const, hash, error: 'timeout' };
@@ -126,7 +139,8 @@ describe('buscar destinatario por email', () => {
   it('C9: se busca sin importar mayúsculas ni espacios', async () => {
     const { sender, deps, lookups } = setup();
     expect(await lookupRecipient(sender, '  Maria.Gomez@EXAMPLE.com ', deps)).toEqual({ status: 'found', email: 'maria.gomez@example.com' });
-    expect(lookups).toEqual(['maria.gomez@example.com']);
+    expect(await lookupRecipient(sender, 'maria.gomez @example.com', deps)).toEqual({ status: 'found', email: 'maria.gomez@example.com' });
+    expect(lookups).toEqual(['maria.gomez@example.com', 'maria.gomez@example.com']);
   });
 });
 
@@ -191,6 +205,28 @@ describe('iniciar un envío', () => {
     const [a, b] = await Promise.all([start('5', undefined, key), start('5', undefined, key)]);
     expect(a.transfer.id).toBe(b.transfer.id);
     await expectError(start('6', undefined, key), 'idempotency_conflict');
+    await expectError(start('5', 'juan@example.com', key), 'idempotency_conflict');
+  });
+
+  it('C17: un reintento con la misma clave devuelve el envío aunque el saldo ya haya bajado', async () => {
+    const { start, sign, deps, sender, chain } = setup({ balance: USDC(10) });
+    const key = randomUUID();
+    const { transfer } = await start('10', undefined, key);
+    await submitTransfer(sender, transfer.id, await sign(transfer.authorization), deps);
+    chain.balance = 0n;
+    const again = await start('10', ' Maria.Gomez@example.com', key);
+    expect(again.transfer.id).toBe(transfer.id);
+    expect(chain.submitted).toHaveLength(1);
+  });
+
+  it('C12: avisa cuándo se libera cupo contando que un envío sin firmar vence antes', async () => {
+    const { start, sign, deps, sender, clock } = setup({ maxPerDay: USDC(10) });
+    const signed = await start('5');
+    await submitTransfer(sender, signed.transfer.id, await sign(signed.transfer.authorization), deps);
+    clock.advance(1000);
+    const unsigned = await start('5');
+    const e = await expectError(start('5'), 'daily_limit');
+    expect(e.details?.retryAt).toBe(unsigned.transfer.expiresAt);
   });
 
   it('un envío sin firmar deja de contar para el límite cuando vence la autorización', async () => {
@@ -261,6 +297,24 @@ describe('enviar la firma', () => {
     expect(chain.submitted).toHaveLength(1);
   });
 
+  it('el hash queda guardado como pendiente ANTES de transmitir', async () => {
+    const { start, sign, deps, sender, chain } = setup();
+    const { transfer } = await start('10');
+    await submitTransfer(sender, transfer.id, await sign(transfer.authorization), deps);
+    expect(chain.statusAtBroadcast).toEqual(['pending']);
+  });
+
+  it('si el envío cambió de estado mientras se firmaba, no se transmite', async () => {
+    const { start, sign, deps, sender, chain } = setup();
+    const { transfer } = await start('10');
+    chain.beforeSign = async () => {
+      await transition(transfer.id, 'created', { status: 'failed', failureReason: 'test' }, Date.now());
+    };
+    const t = await submitTransfer(sender, transfer.id, await sign(transfer.authorization), deps);
+    expect(t.status).toBe('failed');
+    expect(chain.submitted).toHaveLength(0);
+  });
+
   it('C21: un rechazo de la red falla sin mover fondos y no cuenta para el límite', async () => {
     const { start, sign, deps, sender, chain } = setup({ maxPerDay: USDC(10) });
     chain.mode = 'rejected';
@@ -271,20 +325,33 @@ describe('enviar la firma', () => {
     expect((await transferLimits(sender, deps)).remainingUsdc).toBe('10');
   });
 
-  it('sin POL en la tesorería: "Transfers are temporarily unavailable"', async () => {
-    const { start, sign, deps, sender, chain } = setup();
-    chain.mode = 'rejected';
+  it('sin POL en la tesorería (falla al preparar): "Transfers are temporarily unavailable"', async () => {
+    const { start, sign, deps, sender, chain } = setup({ maxPerDay: USDC(10) });
+    chain.mode = 'prepare_rejected';
     chain.rejectError = 'insufficient funds for gas * price + value';
     const { transfer } = await start('10');
     const t = await submitTransfer(sender, transfer.id, await sign(transfer.authorization), deps);
+    expect(t.status).toBe('failed');
     expect(t.failureReason).toBe('Transfers are temporarily unavailable.');
+    expect(chain.submitted).toHaveLength(0);
+    expect((await transferLimits(sender, deps)).remainingUsdc).toBe('10');
+  });
+
+  it('un rechazo sin certeza al transmitir queda pendiente (lo decide la red)', async () => {
+    const { start, sign, deps, sender, chain } = setup();
+    chain.mode = 'rejected';
+    chain.rejectError = 'replacement transaction underpriced';
+    const { transfer } = await start('10');
+    const t = await submitTransfer(sender, transfer.id, await sign(transfer.authorization), deps);
+    expect(t.status).toBe('pending');
+    expect(t.txHash).toBeTruthy();
   });
 
   it('una autorización vencida no se transmite', async () => {
     const { start, sign, deps, sender, chain, clock } = setup();
     const { transfer } = await start('10');
     const sig = await sign(transfer.authorization);
-    clock.advance(16 * 60 * 1000);
+    clock.advance(14.5 * 60 * 1000); // le queda menos de 1 minuto: no vale la pena transmitirla
     await expectError(submitTransfer(sender, transfer.id, sig, deps), 'authorization_expired');
     expect(chain.submitted).toHaveLength(0);
     expect((await getTransfer(transfer.id))!.status).toBe('failed');
@@ -318,12 +385,39 @@ describe('C20: nunca se marca fallido por demora', () => {
     expect((await advanceTransfer(id, deps)).status).toBe('pending');
   });
 
-  it('si no aparece en la red: pendiente antes de 10 min, fallido después', async () => {
+  it('si no aparece en la red: sigue pendiente mientras la autorización pueda minarse', async () => {
     const { id, deps, clock } = await pending('not_found');
-    clock.advance(9 * 60 * 1000);
+    clock.advance(16 * 60 * 1000); // vencida, pero dentro del margen
     expect((await advanceTransfer(id, deps)).status).toBe('pending');
-    clock.advance(2 * 60 * 1000);
-    expect((await advanceTransfer(id, deps)).status).toBe('failed');
+  });
+
+  it('si no aparece, venció y el contrato confirma que el nonce no se usó: fallido', async () => {
+    const { id, deps, clock } = await pending('not_found');
+    clock.advance(18 * 60 * 1000);
+    const t = await advanceTransfer(id, deps);
+    expect(t.status).toBe('failed');
+    expect(t.failureReason).toBe('The transfer was dropped by the network.');
+  });
+
+  it('si no aparece pero el nonce ya se usó, los fondos se movieron: confirmado', async () => {
+    const { id, deps, clock, chain } = await pending('not_found');
+    chain.nonceUsed = true;
+    clock.advance(18 * 60 * 1000);
+    expect((await advanceTransfer(id, deps)).status).toBe('confirmed');
+  });
+
+  it('si no se puede consultar el nonce, sigue pendiente', async () => {
+    const { id, deps, clock, chain } = await pending('not_found');
+    chain.nonceUsed = 'error';
+    clock.advance(60 * MIN);
+    expect((await advanceTransfer(id, deps)).status).toBe('pending');
+  });
+
+  it('reconcileTransfers actualiza los pendientes del usuario sin que nadie consulte el envío', async () => {
+    const { id, deps, chain, maria } = await pending('pending');
+    chain.txState = 'confirmed';
+    await reconcileTransfers(maria.id, deps);
+    expect((await getTransfer(id))!.status).toBe('confirmed');
   });
 
   it('revertida en la red: fallido', async () => {
@@ -413,4 +507,10 @@ function fakeWithdrawal(userId: string, keyValue: string, createdAt: number): Wi
     createdAt,
     updatedAt: createdAt,
   };
+}
+
+async function findByHash(hash: string) {
+  const { query } = await import('@/server/db');
+  const [row] = await query<{ status: string }>(`SELECT status FROM transfers WHERE tx_hash = $1`, [hash]);
+  return row ?? null;
 }

@@ -8,12 +8,13 @@ import type { SendResult } from '@/server/treasury';
 import { isValidAuthorizationSignature, newAuthorization, typedDataFor, type TransferAuthorization } from '@/server/withdrawals/deposit';
 import { listWithdrawals } from '@/server/withdrawals/store';
 import {
-  DAY_MS,
   findByIdempotencyKey,
   getTransfer,
   insertTransfer,
   listForUser,
   pendingOfSender,
+  pendingTransfers,
+  releaseTimeFor,
   senderUsage,
   sentWithHash,
   transition,
@@ -41,7 +42,9 @@ export class TransferError extends Error {
       | 'idempotency_conflict'
       | 'not_found'
       | 'authorization_expired'
-      | 'invalid_signature',
+      | 'invalid_signature'
+      | 'invalid_request'
+      | 'balance_unavailable',
     message: string,
     public readonly httpStatus = 400,
     public readonly details?: Record<string, string | number | null>,
@@ -59,6 +62,8 @@ export type TransferDeps = {
     usdcBalanceOf(address: Address): Promise<bigint>;
     submitAuthorization(auth: TransferAuthorization, signature: Hex, onSigned: (hash: Hash) => void | Promise<void>): Promise<SendResult>;
     txStatus(hash: Hash): Promise<'confirmed' | 'reverted' | 'pending' | 'not_found'>;
+    /** true si el contrato de USDC ya consumió la autorización (nonce usado). */
+    authorizationUsed(authorizer: Address, nonce: Hex): Promise<boolean>;
   };
   /** Unidades on-chain (6 decimales). Se leen en cada pedido para que un cambio de variable aplique sin reiniciar código. */
   limits: () => { min: bigint; maxPerDay: bigint };
@@ -70,8 +75,14 @@ export type Sender = { id: string; email: string | null; walletAddress: Address 
 
 export type LookupStatus = 'found' | 'not_found' | 'self' | 'cannot_receive';
 
-// Si una transacción no aparece en la red después de este tiempo, se considera descartada (igual que el faucet).
-const DROP_AFTER_MS = 10 * 60 * 1000;
+// Un envío que no aparece en la red se da por descartado recién cuando su autorización venció (más
+// un margen por relojes y bloques) y el contrato confirma que el nonce no se usó: antes de eso todavía
+// podría minarse, y marcarlo fallido habilitaría un segundo envío (pago doble).
+const DROP_MARGIN_MS = 2 * 60 * 1000;
+// No se transmite una autorización a punto de vencer: se revertiría y la tesorería pagaría el gas.
+const MIN_VALIDITY_MS = 60 * 1000;
+// Errores de validación del nodo: la transacción no entró a ningún mempool (otro nodo la rechazaría igual).
+const DETERMINISTIC_REJECTION = /insufficient funds|intrinsic gas|exceeds block gas limit|execution reverted|invalid signature|invalid sender/i;
 
 const NETWORK_REJECTED = 'The network rejected the transfer.';
 const EXPIRED = 'The authorization expired before it was signed.';
@@ -81,7 +92,7 @@ export const fmtUsdc = (units: bigint) => formatUnits(units, USDC_DECIMALS);
 // --------------------------------------------------------------------------- destinatario
 
 export function normalizeEmail(raw: string): string {
-  return String(raw ?? '').trim().toLowerCase();
+  return String(raw ?? '').replace(/\s+/g, '').toLowerCase();
 }
 
 /** Valida el email y lo busca en el directorio. No revela la wallet del destinatario. */
@@ -120,6 +131,14 @@ export async function startTransfer(
   deps: TransferDeps,
 ) {
   const amount = parseAmount(input.amountUsdc);
+  const key = String(input.idempotencyKey ?? '').trim();
+  if (!key || key.length > 100) throw new TransferError('invalid_request', 'idempotencyKey is required');
+
+  // Un reintento con la misma clave devuelve el envío ya creado, aunque desde entonces haya
+  // cambiado el saldo, el mínimo o no responda Privy.
+  const previous = await withTransaction((tx) => findByIdempotencyKey(tx, sender.id, key));
+  if (previous) return { transfer: sameRequest(previous, amount, input.email), typedData: typedDataFor(previous.authorization) };
+
   const { min, maxPerDay } = deps.limits();
   if (amount < min) throw new TransferError('below_minimum', `The minimum is ${fmtUsdc(min)} USDC`);
 
@@ -132,27 +151,20 @@ export async function startTransfer(
   const balance = await deps.chain.usdcBalanceOf(sender.walletAddress);
   if (balance < amount) throw new TransferError('insufficient_balance', 'More than your balance', 422, { balanceUsdc: fmtUsdc(balance) });
 
-  const key = String(input.idempotencyKey ?? '').trim();
-  if (!key || key.length > 100) throw new TransferError('invalid_amount', 'idempotencyKey is required');
-
   const transfer = await withTransaction(async (tx) => {
     // Chequeo de límite y reserva juntos, con un lock por emisor (como el faucet): dos pedidos
     // simultáneos, incluso en instancias distintas, no pueden superar el máximo.
     await tx.query(`SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, [`transfer-start:${sender.id}`]);
 
     const existing = await findByIdempotencyKey(tx, sender.id, key);
-    if (existing) {
-      if (existing.amount !== amount || existing.recipientId !== recipient.id) {
-        throw new TransferError('idempotency_conflict', 'This transfer was already started with different details', 409);
-      }
-      return existing;
-    }
+    if (existing) return sameRequest(existing, amount, r.email);
 
     const now = deps.now();
-    const { used, oldest } = await senderUsage(tx, sender.id, now);
+    const usage = await senderUsage(tx, sender.id, now);
+    const { used } = usage;
     if (used + amount > maxPerDay) {
       const remaining = maxPerDay > used ? maxPerDay - used : 0n;
-      const retryAt = (oldest ?? now) + DAY_MS;
+      const retryAt = releaseTimeFor(usage, amount, maxPerDay);
       throw new TransferError(
         'daily_limit',
         remaining > 0n ? `You can send up to ${fmtUsdc(remaining)} USDC more today` : `You reached the daily limit of ${fmtUsdc(maxPerDay)} USDC`,
@@ -207,7 +219,7 @@ export async function submitTransfer(sender: Sender, id: string, signature: Hex,
     if (!t || t.senderId !== sender.id) throw new TransferError('not_found', 'Transfer not found', 404);
     if (t.status !== 'created') return advance(t, deps);
 
-    if (t.expiresAt <= deps.now()) {
+    if (t.expiresAt - MIN_VALIDITY_MS <= deps.now()) {
       await transition(t.id, 'created', { status: 'failed', failureReason: EXPIRED }, deps.now());
       throw new TransferError('authorization_expired', 'The authorization expired. Start a new transfer.', 410);
     }
@@ -225,7 +237,7 @@ export async function submitTransfer(sender: Sender, id: string, signature: Hex,
     } catch {
       balance = -1n; // sin poder leer el saldo no se transmite
     }
-    if (balance < 0n) throw new TransferError('insufficient_balance', 'Could not check your balance. Try again.', 503);
+    if (balance < 0n) throw new TransferError('balance_unavailable', 'Could not check your balance. Try again.', 503);
     if (balance - reserved < t.amount) {
       return (await transition(t.id, 'created', { status: 'failed', failureReason: 'Not enough balance' }, deps.now())) ?? (await getTransfer(t.id))!;
     }
@@ -244,10 +256,18 @@ export async function submitTransfer(sender: Sender, id: string, signature: Hex,
     }
 
     if (result.state === 'rejected') {
-      // Rechazado con certeza al transmitir: no salió nada de la wallet.
-      const reason = /insufficient funds/i.test(result.error) ? 'Transfers are temporarily unavailable.' : NETWORK_REJECTED;
-      const failed = await transition(t.id, 'pending', { status: 'failed', txHash: null, failureReason: reason }, deps.now());
-      return failed ?? (await getTransfer(t.id))!;
+      const reason = rejectionReason(result.error);
+      if (!result.hash) {
+        // Falló al preparar la transacción (estimar gas, nonce): nunca se firmó ni salió.
+        const failed = await transition(t.id, 'created', { status: 'failed', failureReason: reason }, deps.now());
+        return failed ?? (await getTransfer(t.id))!;
+      }
+      if (DETERMINISTIC_REJECTION.test(result.error)) {
+        // El nodo la rechazó al validarla: no entró a la red. Se conserva el hash como rastro.
+        const failed = await transition(t.id, 'pending', { status: 'failed', failureReason: reason }, deps.now());
+        return failed ?? (await getTransfer(t.id))!;
+      }
+      // Rechazo de otro tipo: no hay certeza de que no haya salido; queda pendiente y decide la red.
     }
     // broadcast o unknown: queda pendiente y se decide contra la red, nunca por timeout.
     return advance((await getTransfer(t.id))!, deps);
@@ -279,13 +299,32 @@ async function advance(t: Transfer, deps: TransferDeps): Promise<Transfer> {
   let next: Transfer | null = null;
   if (state === 'confirmed') next = await transition(t.id, 'pending', { status: 'confirmed' }, now);
   else if (state === 'reverted') next = await transition(t.id, 'pending', { status: 'failed', failureReason: NETWORK_REJECTED }, now);
-  else if (state === 'not_found' && now - (t.submittedAt ?? t.createdAt) > DROP_AFTER_MS) {
-    next = await transition(t.id, 'pending', { status: 'failed', failureReason: 'The transfer was dropped by the network.' }, now);
+  else if (state === 'not_found' && now > t.expiresAt + DROP_MARGIN_MS) {
+    let used: boolean;
+    try {
+      used = await deps.chain.authorizationUsed(t.authorization.from, t.authorization.nonce);
+    } catch {
+      return t; // sin poder confirmarlo, sigue pendiente
+    }
+    // Nonce usado: la autorización (destino y monto fijos) ya movió los fondos.
+    next = used
+      ? await transition(t.id, 'pending', { status: 'confirmed' }, now)
+      : await transition(t.id, 'pending', { status: 'failed', failureReason: 'The transfer was dropped by the network.' }, now);
   } else return t;
   return next ?? (await getTransfer(t.id))!;
 }
 
 // --------------------------------------------------------------------------- consultas
+
+/** Verifica contra la red los envíos pendientes (de un usuario o de todos). Nunca lanza. */
+export async function reconcileTransfers(userId: string | null, deps: TransferDeps): Promise<void> {
+  try {
+    const pending = await pendingTransfers(userId);
+    await Promise.all(pending.map((t) => advance(t, deps).catch(() => t)));
+  } catch {
+    // base o RPC caídos: se reintenta en la próxima consulta
+  }
+}
 
 /** Un envío del emisor, actualizado contra la red. */
 export async function getSenderTransfer(sender: Sender, id: string, deps: TransferDeps): Promise<Transfer> {
@@ -304,14 +343,15 @@ export async function listUserTransfers(userId: string, deps: TransferDeps, limi
 export async function transferLimits(sender: Sender, deps: TransferDeps) {
   const { min, maxPerDay } = deps.limits();
   const now = deps.now();
-  const { used, oldest } = await withTransaction((tx) => senderUsage(tx, sender.id, now));
-  const remaining = maxPerDay > used ? maxPerDay - used : 0n;
+  const usage = await withTransaction((tx) => senderUsage(tx, sender.id, now));
+  const remaining = maxPerDay > usage.used ? maxPerDay - usage.used : 0n;
   return {
     minUsdc: fmtUsdc(min),
     maxPerDayUsdc: fmtUsdc(maxPerDay),
-    usedUsdc: fmtUsdc(used),
+    usedUsdc: fmtUsdc(usage.used),
     remainingUsdc: fmtUsdc(remaining),
-    retryAt: oldest ? oldest + DAY_MS : null,
+    // Cuándo se libera cupo para al menos el mínimo (null si ya alcanza).
+    retryAt: releaseTimeFor(usage, min, maxPerDay),
   };
 }
 
@@ -343,6 +383,20 @@ export async function recentRecipients(userId: string, limit = 5): Promise<Recen
 }
 
 // --------------------------------------------------------------------------- helpers
+
+/** Un reintento con la misma clave tiene que ser el mismo pedido (monto y destinatario). */
+function sameRequest(existing: Transfer, amount: bigint, rawEmail: string): Transfer {
+  if (existing.amount !== amount || existing.recipientEmail !== normalizeEmail(rawEmail)) {
+    throw new TransferError('idempotency_conflict', 'This transfer was already started with different details', 409);
+  }
+  return existing;
+}
+
+function rejectionReason(error: string): string {
+  // Sin POL para el gas (u otro problema de la tesorería): no es culpa del usuario.
+  if (/insufficient funds/i.test(error)) return 'Transfers are temporarily unavailable.';
+  return NETWORK_REJECTED;
+}
 
 /** Monto positivo con hasta 2 decimales, en unidades on-chain. */
 function parseAmount(raw: string): bigint {

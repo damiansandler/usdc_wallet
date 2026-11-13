@@ -144,18 +144,47 @@ export async function transition(
 
 /**
  * Lo enviado (o en curso) por el usuario en las últimas 24 h: pendientes, confirmados y los
- * `created` cuya autorización todavía se puede firmar.
+ * `created` cuya autorización todavía se puede firmar. Cada uno con el momento en que deja de
+ * contar (24 h después, o al vencer si nunca se firmó).
  */
 export async function senderUsage(db: Db, senderId: string, now: number) {
-  const { rows } = await db.query<{ amount: string; created_at: Date }>(
-    `SELECT amount, created_at FROM transfers
+  const { rows } = await db.query<{ amount: string; created_at: Date; expires_at: Date; status: TransferStatus }>(
+    `SELECT amount, created_at, expires_at, status FROM transfers
      WHERE sender_id = $1 AND created_at > $2
-       AND (status IN ('pending', 'confirmed') OR (status = 'created' AND expires_at > $3))
-     ORDER BY created_at ASC`,
+       AND (status IN ('pending', 'confirmed') OR (status = 'created' AND expires_at > $3))`,
     [senderId, new Date(now - DAY_MS), new Date(now)],
   );
-  const used = rows.reduce((sum, r) => sum + BigInt(r.amount), 0n);
-  return { used, oldest: rows[0]?.created_at.getTime() ?? null };
+  const entries = rows
+    .map((r) => {
+      const dayLater = r.created_at.getTime() + DAY_MS;
+      return { amount: BigInt(r.amount), releaseAt: r.status === 'created' ? Math.min(r.expires_at.getTime(), dayLater) : dayLater };
+    })
+    .sort((a, b) => a.releaseAt - b.releaseAt);
+  const used = entries.reduce((sum, e) => sum + e.amount, 0n);
+  return { used, entries };
+}
+
+/** Cuándo se libera cupo suficiente para enviar `amount` (null si ya alcanza o nunca alcanzaría). */
+export function releaseTimeFor(usage: Awaited<ReturnType<typeof senderUsage>>, amount: bigint, maxPerDay: bigint): number | null {
+  if (amount > maxPerDay) return null;
+  let used = usage.used;
+  if (used + amount <= maxPerDay) return null;
+  for (const e of usage.entries) {
+    used -= e.amount;
+    if (used + amount <= maxPerDay) return e.releaseAt;
+  }
+  return null;
+}
+
+/** Envíos pendientes (con hash) para verificarlos contra la red; de un usuario (emisor o destinatario) o de todos. */
+export async function pendingTransfers(userId: string | null, limit = 50): Promise<Transfer[]> {
+  const rows = userId
+    ? await query<Row>(
+        `SELECT * FROM transfers WHERE status = 'pending' AND (sender_id = $1 OR recipient_id = $1) ORDER BY created_at LIMIT $2`,
+        [userId, limit],
+      )
+    : await query<Row>(`SELECT * FROM transfers WHERE status = 'pending' ORDER BY created_at LIMIT $1`, [limit]);
+  return rows.map(toTransfer);
 }
 
 export const DAY_MS = 24 * 60 * 60 * 1000;

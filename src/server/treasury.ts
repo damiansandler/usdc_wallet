@@ -155,6 +155,27 @@ export async function usdcTransferTo(
   return { state: 'confirmed', amount, confirmations: Number(latest - receipt.blockNumber + 1n) };
 }
 
+const AUTHORIZATION_STATE_ABI = [
+  {
+    type: 'function',
+    name: 'authorizationState',
+    stateMutability: 'view',
+    inputs: [
+      { name: 'authorizer', type: 'address' },
+      { name: 'nonce', type: 'bytes32' },
+    ],
+    outputs: [{ type: 'bool' }],
+  },
+] as const;
+
+/**
+ * true si el contrato de USDC ya consumió esa autorización EIP-3009 (o fue cancelada).
+ * Es la única prueba definitiva de que una autorización firmada ya no puede mover fondos.
+ */
+export function authorizationUsed(authorizer: Address, nonce: Hex): Promise<boolean> {
+  return publicClient.readContract({ address: USDC_AMOY, abi: AUTHORIZATION_STATE_ABI, functionName: 'authorizationState', args: [authorizer, nonce] });
+}
+
 /** Estado de una transacción en la red. */
 export async function txStatus(hash: Hash): Promise<'confirmed' | 'reverted' | 'pending' | 'not_found'> {
   try {
