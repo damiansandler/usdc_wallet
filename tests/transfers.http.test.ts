@@ -5,6 +5,7 @@ import { keccak256, toHex, type Address, type Hash, type Hex } from 'viem';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import type { DirectoryUser, TransferDeps } from '@/server/transfers/flow';
 import { typedDataFor, type TransferAuthorization } from '@/server/withdrawals/deposit';
+import { insertWithdrawal, type Withdrawal } from '@/server/withdrawals/store';
 
 const keys = vi.hoisted(() => ({ sender: '' as `0x${string}` }));
 const session = vi.hoisted(() => ({
@@ -125,6 +126,20 @@ describe('API de envíos de USDC', () => {
     const below = await createTransfer(post({ email: MARIA.email, amountUsdc: '0.5', idempotencyKey: randomUUID() }));
     expect(await below.json()).toMatchObject({ code: 'below_minimum' });
     expect((await getOne(get(), ctx(randomUUID()))).status).toBe(404);
+    // Un id que no es UUID es "no existe", no un error del servidor.
+    expect((await getOne(get(), ctx('abc'))).status).toBe(404);
+    expect((await getOne(get(), ctx('-'.repeat(36)))).status).toBe(404);
+    expect((await submit(post({ signature: '0x00' }), ctx('abc'))).status).toBe(404);
+  });
+
+  it('C7: el propio email y una cuenta admin no pueden recibir', async () => {
+    expect(await (await lookup(post({ email: 'carlos@example.com' }))).json()).toMatchObject({ status: 'self' });
+    deps.directory.findByEmail = async (email) =>
+      email === MARIA.email ? MARIA : email === 'admin@example.com' ? { id: 'did:privy:admin', email, walletAddress: MARIA.walletAddress, isAdmin: true } : null;
+    expect(await (await lookup(post({ email: 'admin@example.com' }))).json()).toMatchObject({ status: 'cannot_receive' });
+    const res = await createTransfer(post({ email: 'admin@example.com', amountUsdc: '5', idempotencyKey: randomUUID() }));
+    expect(res.status).toBe(422);
+    expect(await res.json()).toMatchObject({ code: 'recipient_cannot_receive' });
   });
 
   it('otro usuario no puede ver ni enviar un envío ajeno', async () => {
@@ -138,6 +153,45 @@ describe('API de envíos de USDC', () => {
   it('C4: recientes del usuario', async () => {
     const { transfer, typedData } = await (await createTransfer(post({ email: MARIA.email, amountUsdc: '7', idempotencyKey: randomUUID() }))).json();
     await submit(post({ signature: await sign(typedData.message) }), ctx(transfer.id));
-    expect(await (await recents(get())).json()).toEqual({ recipients: [expect.objectContaining({ kind: 'usdc', email: MARIA.email, lastAmountUsdc: '7' })] });
+    await insertWithdrawal(breBWithdrawal(session.user.id));
+    expect(await (await recents(get())).json()).toEqual({
+      recipients: [
+        expect.objectContaining({ kind: 'bre-b', keyValue: '@mama-medellin', holderName: 'Rosa Pérez' }),
+        expect.objectContaining({ kind: 'usdc', email: MARIA.email, lastAmountUsdc: '7' }),
+      ],
+    });
   });
 });
+
+function breBWithdrawal(userId: string): Withdrawal {
+  const createdAt = Date.now() + 1000;
+  return {
+    id: randomUUID(),
+    userId,
+    email: 'carlos@example.com',
+    walletAddress: '0x1111111111111111111111111111111111111111',
+    amountUsdc: '5.00',
+    rail: 'bre-b',
+    keyValue: '@mama-medellin',
+    holderName: 'Rosa Pérez',
+    recipient: { firstName: 'Rosa', lastName: 'Pérez' },
+    quote: { ok: true } as Withdrawal['quote'],
+    status: 'completed',
+    providerPayoutId: 'p1',
+    idempotencyKey: randomUUID(),
+    depositAddress: '0x64Aa32E78CaAa86B6154dB5895C6465c38CFeDD5',
+    authorization: null,
+    depositTxHash: `0x${'cd'.repeat(32)}`,
+    depositSubmittedAt: createdAt,
+    depositCredited: true,
+    providerBalanceBefore: null,
+    fiatStatus: 'pending',
+    copAmount: null,
+    exchangeRate: null,
+    sandbox: true,
+    notice: null,
+    failureReason: null,
+    createdAt,
+    updatedAt: createdAt,
+  };
+}

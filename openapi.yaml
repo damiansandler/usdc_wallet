@@ -15,6 +15,10 @@ servers:
   - url: https://usdcwallet-testnet.up.railway.app
 
 components:
+  responses:
+    WalletNotReady:
+      description: La wallet de Privy del usuario todavía no está lista (code `invalid_request`)
+      content: { application/json: { schema: { $ref: '#/components/schemas/TransferError' } } }
   securitySchemes:
     privy:
       type: http
@@ -116,9 +120,12 @@ components:
         maxPerDayUsdc: { type: string, example: '500' }
         usedUsdc: { type: string, example: '300', description: Enviado o en curso en las últimas 24 h }
         remainingUsdc: { type: string, example: '200' }
-        retryAt: { type: [integer, 'null'], description: ms. Cuándo se libera cupo (el envío más viejo de la ventana cumple 24 h) }
+        retryAt: { type: [integer, 'null'], description: 'ms. Cuándo se libera cupo para al menos el mínimo (null si ya alcanza)' }
     TransferError:
       type: object
+      description: |
+        Error de las rutas de envíos. `invalid_request` = body incompleto o la wallet de Privy del
+        usuario todavía no está lista (409). `balance_unavailable` = no se pudo leer el saldo (503).
       required: [error, code]
       properties:
         error: { type: string }
@@ -127,9 +134,10 @@ components:
           enum:
             [invalid_email, wallet_address_not_accepted, recipient_not_found, recipient_self, recipient_cannot_receive,
              invalid_amount, below_minimum, insufficient_balance, daily_limit, idempotency_conflict, not_found,
-             authorization_expired, invalid_signature]
+             authorization_expired, invalid_signature, invalid_request, balance_unavailable]
         remainingUsdc: { type: string, description: Solo en `daily_limit` }
-        retryAt: { type: integer, description: Solo en `daily_limit` (ms) }
+        retryAt: { type: [integer, 'null'], description: Solo en `daily_limit` (ms) }
+        balanceUsdc: { type: string, description: Solo en `insufficient_balance` al iniciar }
     RecentRecipient:
       oneOf:
         - type: object
@@ -294,6 +302,7 @@ paths:
                 properties:
                   recipients: { type: array, items: { $ref: '#/components/schemas/RecentRecipient' } }
         '403': { description: Cuenta admin }
+        '409': { $ref: '#/components/responses/WalletNotReady' }
 
   /api/transfers/lookup:
     post:
@@ -319,6 +328,7 @@ paths:
                   email: { type: string }
         '400': { description: Email inválido o dirección de wallet, content: { application/json: { schema: { $ref: '#/components/schemas/TransferError' } } } }
         '403': { description: Cuenta admin }
+        '409': { $ref: '#/components/responses/WalletNotReady' }
 
   /api/transfers/limits:
     get:
@@ -326,6 +336,7 @@ paths:
       responses:
         '200': { description: Límites, content: { application/json: { schema: { $ref: '#/components/schemas/TransferLimits' } } } }
         '403': { description: Cuenta admin }
+        '409': { $ref: '#/components/responses/WalletNotReady' }
 
   /api/transfers:
     post:
@@ -357,11 +368,11 @@ paths:
                 properties:
                   transfer: { $ref: '#/components/schemas/Transfer' }
                   typedData: { $ref: '#/components/schemas/TypedData' }
-        '400': { description: Email o monto inválido, menor al mínimo, content: { application/json: { schema: { $ref: '#/components/schemas/TransferError' } } } }
+        '400': { description: 'Email o monto inválido, menor al mínimo, body incompleto (invalid_request)', content: { application/json: { schema: { $ref: '#/components/schemas/TransferError' } } } }
         '403': { description: Cuenta admin }
-        '409': { description: La clave ya se usó con otros datos }
-        '422': { description: Destinatario no registrado, propio o admin; saldo insuficiente }
-        '429': { description: 'Supera el máximo de 24 h (devuelve remainingUsdc y retryAt)' }
+        '409': { description: 'La clave ya se usó con otros datos (idempotency_conflict) o la wallet de Privy no está lista (invalid_request)', content: { application/json: { schema: { $ref: '#/components/schemas/TransferError' } } } }
+        '422': { description: 'Destinatario no registrado, propio o admin; saldo insuficiente (balanceUsdc)', content: { application/json: { schema: { $ref: '#/components/schemas/TransferError' } } } }
+        '429': { description: 'Supera el máximo de 24 h (daily_limit, con remainingUsdc y retryAt)', content: { application/json: { schema: { $ref: '#/components/schemas/TransferError' } } } }
 
   /api/transfers/{id}:
     get:
@@ -371,7 +382,8 @@ paths:
       responses:
         '200': { description: Envío, content: { application/json: { schema: { type: object, properties: { transfer: { $ref: '#/components/schemas/Transfer' } } } } } }
         '403': { description: Cuenta admin }
-        '404': { description: No existe o no lo envió el usuario }
+        '404': { description: 'No existe, no lo envió el usuario o el id no es un UUID' }
+        '409': { $ref: '#/components/responses/WalletNotReady' }
 
   /api/transfers/{id}/submit:
     post:
@@ -390,10 +402,12 @@ paths:
             schema: { type: object, required: [signature], properties: { signature: { type: string, pattern: '^0x[0-9a-fA-F]+$' } } }
       responses:
         '200': { description: Envío actualizado, content: { application/json: { schema: { type: object, properties: { transfer: { $ref: '#/components/schemas/Transfer' } } } } } }
-        '400': { description: Firma ausente o que no corresponde a la wallet }
+        '400': { description: 'Firma ausente (invalid_request) o que no corresponde a la wallet (invalid_signature)', content: { application/json: { schema: { $ref: '#/components/schemas/TransferError' } } } }
         '403': { description: Cuenta admin }
-        '404': { description: No existe o no lo envió el usuario }
-        '410': { description: La autorización venció (el envío queda failed) }
+        '404': { description: 'No existe, no lo envió el usuario o el id no es un UUID' }
+        '409': { $ref: '#/components/responses/WalletNotReady' }
+        '410': { description: 'La autorización venció o le queda menos de 1 minuto (authorization_expired); el envío queda failed', content: { application/json: { schema: { $ref: '#/components/schemas/TransferError' } } } }
+        '503': { description: 'No se pudo leer el saldo (balance_unavailable); no se transmitió nada', content: { application/json: { schema: { $ref: '#/components/schemas/TransferError' } } } }
 
   /api/admin:
     get:
@@ -407,10 +421,17 @@ paths:
                 type: object
                 properties:
                   transfers:
-                    type: object
-                    description: Límites vigentes de envío de USDC (solo lectura; se cambian con variables de entorno)
-                    required: [minUsdc, maxPerDayUsdc]
-                    properties:
-                      minUsdc: { type: string, example: '1' }
-                      maxPerDayUsdc: { type: string, example: '500' }
+                    description: |
+                      Límites vigentes de envío de USDC (solo lectura; se cambian con variables de entorno).
+                      Si una variable es inválida, trae `error` en lugar de los valores.
+                    oneOf:
+                      - type: object
+                        required: [minUsdc, maxPerDayUsdc]
+                        properties:
+                          minUsdc: { type: string, example: '1' }
+                          maxPerDayUsdc: { type: string, example: '500' }
+                      - type: object
+                        required: [error]
+                        properties:
+                          error: { type: string, example: TRANSFER_MIN_USDC must be a positive USDC amount with at most 2 decimals }
         '403': { description: No es admin }

@@ -98,7 +98,8 @@ export async function insertTransfer(db: Db, t: Transfer) {
 }
 
 export async function getTransfer(id: string): Promise<Transfer | null> {
-  if (!/^[0-9a-f-]{36}$/i.test(id)) return null; // evita error de Postgres por UUID inválido
+  // Evita el error de Postgres (500) con un id que no es UUID: para el usuario es "no existe".
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) return null;
   const [row] = await query<Row>(`SELECT * FROM transfers WHERE id = $1`, [id]);
   return row ? toTransfer(row) : null;
 }
@@ -189,10 +190,20 @@ export async function pendingTransfers(userId: string | null, limit = 50): Promi
 
 export const DAY_MS = 24 * 60 * 60 * 1000;
 
-/** Envíos donde el usuario es emisor o destinatario, del más nuevo al más viejo. */
+/**
+ * Envíos que el usuario tiene que ver en sus movimientos, del más nuevo al más viejo:
+ * como emisor, los que llegó a firmar; como destinatario, los que salieron a la red y no fallaron.
+ * Se filtra en la consulta para que envíos abandonados (sin firmar) no desplacen a los reales.
+ */
 export async function listForUser(userId: string, limit: number): Promise<Transfer[]> {
   return (
-    await query<Row>(`SELECT * FROM transfers WHERE sender_id = $1 OR recipient_id = $1 ORDER BY created_at DESC LIMIT $2`, [userId, limit])
+    await query<Row>(
+      `SELECT * FROM transfers
+       WHERE (sender_id = $1 AND submitted_at IS NOT NULL)
+          OR (recipient_id = $1 AND tx_hash IS NOT NULL AND status <> 'failed')
+       ORDER BY created_at DESC LIMIT $2`,
+      [userId, limit],
+    )
   ).map(toTransfer);
 }
 

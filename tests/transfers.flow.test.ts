@@ -21,7 +21,7 @@ import {
   type DirectoryUser,
   type TransferDeps,
 } from '@/server/transfers/flow';
-import { transferActivity } from '@/server/transfers/activity';
+import { transferActivity, transferActivityFor } from '@/server/transfers/activity';
 import { getTransfer, transition } from '@/server/transfers/store';
 import { fakeClock } from './helpers';
 
@@ -470,6 +470,19 @@ describe('movimientos y recientes', () => {
       expect.objectContaining({ kind: 'bre-b', keyValue: '@mama-medellin', holderName: 'Rosa Pérez' }),
       expect.objectContaining({ kind: 'usdc', email: 'maria.gomez@example.com', lastAmountUsdc: '3' }),
     ]);
+  });
+
+  it('C24/C25: envíos abandonados (sin firmar) no desplazan a los reales en los últimos movimientos', async () => {
+    const { start, sign, deps, sender, maria, chain } = setup();
+    const { transfer } = await start('10');
+    await submitTransfer(sender, transfer.id, await sign(transfer.authorization), deps);
+    for (let i = 0; i < 6; i++) await start('1'); // abre y cierra Privy seis veces
+    chain.txState = 'confirmed';
+
+    const mine = await transferActivityFor(sender.id, deps, 3);
+    expect(mine).toEqual([expect.objectContaining({ type: 'transfer', description: 'Sent to maria.gomez@example.com', status: 'confirmed' })]);
+    const theirs = await transferActivityFor(maria.id, deps, 3);
+    expect(theirs).toEqual([expect.objectContaining({ type: 'deposit', description: 'Received from carlos@example.com', status: 'confirmed' })]);
   });
 
   it('C4: sin envíos previos no hay recientes', async () => {

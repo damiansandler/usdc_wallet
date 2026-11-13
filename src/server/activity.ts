@@ -11,9 +11,8 @@ import { listAllWithdrawals, type Withdrawal } from './withdrawals/store';
 import { purchaseDeps } from './purchases/deps';
 import { fmtUsdc, listUserPurchases } from './purchases/flow';
 import type { Purchase } from './purchases/store';
-import { transferActivity } from './transfers/activity';
+import { transferActivityFor } from './transfers/activity';
 import { transferDeps } from './transfers/deps';
-import { listUserTransfers, reconcileTransfers } from './transfers/flow';
 
 /**
  * Movimientos de la wallet, desde el punto de vista de quien la mira:
@@ -97,12 +96,7 @@ export async function activityFor(user: SessionUser, limit: number): Promise<Act
         { id: user.id, email: user.email, walletAddress: user.walletAddress },
         await withdrawalDeps(),
       );
-      const tDeps = transferDeps();
-      await reconcileTransfers(user.id, tDeps);
-      for (const t of await listUserTransfers(user.id, tDeps, limit * 2)) {
-        const item = transferActivity(t, user.id);
-        if (item) items.push(item);
-      }
+      items.push(...(await transferActivityFor(user.id, transferDeps(), limit)));
       for (const w of withdrawals) {
         if (!w.depositTxHash) continue; // nunca salió de la wallet (sin firmar o rechazado antes)
         items.push({

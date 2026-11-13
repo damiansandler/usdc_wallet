@@ -1,7 +1,14 @@
 import 'server-only';
 import type { ActivityItem } from '@/server/activity';
-import { fmtUsdc } from './flow';
+import { fmtUsdc, listUserTransfers, reconcileTransfers, type TransferDeps } from './flow';
 import type { Transfer } from './store';
+
+/** Movimientos de envíos de USDC del usuario (reconciliados contra la red antes de armarlos). */
+export async function transferActivityFor(userId: string, deps: TransferDeps, limit: number): Promise<ActivityItem[]> {
+  await reconcileTransfers(userId, deps);
+  const list = await listUserTransfers(userId, deps, limit);
+  return list.map((t) => transferActivity(t, userId)).filter((i): i is ActivityItem => i !== null);
+}
 
 /**
  * Un envío de USDC visto por `viewerId`:
