@@ -12,7 +12,8 @@ export function pool(): Pool {
   if (!g.__pgPool) {
     const connectionString = process.env.DATABASE_URL;
     if (!connectionString) throw new Error('DATABASE_URL is not set');
-    g.__pgPool = new Pool({ connectionString, max: 10 });
+    // Sin conexión libre en 10 s, falla en vez de colgar el pedido.
+    g.__pgPool = new Pool({ connectionString, max: 20, connectionTimeoutMillis: 10_000 });
   }
   return g.__pgPool;
 }
@@ -45,6 +46,24 @@ export async function withAdvisoryLock<T>(key: string, fn: () => Promise<T>): Pr
   const client = await pool().connect();
   try {
     await client.query(`SELECT pg_advisory_lock(hashtextextended($1, 0))`, [key]);
+    try {
+      return await fn();
+    } finally {
+      await client.query(`SELECT pg_advisory_unlock(hashtextextended($1, 0))`, [key]).catch(() => undefined);
+    }
+  } finally {
+    client.release();
+  }
+}
+
+/**
+ * Como `withAdvisoryLock`, pero si otro ya tiene el lock no espera: devuelve `null`.
+ */
+export async function withAdvisoryTryLock<T>(key: string, fn: () => Promise<T>): Promise<T | null> {
+  const client = await pool().connect();
+  try {
+    const { rows } = await client.query<{ ok: boolean }>(`SELECT pg_try_advisory_lock(hashtextextended($1, 0)) AS ok`, [key]);
+    if (!rows[0]?.ok) return null;
     try {
       return await fn();
     } finally {

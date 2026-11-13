@@ -6,6 +6,7 @@ import type { Address } from 'viem';
 import Link from 'next/link';
 import { getUsdcBalance, waitForTx } from '@/lib/usdc';
 import { ApiError, useApi, type FaucetStatus } from '@/lib/api';
+import { AddFundsSheet } from './add-funds';
 import { CashOutSheet } from './cash-out';
 
 const EXPLORER = 'https://amoy.polygonscan.com';
@@ -79,6 +80,7 @@ function WalletScreen({ address, email, onLogout }: { address: Address; email: s
   const [faucet, setFaucet] = useState<FaucetStatus | null>(null);
   const [faucetError, setFaucetError] = useState<string | null>(null);
   const [sendOpen, setSendOpen] = useState(false);
+  const [addOpen, setAddOpen] = useState(false);
   /** Se incrementa para recargar "Last transactions" después de un movimiento. */
   const [activityKey, setActivityKey] = useState(0);
   const canSend = !!faucet && !faucet.isAdmin;
@@ -156,13 +158,25 @@ function WalletScreen({ address, email, onLogout }: { address: Address; email: s
             </div>
             {error && <p className="text-xs font-medium text-rose-600">{error}</p>}
 
-            <div className="grid grid-cols-2 gap-3 mt-6">
+            <div className={`grid gap-3 mt-6 ${canSend ? 'grid-cols-3' : 'grid-cols-2'}`}>
+              {/* Add funds solo para usuarios: la cuenta admin es la tesorería. */}
+              {canSend && (
+                <button
+                  type="button"
+                  onClick={() => setAddOpen(true)}
+                  title="Buy USDC with a card"
+                  className="py-3.5 px-2 rounded-2xl bg-usdc hover:brightness-110 text-white text-sm font-bold flex items-center justify-center gap-1.5 border border-usdc shadow-lg transition-all active:scale-[0.97]"
+                >
+                  <span className="w-5 h-5 rounded-full bg-white/15 flex items-center justify-center text-sm leading-none">+</span>
+                  <span className="whitespace-nowrap">Add funds</span>
+                </button>
+              )}
               <button
                 type="button"
                 disabled={!canSend}
                 onClick={() => setSendOpen(true)}
                 title={faucet?.isAdmin ? 'The treasury account cannot cash out' : 'Cash out to Colombian pesos (Bre-B)'}
-                className="py-3.5 px-4 rounded-2xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-bold flex items-center justify-center gap-2 border border-slate-900 shadow-lg transition-all active:scale-[0.97] hover:shadow-slate-900/20 disabled:opacity-40 disabled:cursor-not-allowed"
+                className="py-3.5 px-2 rounded-2xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-bold flex items-center justify-center gap-1.5 border border-slate-900 shadow-lg transition-all active:scale-[0.97] hover:shadow-slate-900/20 disabled:opacity-40 disabled:cursor-not-allowed"
               >
                 <span className="w-5 h-5 rounded-full bg-white/10 flex items-center justify-center">
                   <ArrowUpRight className="w-3 h-3" />
@@ -172,7 +186,7 @@ function WalletScreen({ address, email, onLogout }: { address: Address; email: s
               <button
                 type="button"
                 onClick={copyAddress}
-                className="py-3.5 px-4 rounded-2xl bg-white hover:bg-slate-50 text-slate-900 text-sm font-bold flex items-center justify-center gap-2 transition-all active:scale-[0.97] shadow-sm hover:shadow border-2 border-slate-200"
+                className="py-3.5 px-2 rounded-2xl bg-white hover:bg-slate-50 text-slate-900 text-sm font-bold flex items-center justify-center gap-1.5 transition-all active:scale-[0.97] shadow-sm hover:shadow border-2 border-slate-200"
               >
                 <span className="w-5 h-5 rounded-full bg-slate-100 flex items-center justify-center">
                   <ArrowDownLeft className="w-3 h-3 text-slate-800" />
@@ -237,6 +251,16 @@ function WalletScreen({ address, email, onLogout }: { address: Address; email: s
 
         <LastTransactions refreshKey={activityKey} />
       </div>
+
+      {addOpen && (
+        <AddFundsSheet
+          onClose={() => {
+            setAddOpen(false);
+            sync(false);
+            setActivityKey((k) => k + 1);
+          }}
+        />
+      )}
 
       {sendOpen && (
         <CashOutSheet

@@ -8,13 +8,16 @@ import { treasuryAddress } from './treasury';
 import { withdrawalDeps } from './withdrawals/deps';
 import { listUserWithdrawals } from './withdrawals/flow';
 import { listAllWithdrawals, type Withdrawal } from './withdrawals/store';
+import { purchaseDeps } from './purchases/deps';
+import { fmtUsdc, listUserPurchases } from './purchases/flow';
+import type { Purchase } from './purchases/store';
 
 /**
  * Movimientos de la wallet, desde el punto de vista de quien la mira:
  *  - deposit:  entra USDC a la wallet.
  *  - transfer: sale USDC de la wallet.
  *
- * Usuario: faucet = deposit, cash out = transfer.
+ * Usuario: faucet = deposit, compra con tarjeta (Add funds) = deposit, cash out = transfer.
  * Admin (tesorería): faucet = transfer (sale de la tesorería), cash out = deposit (en el simulador
  * los depósitos de retiro llegan a la tesorería).
  *
@@ -32,6 +35,19 @@ export type ActivityItem = {
 };
 
 const dripAmount = (d: Drip) => formatUnits(BigInt(d.amount), USDC_DECIMALS);
+
+function purchaseStatus(p: Purchase): ActivityItem['status'] {
+  if (p.status === 'deposited') return 'confirmed';
+  if (p.status === 'failed' || p.status === 'refunded' || p.status === 'charged_back') return 'failed';
+  return 'processing';
+}
+
+const PURCHASE_NOTE: Partial<Record<Purchase['status'], string>> = {
+  in_review: ' · in review',
+  delayed: ' · delayed',
+  refunded: ' · refunded',
+  charged_back: ' · charged back',
+};
 
 function withdrawalStatus(w: Withdrawal): ActivityItem['status'] {
   if (w.status === 'completed') return w.sandbox ? 'sent_sandbox' : 'delivered';
@@ -57,6 +73,22 @@ export async function activityFor(user: SessionUser, limit: number): Promise<Act
       });
     }
     if (user.walletAddress) {
+      const purchases = await listUserPurchases(
+        { id: user.id, email: user.email, walletAddress: user.walletAddress },
+        purchaseDeps(),
+        limit,
+      ).catch(() => [] as Purchase[]); // Coinflow sin configurar no rompe la actividad
+      for (const p of purchases) {
+        items.push({
+          id: `buy_${p.id}`,
+          type: 'deposit',
+          amountUsdc: fmtUsdc(p.amount),
+          status: purchaseStatus(p),
+          description: `Card purchase${PURCHASE_NOTE[p.status] ?? ''}`,
+          txHash: p.forwardStatus === 'confirmed' ? p.forwardTxHash : null,
+          createdAt: p.createdAt,
+        });
+      }
       const withdrawals = await listUserWithdrawals(
         { id: user.id, email: user.email, walletAddress: user.walletAddress },
         await withdrawalDeps(),

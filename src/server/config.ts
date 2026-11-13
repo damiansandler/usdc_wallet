@@ -25,6 +25,17 @@ export const config = {
       .split(',')
       .map((e) => e.trim().toLowerCase())
       .filter(Boolean),
+  coinflow: () => {
+    const env = (process.env.COINFLOW_ENV || 'sandbox') === 'production' ? 'production' : 'sandbox';
+    return {
+      env,
+      apiUrl: env === 'production' ? 'https://api.coinflow.cash' : 'https://api-sandbox.coinflow.cash',
+      apiKey: required('COINFLOW_API_KEY'),
+      merchantId: required('COINFLOW_MERCHANT_ID'),
+    } as const;
+  },
+  /** Clave de validación de webhooks de Coinflow. Vacía = webhooks deshabilitados (se rechazan). */
+  coinflowWebhookKey: () => process.env.COINFLOW_WEBHOOK_KEY?.trim() || null,
   faucet: () => ({
     drip: parseUnits(process.env.FAUCET_DRIP_USDC || '0.01', USDC_DECIMALS),
     maxPerDay: parseUnits(process.env.FAUCET_MAX_USDC_PER_DAY || '1', USDC_DECIMALS),

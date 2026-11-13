@@ -328,7 +328,7 @@ export function CashOutSheet({ balance, onClose }: { balance: string | null; onC
 const WAITING_CONFIRMATION = 'waiting_confirmation';
 
 /** Pantalla completa de "Processing" para esperas del servidor. */
-function ProcessingOverlay({ detail }: { detail: string }) {
+export function ProcessingOverlay({ detail }: { detail: string }) {
   return (
     <div role="status" aria-live="polite" className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-5 bg-slate-50/95 backdrop-blur-sm">
       <div className="relative w-16 h-16">
@@ -450,7 +450,7 @@ function Progress({ w }: { w: Withdrawal }) {
         {w.depositTxHash && <TxRow hash={w.depositTxHash} />}
         <ReceiptRow label="Date" value={new Date(w.createdAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })} />
       </section>
-      <DownloadReceiptButton withdrawalId={w.id} />
+      <DownloadReceiptButton url={`/api/withdrawals/${w.id}/receipt`} filename={`transfer-receipt-${w.id.slice(0, 8)}.pdf`} />
         </>
       )}
 
@@ -511,8 +511,8 @@ function Progress({ w }: { w: Withdrawal }) {
   );
 }
 
-/** Descarga el comprobante PDF generado por el servidor. */
-function DownloadReceiptButton({ withdrawalId }: { withdrawalId: string }) {
+/** Descarga un comprobante PDF generado por el servidor. */
+export function DownloadReceiptButton({ url: path, filename }: { url: string; filename: string }) {
   const { getAccessToken } = usePrivy();
   const [state, setState] = useState<'idle' | 'loading' | 'error'>('idle');
 
@@ -520,12 +520,12 @@ function DownloadReceiptButton({ withdrawalId }: { withdrawalId: string }) {
     setState('loading');
     try {
       const token = await getAccessToken();
-      const res = await fetch(`/api/withdrawals/${withdrawalId}/receipt`, { headers: { authorization: `Bearer ${token}` } });
+      const res = await fetch(path, { headers: { authorization: `Bearer ${token}` } });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const url = URL.createObjectURL(await res.blob());
       const a = document.createElement('a');
       a.href = url;
-      a.download = `transfer-receipt-${withdrawalId.slice(0, 8)}.pdf`;
+      a.download = filename;
       document.body.appendChild(a);
       a.click();
       a.remove();
@@ -559,7 +559,7 @@ function DownloadReceiptButton({ withdrawalId }: { withdrawalId: string }) {
 }
 
 /** Ícono grande del estado: check animado, error o trabajando. */
-function StatusBadge({ state }: { state: 'done' | 'failed' | 'working' }) {
+export function StatusBadge({ state }: { state: 'done' | 'failed' | 'working' }) {
   if (state === 'done') {
     return (
       <div className="relative w-20 h-20">
@@ -594,7 +594,7 @@ function StatusBadge({ state }: { state: 'done' | 'failed' | 'working' }) {
   );
 }
 
-function ReceiptRow({ label, value, strong, mono, valueClass }: { label: string; value: string; strong?: boolean; mono?: boolean; valueClass?: string }) {
+export function ReceiptRow({ label, value, strong, mono, valueClass }: { label: string; value: string; strong?: boolean; mono?: boolean; valueClass?: string }) {
   return (
     <div className="flex items-center justify-between gap-4 px-4 py-3">
       <span className="text-xs text-slate-500">{label}</span>
@@ -607,7 +607,7 @@ function ReceiptRow({ label, value, strong, mono, valueClass }: { label: string;
   );
 }
 
-function TxRow({ hash }: { hash: string }) {
+export function TxRow({ hash }: { hash: string }) {
   const [copied, setCopied] = useState(false);
   return (
     <div className="flex items-center justify-between gap-4 px-4 py-3">
@@ -672,9 +672,9 @@ function formatCop(v: string) {
   return Number(v).toLocaleString('es-CO', { maximumFractionDigits: 0 });
 }
 
-const inputCls =
+export const inputCls =
   'w-full min-w-0 rounded-xl bg-white border border-slate-200 px-3 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-usdc focus:ring-3 focus:ring-usdc/15';
-const iconBtnCls =
+export const iconBtnCls =
   'w-9 h-9 rounded-full bg-white border border-slate-200 text-slate-500 hover:text-slate-900 disabled:opacity-40 inline-flex items-center justify-center text-base';
 const smallBtnCls =
   'shrink-0 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-200 text-xs font-bold text-slate-800 disabled:opacity-40 inline-flex items-center';
@@ -691,7 +691,7 @@ function Field({ label, hint, error, ok, children }: { label: string; hint?: str
   );
 }
 
-function PrimaryButton({ onClick, disabled, children }: { onClick: () => void; disabled: boolean; children: React.ReactNode }) {
+export function PrimaryButton({ onClick, disabled, children }: { onClick: () => void; disabled: boolean; children: React.ReactNode }) {
   return (
     <button
       type="button"
@@ -704,7 +704,7 @@ function PrimaryButton({ onClick, disabled, children }: { onClick: () => void; d
   );
 }
 
-function Spinner() {
+export function Spinner() {
   return (
     <svg className="w-3.5 h-3.5 animate-spin" viewBox="0 0 24 24" fill="none" aria-hidden>
       <circle cx="12" cy="12" r="9" stroke="currentColor" strokeOpacity="0.25" strokeWidth="3" />

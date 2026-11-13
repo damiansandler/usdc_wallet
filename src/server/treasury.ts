@@ -6,7 +6,9 @@ import {
   encodeFunctionData,
   erc20Abi,
   HttpRequestError,
+  isAddressEqual,
   keccak256,
+  parseEventLogs,
   TimeoutError,
   TransactionReceiptNotFoundError,
   TransactionNotFoundError,
@@ -126,6 +128,31 @@ function sendTreasuryTx(data: Hex, onSigned: (hash: Hash) => void | Promise<void
       return { state: 'rejected', hash, error: errorMessage(e) };
     }
   });
+}
+
+/**
+ * USDC transferidos a `to` dentro de una transacción (suma de los eventos Transfer del contrato
+ * USDC), con sus confirmaciones. Sirve para validar que una liquidación llegó de verdad.
+ */
+export async function usdcTransferTo(
+  hash: Hash,
+  to: Address,
+): Promise<{ state: 'confirmed'; amount: bigint; confirmations: number } | { state: 'pending' | 'not_found' | 'reverted' }> {
+  let receipt;
+  try {
+    receipt = await publicClient.getTransactionReceipt({ hash });
+  } catch (e) {
+    if (!(e instanceof TransactionReceiptNotFoundError)) throw e;
+    const status = await txStatus(hash);
+    return { state: status === 'pending' ? 'pending' : 'not_found' };
+  }
+  if (receipt.status !== 'success') return { state: 'reverted' };
+  const logs = parseEventLogs({ abi: erc20Abi, eventName: 'Transfer', logs: receipt.logs });
+  const amount = logs
+    .filter((l) => isAddressEqual(l.address, USDC_AMOY) && isAddressEqual(l.args.to, to))
+    .reduce((sum, l) => sum + l.args.value, 0n);
+  const latest = await publicClient.getBlockNumber();
+  return { state: 'confirmed', amount, confirmations: Number(latest - receipt.blockNumber + 1n) };
 }
 
 /** Estado de una transacción en la red. */
