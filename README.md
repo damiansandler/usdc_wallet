@@ -333,8 +333,7 @@ npm test
 
 ## Limitaciones actuales
 
-- **Send** no está implementado (el botón está deshabilitado).
-- No hay historial de movimientos en la vista de usuario: el RPC público de Amoy no permite consultar eventos de transferencia.
+- *Last transactions* solo muestra movimientos hechos por la app: el RPC público de Amoy no permite consultar eventos de transferencia.
 - La clave de la tesorería vive en `.env.local`. Es aceptable solo porque es testnet.
 - El retiro a COP solo funciona con el simulador: `OFFRAMP_PROVIDER=mural` todavía no está implementado y no se entregan pesos reales.
 - El retiro solo ofrece Bre-B en la pantalla. ACH está en el adaptador pero no en la UI.

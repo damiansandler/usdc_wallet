@@ -14,7 +14,7 @@
 /coverage
 
 # next.js
-/.next/
+.next/
 /out/
 
 # production
@@ -43,3 +43,10 @@ next-env.d.ts
 
 # base de datos local del prototipo
 /data/
+
+# registro de llamadas a proveedores (puede tener datos de operaciones)
+logs/
+
+# Claude Code: marca temporal de /build y ajustes locales
+.claude/.build-active
+.claude/settings.local.json

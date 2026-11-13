@@ -1,8 +1,84 @@
 @AGENTS.md
 
-# Proyecto
+# Sandler Factory · usdc_wallet
 
-Wallet USDC en Polygon Amoy (testnet) con Privy, faucet interno y vista admin de tesorería. Funcionalidad, definiciones y arquitectura: @README.md
+Prototipo **descartable** para entender el flujo de pagos de Colombia
+(MuralPay, Coinbase, Bre-B). No es producción: solo credenciales de sandbox o
+testnet y datos falsos.
+
+Quien te dirige no es programador. Hablá en español, en lenguaje llano, y
+explicá cada decisión importante en una o dos frases.
+
+La app: wallet USDC en Polygon Amoy (testnet) con Privy, faucet interno, vista
+admin de tesorería y retiro a COP por Bre-B (Mural simulado). Funcionalidad,
+definiciones y arquitectura: @README.md
+
+## Stack
+- Un solo proyecto Next.js 16 en la raíz (frontend y API juntos): React 19,
+  TypeScript, Tailwind v4. La API vive en `src/app/api/`, la lógica de servidor
+  en `src/server/`. **No** hay carpetas `backend/` y `frontend/` separadas.
+- Base de datos: Postgres (URL en `DATABASE_URL`). Tests con Vitest.
+- Scripts en la raíz: `npm run dev`, `npm test`, `npm run lint`, `npm run build`.
+
+## Cómo se trabaja
+1. `/spec`: entender qué construir y escribir `SPEC.md` (hasta que diga "Estado: aprobado").
+2. `/build`: construir lo que dice `SPEC.md` sin interrupciones. Usa `TASKS.md`
+   (plan) y `DECISIONS.md` (decisiones menores que tomó solo).
+3. `/debug`: investigar un error hasta la causa raíz y arreglarlo ahí.
+El subagente `refuter` revisa cada tarea intentando refutar los criterios.
+
+## Contexto del negocio
+- Antes de tocar una integración, leé `docs/proveedores/` (un archivo por proveedor).
+- Para entender el producto y el flujo, leé `docs/negocio.md`.
+- Si un documento y el código no coinciden, gana el código: avisame para corregir el documento.
+
+## Reglas duras
+- **Solo sandbox/testnet.** Nunca uses credenciales reales ni leas `.env` o
+  `.env.local`. Las variables van en `.env.local` (ignorado por git); las
+  documentadas están en `.env.example`.
+- **Contrato primero:** documentá el endpoint en `openapi.yaml` (raíz) antes de
+  implementarlo; el frontend se construye contra ese contrato.
+- **Secretos** solo por variables de entorno, a través de un único módulo de
+  configuración (`src/server/config.ts`). Nunca en código, tests ni logs.
+- **Proveedores:** toda llamada HTTP a un proveedor pasa por un único wrapper con
+  timeout y reintentos.
+- **Idempotencia:** cada llamada que mueve plata lleva una clave de idempotencia;
+  los webhooks y mensajes repetidos se descartan por id de evento. Las guardas
+  contra doble envío no son negociables.
+- **Webhooks:** verificá la firma antes de procesar nada. Sin firma válida, se descarta.
+- **Montos:** enteros en la unidad mínima o un tipo decimal. Nunca números flotantes.
+- **Registro:** guardá en `logs/` cada llamada a un proveedor y cada webhook
+  recibido (request, respuesta y estado de la operación), sin secretos ni datos
+  personales reales.
+- **Estados:** toda operación tiene un estado explícito y transiciones válidas;
+  un paso fallido se puede reintentar sin repetir los anteriores.
+
+### Brechas conocidas con estas reglas (código anterior al template)
+Están pendientes; no las des por cumplidas ni las marques como fallas nuevas de
+otra tarea:
+- No existe `openapi.yaml`: los endpoints actuales (`src/app/api/`) no están documentados ahí.
+- No hay registro en `logs/` de llamadas a proveedores.
+- No hay cliente HTTP real de Mural todavía (`MuralOffRampProvider` sin
+  implementar; se usa el simulador). Cuando se escriba, va con timeout,
+  reintentos, idempotencia y registro.
+- No hay webhooks todavía.
+
+## Tests
+- Test primero: cada criterio testeable de `SPEC.md` tiene un test que falla
+  antes de escribir el código.
+- Los tests no dependen de servicios externos: los proveedores se simulan con
+  respuestas de ejemplo (fixtures). Excepción: `tests/live/` (solo con `LIVE=1`).
+- Tests asíncronos: esperá con polling hasta que se cumpla la condición; nunca
+  una sola lectura ni esperas fijas.
+- Nunca debilites, saltees o borres un test para ponerlo verde.
+
+## Git
+- Trabajá en una rama `build/<nombre>`; no hagas merge a `main` salvo que te lo pida.
+- Commits en formato Conventional Commits (`feat:`, `fix:`, `test:`...), uno por
+  paso lógico, con el test y su código juntos.
+- Los comentarios explican el por qué, no el qué.
+
+# Reglas específicas de esta app
 
 ## Comandos
 - `npm run dev` · `npm run build` · `npm run lint` · `npm test` · `npm run db:migrate` · `npx tsc --noEmit`
