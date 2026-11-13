@@ -14,8 +14,8 @@ Last updated: 2026-11-13. Read this when starting a new session.
 | Desktop home: side menu (Home, Transactions), balance with Deposit / Send / Receive, Last transactions + View all | ✅ |
 | Manage wallet (address, Copy, Polygonscan, test faucet) from the account menu or Receive | ✅ |
 | Transactions (`/transactions`, up to 50 movements) | ✅ |
-| **Add funds / Deposit**: buying USDC with a card via Coinflow (see `docs/specs/add-funds.md`) | ✅ tested end to end in sandbox |
-| **Send**: screen to choose **Cash** or **USDC** (see `SPEC.md`) | ✅ published |
+| **Add funds / Deposit**: buying USDC with a card via Coinflow (see `specs/001-add-funds/spec.md`) | ✅ tested end to end in sandbox |
+| **Send**: screen to choose **Cash** or **USDC** (see `specs/002-send-usdc/spec.md`) | ✅ published |
 | **Send → Cash → Colombia**: cash-out to COP via Bre-B with a **simulated** Mural | ✅ (real Mural never tested) |
 | **Send → USDC**: transfer to another registered user by email (treasury pays the gas, min. 1 / max. 500 USDC in 24 h) | ✅ published and tested with two real accounts on Amoy |
 | New users get their wallet created even if the code sign-in doesn't create it | ✅ |
@@ -25,7 +25,7 @@ Last updated: 2026-11-13. Read this when starting a new session.
 ## How we work
 - Open Claude Code **from this folder** (`offramp-usdc`), not from `Applications`: that way `CLAUDE.md` and the commands load.
 - Cycle: `/spec` → "aprobado" → `/build` → test → `/debug` if it fails → `/deploy`.
-- `SPEC.md` today is the spec for **Send with options and USDC transfers by email**. Earlier specs (and their tasks and decisions) are in `docs/specs/`. When starting a new spec, move the current one to `docs/specs/send-usdc.md` (with `TASKS.md` and `DECISIONS.md`).
+- Each feature has its own folder in `specs/` (`001-add-funds`, `002-send-usdc`) with `spec.md`, `tasks.md`, `decisions.md` and, if it has screens, `prototype/`. `/spec` creates the next one (`003-…`). Durable decisions go in `docs/adr/`.
 - The PM (Damian) is not a programmer: explain in plain language and in Spanish.
 
 ## Accounts and configuration (secret values do NOT go here)
@@ -52,7 +52,7 @@ Product vision, actors, rules and open questions: `docs/business.md`.
 
 ### Before production (real money)
 - **Treasury:** today it's a key exported into an environment variable. Move to a server wallet with policies or custody.
-- **Coinflow:** ask for direct settlement into the user's wallet (`destinationAuthKey`) so the treasury doesn't intermediate (regulatory risk of custody / money transmission); install the anti-fraud component (`CoinflowPurchaseProtection`, see `docs/specs/add-funds-decisions.md`); user KYC and AFT data; 3DS.
+- **Coinflow:** ask for direct settlement into the user's wallet (`destinationAuthKey`) so the treasury doesn't intermediate (regulatory risk of custody / money transmission); install the anti-fraud component (`CoinflowPurchaseProtection`, see `specs/001-add-funds/decisions.md`); user KYC and AFT data; 3DS.
 - **Company and regulation:** KYB at Coinflow (do they accept a Uruguayan company or is a US LLC needed?), MSB registration / MTL licenses depending on the model, terms and privacy policy. Consult a fintech lawyer.
 - **Coinflow pricing:** negotiate our own contract (IC++ with markup, chargeback protection, no or low monthly minimum at the start).
 - **Privy:** move to production, MFA on the account, own domain.

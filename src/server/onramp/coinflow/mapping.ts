@@ -6,7 +6,7 @@
 /** Etapa de una compra según lo que informa Coinflow (sin mirar la red). */
 export type PaymentStage = 'processing' | 'in_review' | 'paid' | 'failed' | 'refunded' | 'charged_back' | 'unknown';
 
-/** Los 4 mensajes de error que ve el usuario (SPEC.md, Errores). */
+/** Los 4 mensajes de error que ve el usuario (specs/001-add-funds/spec.md, Errores). */
 export type ErrorCategory = 'incorrect_card_details' | 'insufficient_funds' | 'contact_bank' | 'card_declined';
 
 export const ERROR_MESSAGES: Record<ErrorCategory, string> = {

@@ -1,6 +1,6 @@
 # Providers
 
-One file per provider (for example `muralpay.md`, `coinbase.md`, `bre-b.md`).
+One file per provider: [privy.md](privy.md) (auth and wallets), [coinflow.md](coinflow.md) (onramp), [mural.md](mural.md) (offramp, simulated) and [polygon-rpc.md](polygon-rpc.md) (the chain).
 Each one should answer:
 
 - What we use it for in the flow.

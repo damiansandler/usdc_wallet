@@ -4,7 +4,7 @@
     {
       "name": "prototype",
       "runtimeExecutable": "python3",
-      "runtimeArgs": ["-m", "http.server", "4100", "--bind", "127.0.0.1", "--directory", "prototype"],
+      "runtimeArgs": ["-m", "http.server", "4100", "--bind", "127.0.0.1", "--directory", "specs/002-send-usdc/prototype"],
       "port": 4100
     },
     {

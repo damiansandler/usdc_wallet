@@ -4,7 +4,7 @@ description: Investigate an error down to the root cause and fix it there
 Talk to me in Spanish, in plain language.
 
 I'll give you a symptom (an error, a stack trace, a failing test or something
-that doesn't behave the way SPEC.md says). Follow this order:
+that doesn't behave the way its spec in specs/ says). Follow this order:
 
 1. Gather evidence first: the exact error, the logs in `logs/`, the state of
    the operation in the database. Also read docs/providers/ if a provider is involved.

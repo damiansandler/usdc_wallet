@@ -424,7 +424,7 @@ const STATUS_COPY: Record<PurchaseStatus, { eyebrow: string; caption: string }> 
   charged_back: { eyebrow: 'Charged back', caption: 'The card payment was disputed' },
 };
 
-/** Títulos de los 4 mensajes de error (SPEC.md, Errores). */
+/** Títulos de los 4 mensajes de error (specs/001-add-funds/spec.md, Errores). */
 const ERROR_TITLES: Record<string, string> = {
   incorrect_card_details: 'Incorrect card details',
   insufficient_funds: 'Insufficient funds',

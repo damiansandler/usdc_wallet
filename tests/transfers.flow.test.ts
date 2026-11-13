@@ -1,5 +1,5 @@
 /**
- * Envío de USDC entre usuarios (SPEC.md, Send → USDC) contra la base de tests, con un directorio
+ * Envío de USDC entre usuarios (specs/002-send-usdc/spec.md, Send → USDC) contra la base de tests, con un directorio
  * de usuarios y una "red" falsos. Las firmas EIP-3009 son reales (claves locales de viem).
  */
 import { randomUUID } from 'node:crypto';

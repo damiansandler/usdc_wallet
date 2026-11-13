@@ -1,7 +1,7 @@
-# TASKS: Send with options (Cash / USDC) and USDC transfers by email (SPEC.md)
+# TASKS: Send with options (Cash / USDC) and USDC transfers by email (spec.md)
 
-Contract order: server first, then UI. "C<n>" = SPEC.md criterion n.
-The Add funds tasks are in `docs/specs/add-funds-tasks.md`.
+Contract order: server first, then UI. "C<n>" = criterion n in `spec.md`.
+The Add funds tasks are in `specs/001-add-funds/tasks.md`.
 
 ## 1. Configurable limits and schema ✅
 1. `src/server/config.ts`: `config.transfers()` → `{ min, maxPerDay }` in 6-decimal units
@@ -57,5 +57,5 @@ The Add funds tasks are in `docs/specs/add-funds-tasks.md`.
 
 ## 5. Wrap-up ✅
 - `npx tsc --noEmit && npx eslint src tests && npm test && npm run build`.
-- README (Send, API, variables, tables), `docs/status.md`, links to `docs/specs/add-funds.md`.
+- README (Send, API, variables, tables), `docs/status.md`, links to the Add funds spec.
 - `refuter`, push the branch.

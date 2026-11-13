@@ -211,7 +211,7 @@ export async function deleteUnpaidPurchase(id: string) {
   await query(`DELETE FROM purchases WHERE id = $1 AND status = 'created' AND coinflow_payment_id IS NULL`, [id]);
 }
 
-/** Estados que cuentan para el tope de 24 h (SPEC.md, Reglas de negocio). */
+/** Estados que cuentan para el tope de 24 h (specs/001-add-funds/spec.md, Reglas de negocio). */
 export const COUNTS_FOR_LIMIT: PurchaseStatus[] = ['processing', 'in_review', 'paid', 'forwarding', 'deposited', 'delayed'];
 
 /**

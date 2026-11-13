@@ -4,8 +4,8 @@ info:
   version: 0.3.0
   description: |
     API contract. It documents the **Add funds** endpoints (buying USDC with a card via
-    Coinflow, `docs/specs/add-funds.md`) and **Send → USDC** (USDC transfers to another user by
-    email, SPEC.md). The older endpoints (faucet, cash-outs) are described in README.md and
+    Coinflow, `specs/001-add-funds/spec.md`) and **Send → USDC** (USDC transfers to another user by
+    email, `specs/002-send-usdc/spec.md`). The older endpoints (faucet, cash-outs) are described in README.md and
     are still to be moved into this file; of `/api/admin` only what Send adds is documented.
 
     Every user route requires `Authorization: Bearer <Privy access token>`.
