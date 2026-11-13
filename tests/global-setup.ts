@@ -8,6 +8,6 @@ export default async function setup() {
   await migrate(url, { log: () => undefined });
   const client = new pg.Client({ connectionString: url });
   await client.connect();
-  await client.query('TRUNCATE drips, settings, withdrawals, sim_mural_kv, purchases, coinflow_webhook_events RESTART IDENTITY');
+  await client.query('TRUNCATE drips, settings, withdrawals, sim_mural_kv, purchases, coinflow_webhook_events, transfers RESTART IDENTITY');
   await client.end();
 }
