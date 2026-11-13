@@ -195,53 +195,58 @@ export function AddFundsSheet({ onClose }: { onClose: () => void }) {
 
         <div className={`flex-1 overflow-y-auto flex flex-col ${step === 'pay' ? '' : 'px-5 pt-5 pb-4'}`}>
           {step === 'amount' && (
-            <div className="flex flex-col gap-5">
-              <div className="text-center pt-6 pb-2">
-                <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">You receive</p>
-                <div className="mt-2 flex items-baseline justify-center gap-2">
-                  <input
-                    autoFocus
-                    inputMode="decimal"
-                    placeholder="0"
-                    value={amount}
-                    onChange={(e) => {
-                      setAmount(e.target.value.replace(',', '.'));
-                      setError(null);
-                    }}
-                    aria-label="Amount in USDC"
-                    // field-sizing: content → el ancho sigue al texto, así "USDC" queda pegado al número.
-                    className="field-sizing-content min-w-[1ch] max-w-[70vw] bg-transparent text-center text-6xl font-extrabold tracking-tighter text-slate-900 tabular-nums placeholder:text-slate-300 focus:outline-none"
-                  />
-                  <span className="text-2xl font-extrabold text-usdc">USDC</span>
-                </div>
-                <p className={`mt-2 text-[11px] font-medium ${amountError ? 'text-rose-600' : 'text-slate-500'}`}>
-                  {amountError ?? (remaining === null ? '\u00a0' : `Minimum ${MIN} USDC · up to ${remaining} USDC today`)}
-                </p>
-              </div>
+            <div className="flex flex-col gap-4">
+              {/* Monto */}
+              <section className="relative overflow-hidden rounded-3xl bg-white border border-slate-200/80 shadow-glow-blue px-5 pt-7 pb-5 text-center">
+                <div className="pointer-events-none absolute -top-20 left-1/2 -translate-x-1/2 w-64 h-64 rounded-full bg-blue-500/10 blur-3xl" />
+                <div className="relative">
+                  <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-slate-400">You receive</p>
+                  <div className="mt-3 flex items-baseline justify-center gap-2">
+                    <input
+                      autoFocus
+                      inputMode="decimal"
+                      placeholder="0"
+                      value={amount}
+                      onChange={(e) => {
+                        setAmount(e.target.value.replace(',', '.'));
+                        setError(null);
+                      }}
+                      aria-label="Amount in USDC"
+                      // field-sizing: content: el ancho sigue al texto, así "USDC" queda pegado al número.
+                      className="field-sizing-content min-w-[1ch] max-w-[60vw] bg-transparent text-center text-7xl font-extrabold tracking-tighter text-slate-900 tabular-nums caret-usdc placeholder:text-slate-200 focus:outline-none"
+                    />
+                    <span className="text-2xl font-extrabold text-usdc">USDC</span>
+                  </div>
+                  <p className={`mt-2 h-4 text-[11px] font-medium ${amountError ? 'text-rose-600' : 'text-slate-400'}`}>
+                    {amountError ?? (remaining === null ? '' : `Min ${MIN} · up to ${formatPlain(remaining)} USDC today`)}
+                  </p>
 
-              <div className="grid grid-cols-3 gap-2">
-                {PRESETS.map((p) => (
-                  <button
-                    key={p}
-                    type="button"
-                    onClick={() => {
-                      setAmount(p);
-                      setError(null);
-                    }}
-                    className={`py-3 rounded-2xl text-sm font-bold border-2 transition-all active:scale-[0.97] ${
-                      Number(value) === Number(p) ? 'bg-slate-900 border-slate-900 text-white' : 'bg-white border-slate-200 text-slate-900 hover:bg-slate-50'
-                    }`}
-                  >
-                    {p} USDC
-                  </button>
-                ))}
-              </div>
+                  <div className="mt-5 flex justify-center gap-2">
+                    {PRESETS.map((p) => {
+                      const on = Number(value) === Number(p);
+                      return (
+                        <button
+                          key={p}
+                          type="button"
+                          onClick={() => {
+                            setAmount(p);
+                            setError(null);
+                          }}
+                          className={`min-w-[76px] px-4 py-2 rounded-full text-sm font-bold transition-all active:scale-[0.96] ${
+                            on
+                              ? 'bg-usdc text-white shadow-[0_6px_16px_-6px_rgba(39,117,202,0.7)]'
+                              : 'bg-slate-100 text-slate-700 hover:bg-slate-200/80'
+                          }`}
+                        >
+                          {p}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </section>
 
               {amountValid && !overLimit && <FeesSummary quote={quoteReady ? quote : null} loading={quoting} error={currentQuoteError} />}
-
-              <p className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">
-                Sandbox: use a Coinflow test card such as 4242 4242 4242 4242. No real money is charged.
-              </p>
             </div>
           )}
 
@@ -265,9 +270,19 @@ export function AddFundsSheet({ onClose }: { onClose: () => void }) {
 
         <footer className="px-5 pt-3 pb-safe border-t border-slate-200/70 bg-slate-50">
           {step === 'amount' && (
-            <PrimaryButton onClick={startPayment} disabled={!quoteReady || quoting || overLimit || !!busy}>
-              {quoteReady ? `Pay USD ${quote!.totalUsd}` : 'Continue'}
-            </PrimaryButton>
+            <div className="flex flex-col gap-2.5">
+              <PrimaryButton onClick={startPayment} disabled={!quoteReady || quoting || overLimit || !!busy}>
+                {quoteReady ? `Pay $${quote!.totalUsd}` : 'Continue'}
+              </PrimaryButton>
+              <div className="flex items-center justify-center gap-1.5 pb-1 text-[11px] font-medium text-slate-400">
+                <LockIcon className="w-3 h-3" />
+                <span>Secure card payment by Coinflow</span>
+                <InfoTip label="Test cards">
+                  Sandbox: use a Coinflow test card such as <span className="font-mono font-semibold">4242 4242 4242 4242</span>, any future
+                  date and CVV 123. No real money is charged.
+                </InfoTip>
+              </div>
+            </div>
           )}
           {step === 'pay' && <p className="pb-2 text-center text-[11px] text-slate-500">Card details go directly to Coinflow. We never see them.</p>}
           {step === 'status' && purchase && (
@@ -298,39 +313,98 @@ export function AddFundsSheet({ onClose }: { onClose: () => void }) {
 function FeesSummary({ quote, loading, error }: { quote: Quote | null; loading: boolean; error: string | null }) {
   const [open, setOpen] = useState(false);
   if (error) {
-    return <p className="text-xs font-medium text-rose-700 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2">{error}</p>;
+    return <p className="text-xs font-medium text-rose-700 bg-rose-50 border border-rose-200 rounded-2xl px-4 py-3">{error}</p>;
   }
   const extra = quote
     ? [
-        ['Card fee', quote.fees.card],
+        ['Card processing', quote.fees.card],
         ['Chargeback protection', quote.fees.chargebackProtection],
-        ['Gas', quote.fees.gas],
+        ['Network gas', quote.fees.gas],
         ['Network', quote.fees.network],
         ['Currency conversion', quote.fees.fx],
       ].filter(([, v]) => Number(v) > 0)
     : [];
-  const dim = loading || !quote;
+  const ready = !!quote && !loading;
+  const shimmer = <span className="inline-block h-3 w-16 rounded-full bg-slate-100 animate-pulse align-middle" />;
 
   return (
-    <div className={`rounded-2xl bg-white border border-slate-200 divide-y divide-slate-100 transition-opacity ${dim ? 'opacity-60' : ''}`}>
-      <ReceiptRow label="You receive" value={quote ? `${quote.amountUsdc} USDC` : '…'} />
-      <button type="button" disabled={!quote} onClick={() => setOpen((o) => !o)} className="w-full flex items-center justify-between gap-4 px-4 py-3 text-left">
-        <span className="text-xs text-slate-500 flex items-center gap-1">
-          Fees <span className={`inline-block transition-transform ${open ? 'rotate-180' : ''}`}>▾</span>
+    <section className="rounded-3xl bg-white border border-slate-200/80 px-5 py-2 animate-[fade-up_0.35s_ease-out]">
+      <div className="flex items-center justify-between py-3">
+        <span className="text-sm text-slate-500">You receive</span>
+        <span className="text-sm font-semibold text-slate-900 tabular-nums">{ready ? `${quote.amountUsdc} USDC` : shimmer}</span>
+      </div>
+      <button
+        type="button"
+        disabled={!ready}
+        onClick={() => setOpen((o) => !o)}
+        aria-expanded={open}
+        className="w-full flex items-center justify-between py-3 text-left"
+      >
+        <span className="text-sm text-slate-500 flex items-center gap-1.5">
+          Fees
+          <svg viewBox="0 0 24 24" className={`w-3.5 h-3.5 text-slate-400 transition-transform ${open ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+            <path d="M6 9l6 6 6-6" />
+          </svg>
         </span>
-        <span className="text-xs font-semibold text-slate-800">{quote ? `USD ${quote.fees.total}` : 'Calculating…'}</span>
+        <span className="text-sm font-semibold text-slate-900 tabular-nums">{ready ? `$${quote.fees.total}` : shimmer}</span>
       </button>
-      {open &&
-        quote &&
-        extra.map(([label, v]) => (
-          <div key={label} className="flex items-center justify-between gap-4 px-4 py-2 bg-slate-50/70">
-            <span className="text-[11px] text-slate-500 pl-3">{label}</span>
-            <span className="text-[11px] font-mono text-slate-700">USD {v}</span>
-          </div>
-        ))}
-      <ReceiptRow label="You pay" value={quote ? `USD ${quote.totalUsd}` : '…'} strong />
-    </div>
+      {open && ready && (
+        <div className="mb-2 rounded-2xl bg-slate-50 px-3.5 py-1">
+          {extra.map(([label, v]) => (
+            <div key={label} className="flex items-center justify-between py-1.5">
+              <span className="text-xs text-slate-500">{label}</span>
+              <span className="text-xs font-medium text-slate-700 tabular-nums">${v}</span>
+            </div>
+          ))}
+        </div>
+      )}
+      <div className="flex items-center justify-between py-3.5 border-t border-dashed border-slate-200">
+        <span className="text-sm font-bold text-slate-900">You pay</span>
+        <span className="text-lg font-extrabold text-slate-900 tabular-nums">{ready ? `$${quote.totalUsd}` : shimmer}</span>
+      </div>
+    </section>
   );
+}
+
+/** Ícono de información con un mensaje que aparece al pasar el mouse o al tocarlo. */
+function InfoTip({ label, children }: { label: string; children: React.ReactNode }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <span className="relative inline-flex" onMouseEnter={() => setOpen(true)} onMouseLeave={() => setOpen(false)}>
+      <button
+        type="button"
+        aria-label={label}
+        aria-expanded={open}
+        onClick={() => setOpen((o) => !o)}
+        onBlur={() => setOpen(false)}
+        className="w-4 h-4 rounded-full border border-slate-300 text-slate-400 hover:text-slate-700 hover:border-slate-400 text-[10px] font-bold leading-none inline-flex items-center justify-center"
+      >
+        i
+      </button>
+      {open && (
+        <span
+          role="tooltip"
+          className="absolute bottom-full right-0 mb-2 w-60 rounded-xl bg-slate-900 px-3 py-2.5 text-left text-[11px] font-medium leading-relaxed text-slate-100 shadow-xl animate-[fade-up_0.15s_ease-out] z-20"
+        >
+          {children}
+        </span>
+      )}
+    </span>
+  );
+}
+
+function LockIcon({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <rect x="5" y="11" width="14" height="10" rx="2" />
+      <path d="M8 11V8a4 4 0 0 1 8 0v3" />
+    </svg>
+  );
+}
+
+/** "150.00" a "150"; "150.50" a "150.5". */
+function formatPlain(v: string) {
+  return String(Number(v));
 }
 
 const STATUS_COPY: Record<PurchaseStatus, { eyebrow: string; caption: string }> = {
