@@ -21,15 +21,15 @@ Todo en **sandbox**: tarjetas de prueba y USDC de testnet, sin plata real.
 ## Flujo
 1. En la home, el usuario toca **Add funds**. El botón está a la izquierda de
    **Send** y ocupa una pantalla completa, igual que Send.
-2. Elige el monto en USDC a recibir:
-   - Botones **10**, **25** y **50**.
-   - **Other**: monto libre, mínimo **5**, con hasta 2 decimales.
-3. Ve el resumen: **Recibís 10 USDC · Fees USD 1.27 · Pagás USD 11.27**.
+2. En la misma pantalla escribe el monto en USDC a recibir (campo libre, mínimo **5**, con
+   hasta 2 decimales) o toca uno de los atajos **10**, **25** o **50**.
+3. Apenas hay un monto válido, debajo aparece el resumen calculado por Coinflow:
+   **Recibís 10 USDC · Fees USD 1.27 · Pagás USD 11.27**.
    - Todos los fees los paga el usuario y se muestran juntos en una sola
      línea, **Fees**, con un detalle desplegable (tarjeta, protección contra
      contracargos, gas, red y conversión, según lo que informe Coinflow).
-   - El total lo calcula Coinflow.
-   - Toca **Continue**.
+   - No hay una pantalla de revisión aparte: el botón **Pay USD 11.27** abre
+     directamente el pago.
 4. Se abre la **pantalla de pago de Coinflow** dentro de la app:
    - El email del usuario ya viene completo.
    - El usuario carga la tarjeta y los datos de facturación, y paga.
@@ -152,10 +152,11 @@ Además:
 ## Criterios de aceptación
 1. Un usuario no admin ve **Add funds** a la izquierda de **Send** y
    **Receive** sigue visible. El admin no ve **Add funds**.
-2. Puede elegir 10, 25, 50 u otro monto. "Other" rechaza montos menores a 5,
-   con más de 2 decimales o que superen lo que le queda en 24 h.
-3. Antes de pagar ve cuánto recibe, una línea **Fees** con detalle desplegable
-   y el total a pagar.
+2. Puede escribir cualquier monto o usar los atajos 10, 25 y 50. El campo
+   rechaza montos menores a 5, con más de 2 decimales o que superen lo que le
+   queda en 24 h.
+3. En la misma pantalla del monto, antes de pagar, ve cuánto recibe, una línea
+   **Fees** con detalle desplegable y el total a pagar.
 4. Paga con una tarjeta de prueba de Coinflow (por ejemplo `4242 4242 4242 4242`)
    sin salir de la app.
 5. Con una tarjeta aprobada, ve *Payment approved* y, cuando llegan los USDC,
