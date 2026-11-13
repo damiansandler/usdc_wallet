@@ -196,9 +196,9 @@ export function AddFundsSheet({ onClose }: { onClose: () => void }) {
         <div className={`flex-1 overflow-y-auto flex flex-col ${step === 'pay' ? '' : 'px-5 pt-5 pb-4'}`}>
           {step === 'amount' && (
             <div className="flex flex-col gap-4">
-              {/* Monto: directo sobre el fondo, sin tarjeta */}
-              <section className="px-2 pt-10 pb-4 text-center">
-                <div>
+              {/* Un solo panel: monto + atajos arriba y el resumen de fees abajo, separados por una línea. */}
+              <section className="rounded-[28px] bg-white border border-slate-200/80 shadow-glow-blue overflow-hidden">
+                <div className="px-5 pt-8 pb-6 text-center bg-gradient-to-b from-blue-50/60 to-white">
                   <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-slate-400">You receive</p>
                   <div className="mt-3 flex items-baseline justify-center gap-2">
                     <input
@@ -243,9 +243,14 @@ export function AddFundsSheet({ onClose }: { onClose: () => void }) {
                     })}
                   </div>
                 </div>
+                <div className="border-t border-slate-100 px-5">
+                  {amountValid && !overLimit ? (
+                    <FeesSummary quote={quoteReady ? quote : null} loading={quoting} error={currentQuoteError} />
+                  ) : (
+                    <p className="py-5 text-center text-xs text-slate-400">Enter an amount to see the fees</p>
+                  )}
+                </div>
               </section>
-
-              {amountValid && !overLimit && <FeesSummary quote={quoteReady ? quote : null} loading={quoting} error={currentQuoteError} />}
             </div>
           )}
 
@@ -312,7 +317,7 @@ export function AddFundsSheet({ onClose }: { onClose: () => void }) {
 function FeesSummary({ quote, loading, error }: { quote: Quote | null; loading: boolean; error: string | null }) {
   const [open, setOpen] = useState(false);
   if (error) {
-    return <p className="text-xs font-medium text-rose-700 bg-rose-50 border border-rose-200 rounded-2xl px-4 py-3">{error}</p>;
+    return <p className="my-4 text-xs font-medium text-rose-700 bg-rose-50 border border-rose-200 rounded-2xl px-4 py-3">{error}</p>;
   }
   const extra = quote
     ? [
@@ -327,7 +332,7 @@ function FeesSummary({ quote, loading, error }: { quote: Quote | null; loading: 
   const shimmer = <span className="inline-block h-3 w-16 rounded-full bg-slate-100 animate-pulse align-middle" />;
 
   return (
-    <section className="rounded-3xl bg-white border border-slate-200/80 px-5 py-2 animate-[fade-up_0.35s_ease-out]">
+    <div className="py-2 animate-[fade-up_0.35s_ease-out]">
       <div className="flex items-center justify-between py-3">
         <span className="text-sm text-slate-500">You receive</span>
         <span className="text-sm font-semibold text-slate-900 tabular-nums">{ready ? `${quote.amountUsdc} USDC` : shimmer}</span>
@@ -361,7 +366,7 @@ function FeesSummary({ quote, loading, error }: { quote: Quote | null; loading: 
         <span className="text-sm font-bold text-slate-900">You pay</span>
         <span className="text-lg font-extrabold text-slate-900 tabular-nums">{ready ? `$${quote.totalUsd}` : shimmer}</span>
       </div>
-    </section>
+    </div>
   );
 }
 
