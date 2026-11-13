@@ -55,3 +55,13 @@ body {
   stroke-dashoffset: 24;
   animation: draw 0.45s 0.25s ease-out forwards;
 }
+
+/* Pantalla de ingreso: tarjetas flotando suavemente */
+@keyframes float-a {
+  0%, 100% { transform: translateY(0) rotate(-14deg); }
+  50% { transform: translateY(-14px) rotate(-12deg); }
+}
+@keyframes float-b {
+  0%, 100% { transform: translateY(0) rotate(10deg); }
+  50% { transform: translateY(12px) rotate(8deg); }
+}

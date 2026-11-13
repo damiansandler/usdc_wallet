@@ -8,22 +8,24 @@ import { getUsdcBalance, waitForTx } from '@/lib/usdc';
 import { ApiError, useApi, type FaucetStatus } from '@/lib/api';
 import { AddFundsSheet } from './add-funds';
 import { CashOutSheet } from './cash-out';
+import { SignInScreen } from './sign-in';
 
 const EXPLORER = 'https://amoy.polygonscan.com';
 
 export default function WalletApp() {
-  const { ready, authenticated, user, login, logout } = usePrivy();
+  const { ready, authenticated, user, logout } = usePrivy();
   const { wallets, ready: walletsReady } = useWallets();
   const embedded = wallets.find((w) => w.walletClientType === 'privy');
   const address = embedded?.address as Address | undefined;
+
+  // Sin sesión: pantalla de ingreso a ancho completo (fuera de la columna de la wallet).
+  if (ready && !authenticated) return <SignInScreen />;
 
   return (
     <main className="w-full max-w-md min-h-screen bg-slate-50 flex flex-col border-x border-slate-200/80 relative px-5 pt-safe pb-safe shadow-xl overflow-x-hidden">
       <div className="absolute -top-24 left-1/2 -translate-x-1/2 w-80 h-64 bg-blue-500/5 rounded-full blur-[100px] pointer-events-none" />
       {!ready ? (
         <CenteredNote>Loading…</CenteredNote>
-      ) : !authenticated ? (
-        <LoginScreen onLogin={login} />
       ) : !walletsReady || !address ? (
         <CenteredNote>Creating your wallet…</CenteredNote>
       ) : (
@@ -35,38 +37,6 @@ export default function WalletApp() {
 
 function CenteredNote({ children }: { children: React.ReactNode }) {
   return <div className="flex-1 flex items-center justify-center text-sm text-slate-500">{children}</div>;
-}
-
-/* ---------------------------------- Login --------------------------------- */
-
-function LoginScreen({ onLogin }: { onLogin: () => void }) {
-  return (
-    <div className="flex-1 flex flex-col justify-center gap-6">
-      <section className="glass-card rounded-3xl p-6 border border-slate-200 shadow-glow-blue relative overflow-hidden text-center">
-        <div className="absolute -top-12 -right-12 w-40 h-40 bg-blue-500/10 rounded-full blur-2xl pointer-events-none" />
-        <div className="absolute -bottom-10 -left-10 w-36 h-36 bg-emerald-500/10 rounded-full blur-2xl pointer-events-none" />
-        <div className="relative z-10 flex flex-col items-center gap-4">
-          <div className="w-12 h-12 rounded-2xl bg-slate-900 flex items-center justify-center shadow-sm">
-            <HexIcon className="w-6 h-6 text-emerald-400" />
-          </div>
-          <div>
-            <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
-              Your <span className="text-usdc font-extrabold">USDC</span> wallet
-            </h1>
-            <p className="mt-1 text-sm text-slate-500">Sign up or log in with your email.</p>
-          </div>
-          <NetworkBadge />
-          <button
-            type="button"
-            onClick={onLogin}
-            className="mt-2 w-full py-3.5 px-4 rounded-2xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-bold transition-all active:scale-[0.97] shadow-lg hover:shadow-slate-900/20"
-          >
-            Continue with email
-          </button>
-        </div>
-      </section>
-    </div>
-  );
 }
 
 /* --------------------------------- Wallet --------------------------------- */
