@@ -20,6 +20,8 @@ import type { SendResult } from '@/server/treasury';
 import {
   bindPaymentId,
   claimForward,
+  deleteUnpaidPurchase,
+  saveForwardHash,
   getPurchase,
   getPurchaseByPaymentId,
   insertPurchase,
@@ -49,8 +51,17 @@ export const DELAY_AFTER_MS = 10 * 60 * 1000;
  * "un RPC no la ve" no es certeza de que no salió (otro nodo puede tenerla y confirmarla).
  */
 const FORWARD_UNSEEN_AFTER_MS = 10 * 60 * 1000;
-/** Una compra `created` puede pagarse mientras su link de pago esté vigente (+ margen). */
+/** El link de pago vence a los 30 minutos (`expiresIn`). */
 export const LINK_TTL_MS = 30 * 60 * 1000;
+/**
+ * Una compra `created` cuenta para el tope mientras su link pudo usarse, con margen: un pago que
+ * empezó a los 29 minutos puede terminar después, y `expiresIn` no está verificado en el sandbox.
+ */
+export const LINK_COUNTS_MS = LINK_TTL_MS + 15 * 60 * 1000;
+/** Compras sin vincular: se buscan en Coinflow en cada consulta al principio, después cada tanto. */
+const SEARCH_EVERY_MS = 5 * 60 * 1000;
+/** Si un reenvío reservado no tiene hash después de esto, el intento anterior no transmitió. */
+const UNHASHED_RELEASE_MS = 3 * 60 * 1000;
 const MIN_CONFIRMATIONS = 2;
 
 export type SessionUser = { id: string; email: string | null; walletAddress: Address };
@@ -101,7 +112,7 @@ const fmtUsdc = (units: bigint) => {
 
 async function remainingToday(db: Parameters<typeof usedLast24h>[0], userId: string, now: number) {
   const max = parseUnits(MAX_USDC_PER_DAY, USDC_DECIMALS);
-  const used = await usedLast24h(db, userId, now, LINK_TTL_MS);
+  const used = await usedLast24h(db, userId, now, LINK_COUNTS_MS);
   return used >= max ? 0n : max - used;
 }
 
@@ -201,6 +212,7 @@ export async function startPurchase(user: SessionUser, amountUsdc: string, deps:
     notice: null,
     paidAt: null,
     depositedAt: null,
+    coinflowCheckedAt: null,
     createdAt: now,
     updatedAt: now,
   };
@@ -222,6 +234,8 @@ export async function startPurchase(user: SessionUser, amountUsdc: string, deps:
       subtotalCents: cents,
     });
   } catch (e) {
+    // Sin link no hay pago posible: la compra se borra para que no ocupe cupo.
+    await deleteUnpaidPurchase(purchase.id).catch(() => undefined);
     if (e instanceof CoinflowHttpError) throw providerError(e);
     throw e;
   }
@@ -423,10 +437,11 @@ async function syncWithCoinflow(p: Purchase, deps: PurchaseDeps): Promise<Purcha
   let payment: CoinflowPayment | null = null;
   if (p.coinflowPaymentId) {
     payment = await deps.coinflow.getPayment(p.coinflowPaymentId);
-  } else if (p.status === 'created' && deps.now() - p.createdAt < LINK_TTL_MS + 15 * 60 * 1000) {
-    // Sin webhook ni aviso del navegador: se busca entre los pagos recientes por el id de compra
-    // (solo mientras el link pudo usarse, para no consultar a Coinflow por links abandonados).
-    const recent = await deps.coinflow.listRecentPayments(2 * 60 * 60 * 1000);
+  } else if (p.status === 'created' && shouldSearch(p, deps.now())) {
+    // Sin webhook ni aviso del navegador: se busca entre los pagos recientes por el id de compra.
+    // Mientras el link puede usarse, en cada consulta; después, cada 5 minutos hasta las 24 h.
+    await updatePurchase(p.id, { coinflowCheckedAt: deps.now() }, deps.now());
+    const recent = await deps.coinflow.listRecentPayments(26 * 60 * 60 * 1000);
     payment = recent.find((x) => paymentMatches(p, x)) ?? null;
     if (payment && !(await bindPaymentId(p.id, payment.paymentId, deps.now()))) payment = null;
   }
@@ -434,6 +449,13 @@ async function syncWithCoinflow(p: Purchase, deps: PurchaseDeps): Promise<Purcha
 
   await applyStage((await getPurchase(p.id))!, stageFromPaymentStatus(payment.status), deps, { signature: payment.signature });
   return (await getPurchase(p.id))!;
+}
+
+function shouldSearch(p: Purchase, now: number) {
+  const age = now - p.createdAt;
+  if (age > 24 * 60 * 60 * 1000) return false;
+  if (age < LINK_COUNTS_MS) return true;
+  return !p.coinflowCheckedAt || now - p.coinflowCheckedAt >= SEARCH_EVERY_MS;
 }
 
 async function settleAndForward(p: Purchase, deps: PurchaseDeps): Promise<Purchase> {
@@ -456,9 +478,12 @@ async function settleAndForward(p: Purchase, deps: PurchaseDeps): Promise<Purcha
     }
     return p;
   }
-  // Reservado pero sin hash: como el hash se guarda ANTES de transmitir y este lock es exclusivo,
-  // el intento anterior terminó sin transmitir nada (se cayó o falló al guardar). Se puede reintentar.
+  // Reservado pero sin hash: el hash se guarda ANTES de transmitir y solo si el intento sigue siendo
+  // el reservado (`saveForwardHash`). Pasado un rato, el intento anterior terminó sin transmitir
+  // (se cayó o falló al guardar); si todavía siguiera vivo, al liberarlo ya no podrá guardar su hash
+  // y por lo tanto no transmitirá. Se puede reintentar.
   if (p.forwardStatus === 'pending' && !p.forwardTxHash) {
+    if (!p.forwardStartedAt || now - p.forwardStartedAt < UNHASHED_RELEASE_MS) return p;
     return updatePurchase(p.id, { forwardStatus: 'failed', notice: 'The transfer to your wallet did not start. Retrying.' }, now);
   }
   if (p.forwardStatus === 'pending' || p.forwardStatus === 'confirmed') return p;
@@ -477,7 +502,10 @@ async function settleAndForward(p: Purchase, deps: PurchaseDeps): Promise<Purcha
   const claimed = await claimForward(p.id, now);
   if (!claimed) return (await getPurchase(p.id))!;
   const result = await deps.chain.sendUsdc(claimed.walletAddress as Address, claimed.amount, async (hash) => {
-    await updatePurchase(p.id, { forwardTxHash: hash }, deps.now());
+    // Si este intento ya no es el reservado, se lanza: `sendTreasuryTx` no transmite.
+    if (!(await saveForwardHash(p.id, claimed.forwardAttempts, hash, deps.now()))) {
+      throw new Error('Forward attempt superseded; not broadcasting');
+    }
   });
   await logEvent('purchases', { event: 'forward', purchaseId: p.id, state: result.state, hash: result.hash });
   if (result.state === 'rejected') {

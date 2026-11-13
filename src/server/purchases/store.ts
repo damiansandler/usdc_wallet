@@ -46,6 +46,7 @@ export type Purchase = {
   notice: string | null;
   paidAt: number | null;
   depositedAt: number | null;
+  coinflowCheckedAt: number | null;
   createdAt: number;
   updatedAt: number;
 };
@@ -70,6 +71,7 @@ type Row = {
   notice: string | null;
   paid_at: Date | null;
   deposited_at: Date | null;
+  coinflow_checked_at: Date | null;
   created_at: Date;
   updated_at: Date;
 };
@@ -97,6 +99,7 @@ function fromRow(r: Row): Purchase {
     notice: r.notice,
     paidAt: ms(r.paid_at),
     depositedAt: ms(r.deposited_at),
+    coinflowCheckedAt: ms(r.coinflow_checked_at),
     createdAt: r.created_at.getTime(),
     updatedAt: r.updated_at.getTime(),
   };
@@ -135,8 +138,9 @@ const COLUMNS: Partial<Record<keyof Purchase, string>> = {
   notice: 'notice',
   paidAt: 'paid_at',
   depositedAt: 'deposited_at',
+  coinflowCheckedAt: 'coinflow_checked_at',
 };
-const TIME_FIELDS = new Set<keyof Purchase>(['forwardStartedAt', 'paidAt', 'depositedAt']);
+const TIME_FIELDS = new Set<keyof Purchase>(['forwardStartedAt', 'paidAt', 'depositedAt', 'coinflowCheckedAt']);
 
 /** Actualiza los campos indicados. */
 export async function updatePurchase(id: string, patch: Partial<Purchase>, now: number): Promise<Purchase> {
@@ -186,6 +190,25 @@ export async function claimForward(id: string, now: number): Promise<Purchase | 
     [id, new Date(now)],
   );
   return row ? fromRow(row) : null;
+}
+
+/**
+ * Guarda el hash del reenvío solo si sigue siendo el intento reservado (`attempt`) y no tiene hash.
+ * Si otro proceso ya lo liberó y volvió a reservar, no actualiza nada y quien llama no debe transmitir.
+ */
+export async function saveForwardHash(id: string, attempt: number, hash: string, now: number): Promise<boolean> {
+  const rows = await query(
+    `UPDATE purchases SET forward_tx_hash = $3, updated_at = $4
+     WHERE id = $1 AND forward_attempts = $2 AND forward_status = 'pending' AND forward_tx_hash IS NULL
+     RETURNING id`,
+    [id, attempt, hash, new Date(now)],
+  );
+  return rows.length === 1;
+}
+
+/** Borra una compra que nunca tuvo link de pago (no se movió nada). */
+export async function deleteUnpaidPurchase(id: string) {
+  await query(`DELETE FROM purchases WHERE id = $1 AND status = 'created' AND coinflow_payment_id IS NULL`, [id]);
 }
 
 /** Estados que cuentan para el tope de 24 h (SPEC.md, Reglas de negocio). */
