@@ -31,7 +31,8 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       lang="en"
       className={`${geistSans.variable} ${jetbrainsMono.variable} h-full bg-slate-50 text-slate-900 antialiased`}
     >
-      <body className="min-h-full bg-slate-100/90 flex justify-center text-slate-900 selection:bg-blue-100 selection:text-blue-700">
+      {/* suppressHydrationWarning: extensiones (ej. Grammarly) agregan atributos al body antes de React. */}
+      <body suppressHydrationWarning className="min-h-full bg-slate-100/90 flex justify-center text-slate-900 selection:bg-blue-100 selection:text-blue-700">
         <Providers>{children}</Providers>
       </body>
     </html>

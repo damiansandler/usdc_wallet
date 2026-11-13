@@ -15,14 +15,14 @@ export async function GET(request: Request) {
     const user = await requireUser(request);
     await reconcilePending(user.id);
     const { drip, maxPerDay, minSecondsBetween } = config.faucet();
-    const { used, rows, last } = userUsage(user.id);
+    const { used, rows, last } = await userUsage(user.id);
     const remaining = maxPerDay > used ? maxPerDay - used : 0n;
     const cooldownUntil = last ? last + minSecondsBetween * 1000 : null;
     const limitResetAt = remaining < drip && rows[0] ? rows[0].created_at + 24 * 60 * 60 * 1000 : null;
 
     return Response.json({
       isAdmin: user.isAdmin,
-      paused: isPaused(),
+      paused: await isPaused(),
       drip: fmt(drip),
       maxPerDay: fmt(maxPerDay),
       usedLast24h: fmt(used),
@@ -51,7 +51,7 @@ export async function POST(request: Request) {
       return Response.json({ error: 'The faucet is out of funds. Try again later.' }, { status: 503 });
     }
 
-    const reservation = reserveDrip({
+    const reservation = await reserveDrip({
       userId: user.id,
       email: user.email,
       address: user.walletAddress,
@@ -78,12 +78,12 @@ export async function POST(request: Request) {
         markDrip(reservation.id, { status: 'pending', tx_hash: hash }),
       );
     } catch (e) {
-      markDrip(reservation.id, { status: 'failed', error: 'Unexpected error while sending' });
+      await markDrip(reservation.id, { status: 'failed', error: 'Unexpected error while sending' });
       throw e;
     }
 
     if (result.state === 'rejected') {
-      markDrip(reservation.id, { status: 'failed', error: result.error.slice(0, 500) });
+      await markDrip(reservation.id, { status: 'failed', error: result.error.slice(0, 500) });
       console.error('Faucet transfer rejected:', result.error);
       return Response.json({ error: 'The transfer could not be sent. Try again.' }, { status: 502 });
     }

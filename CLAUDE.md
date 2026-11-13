@@ -5,7 +5,8 @@
 Wallet USDC en Polygon Amoy (testnet) con Privy, faucet interno y vista admin de tesorería. Funcionalidad, definiciones y arquitectura: @README.md
 
 ## Comandos
-- `npm run dev` · `npm run build` · `npm run lint` · `npm test` · `npx tsc --noEmit`
+- `npm run dev` · `npm run build` · `npm run lint` · `npm test` · `npm run db:migrate` · `npx tsc --noEmit`
+- Postgres local (Homebrew `postgresql@17`): `offramp_dev` para la app, `offramp_test` para tests.
 - Antes de dar algo por terminado: `npx tsc --noEmit && npx eslint src tests && npm test` sin errores.
 
 ## Reglas que no se rompen
@@ -15,7 +16,7 @@ Wallet USDC en Polygon Amoy (testnet) con Privy, faucet interno y vista admin de
 - Toda ruta de la API valida la sesión con `requireUser` o `requireAdmin` (`src/server/auth.ts`). El rol admin se decide en el servidor, no en la UI.
 - El destino de un envío es siempre la wallet que devuelve Privy para el usuario, nunca una dirección enviada por el cliente.
 - El faucet no se muestra a admins y la API lo rechaza (`403`).
-- Los límites del faucet se chequean y reservan dentro de `reserveDrip` (una transacción SQLite). No separar el chequeo del insert.
+- Los límites del faucet se chequean y reservan dentro de `reserveDrip` (una transacción con advisory lock por usuario). No separar el chequeo del insert.
 - Un envío nunca se marca `failed` por timeout: el hash se calcula y guarda antes de transmitir (`sendUsdc` → `onSigned`), y `reconcilePending` decide el estado final contra la red.
 - Los envíos de la tesorería van serializados (`serialized` en `treasury.ts`), con el nonce `pending` leído de la red.
 - Montos de USDC en `bigint` con 6 decimales (`parseUnits` / `formatUnits`). Nunca usar `number` para montos en el servidor.
@@ -36,12 +37,20 @@ Wallet USDC en Polygon Amoy (testnet) con Privy, faucet interno y vista admin de
 - `PENDING_IS_SUCCESS` vive en la capa de aplicación (`status.ts`), no en el adaptador.
 - El flujo recibe dependencias (`WithdrawalDeps`) para poder testearlo sin red ni Next.
 
+## Base de datos
+- Postgres vía `pg` (sin ORM). Acceso solo desde `src/server/` (`db.ts`, `withdrawals/store.ts`, `simulated/postgres-store.ts`).
+- Cambios de esquema = archivo nuevo en `db/migrations/` (`00N_nombre.sql`). Nunca editar una migración ya aplicada.
+- Nada de estado compartido en memoria del proceso: exclusión mutua con `withAdvisoryLock` / `pg_advisory_xact_lock` (puede haber varias instancias).
+- Los callbacks `onSigned` se esperan (`await`) antes de transmitir: el hash tiene que quedar guardado primero.
+- Los tests corren contra `offramp_test` (global-setup la migra y la vacía). Nunca apuntar tests a la base de desarrollo.
+
 ## Trampas conocidas
 - Privy exporta la clave privada **sin `0x`**; `config.treasuryKey()` la normaliza.
 - `@privy-io/react-auth` necesita los peers de Solana instalados (`@solana/kit@5`, `@solana-program/{system,token,memo}` en versiones compatibles con kit 5), aunque solo usemos EVM.
 - El RPC default de viem para Amoy (drpc) a veces tarda >10 s en `eth_sendRawTransaction`. Usar siempre `amoyTransport()` (`src/lib/rpc.ts`).
 - El RPC público de Amoy rechaza `eth_getLogs`: no sirve para historial de transferencias.
 - `next.config.ts` fija `turbopack.root` porque `~/Applications` tiene otro `package-lock.json`.
+- El proveedor de offramp es un singleton de módulo (no en `globalThis`), para que el hot reload no deje código viejo en uso.
 - Las páginas usan `export const instant = false` (Cache Components activado; la UI depende de la sesión en el cliente).
 
 ## Estilo

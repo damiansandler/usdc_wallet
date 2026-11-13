@@ -154,7 +154,7 @@ Accesible solo para emails en `ADMIN_EMAILS`. Cualquier otro usuario ve *"Your a
 
 ## Arquitectura
 
-**Stack**: Next.js 16 (App Router) · React 19 · Tailwind CSS 4 · Privy (`@privy-io/react-auth` en el cliente, `@privy-io/node` en el servidor) · viem · SQLite (`node:sqlite`, incluido en Node).
+**Stack**: Next.js 16 (App Router) · React 19 · Tailwind CSS 4 · Privy (`@privy-io/react-auth` en el cliente, `@privy-io/node` en el servidor) · viem · **Postgres** (`pg`, migraciones SQL propias) · Vitest.
 
 ```
 src/
@@ -177,7 +177,7 @@ src/
 └── server/                   Solo servidor (`server-only`)
     ├── auth.ts               Verifica el token, obtiene email y wallet, rol admin
     ├── config.ts             Variables de entorno y reglas del faucet
-    ├── db.ts                 SQLite: historial de drips, límites y pausa
+    ├── db.ts                 Postgres: pool, transacciones, locks entre instancias, faucet y pausa
     ├── treasury.ts           Saldos de la tesorería y envío de USDC (firma, hash, transmisión)
     ├── reconcile.ts          Verifica en la red los envíos `pending` y actualiza su estado
     ├── activity.ts           Arma "Last transactions" a partir del faucet y los retiros
@@ -186,7 +186,8 @@ src/
     └── http.ts               Respuestas de error
 scripts/create-treasury.mjs   Genera una wallet de tesorería nueva (no se usa: la tesorería es la wallet admin)
 design/stitch/                Diseño original exportado de Stitch (HTML, captura y design system)
-data/app.db                   Base SQLite local (se crea sola)
+db/migrations/                Esquema SQL (se aplica en orden con scripts/migrate.mjs)
+scripts/migrate.mjs           Aplica migraciones pendientes (corre solo en `npm run dev` y `npm start`)
 ```
 
 ### API
@@ -235,15 +236,25 @@ En Privy (dashboard.privy.io): el método de login **Email** está activado.
 
 ## Cómo levantarlo
 
-Requiere **Node 22.13 o superior** (por `node:sqlite`; el proyecto se usa con Node 26).
+Requiere **Node 20 o superior** (el proyecto se usa con Node 26) y **Postgres**.
 
 ```bash
+brew install postgresql@17 && brew services start postgresql@17   # Postgres local (una vez)
+/opt/homebrew/opt/postgresql@17/bin/createdb offramp_dev            # base de desarrollo
+/opt/homebrew/opt/postgresql@17/bin/createdb offramp_test           # base de tests
 npm install
-cp .env.example .env.local   # completar las variables
-npm run dev                  # http://localhost:3000
+cp .env.example .env.local   # completar; DATABASE_URL=postgres://localhost:5432/offramp_dev
+npm run dev                  # aplica migraciones y levanta http://localhost:3000
 ```
 
-Otros comandos: `npm run build`, `npm run lint` y `npm test`.
+Otros comandos: `npm run build`, `npm run lint`, `npm test` y `npm run db:migrate`.
+
+### Base de datos
+- **Postgres** en todos los entornos: local en desarrollo y tests, administrado (Railway) al publicar. Solo cambia `DATABASE_URL`.
+- **Migraciones**: archivos SQL en `db/migrations/`, aplicados en orden y una sola vez cada uno (tabla `schema_migrations`). `npm run dev` y `npm start` las aplican antes de arrancar. Para cambiar el esquema se agrega un archivo nuevo (`002_...sql`); nunca se edita uno ya aplicado.
+- **Tablas**: `drips` (faucet), `settings` (pausa), `withdrawals` (retiros; el detalle en JSONB) y `sim_mural_kv` (simulador).
+- **Varias instancias**: lo que antes vivía en memoria ahora usa **advisory locks de Postgres**, así funciona con más de una instancia. Eso incluye el límite del faucet por usuario, la cola de envíos de la tesorería (nonce) y el avance de cada retiro.
+- **Tests**: usan una base aparte (`offramp_test`, o `TEST_DATABASE_URL`) que se migra y se vacía antes de cada corrida. Nunca tocan la de desarrollo.
 
 ### Recargar la tesorería
 1. Entrar a `/admin` con la cuenta admin y copiar la dirección de la tesorería.
@@ -282,7 +293,7 @@ Replica el sandbox de Mural y no "mejora" su comportamiento:
 - Los estados avanzan calculándolos con timestamps al consultar, sin timers.
 - **Idempotencia**: la misma clave con el mismo pedido devuelve el mismo payout; con otro pedido, da error.
 - El id de la transferencia de la app se guarda en el `memo`.
-- El estado se guarda en `data/app.db` (tabla `sim_mural_kv`). En los tests se guarda en memoria.
+- El estado se guarda en Postgres (tabla `sim_mural_kv`). En los tests se guarda en memoria.
 
 **Llaves Bre-B para forzar resultados**
 
@@ -324,7 +335,6 @@ npm test
 
 - **Send** no está implementado (el botón está deshabilitado).
 - No hay historial de movimientos en la vista de usuario: el RPC público de Amoy no permite consultar eventos de transferencia.
-- La base de datos es SQLite local en `data/app.db`. No funciona en hostings serverless.
 - La clave de la tesorería vive en `.env.local`. Es aceptable solo porque es testnet.
 - El retiro a COP solo funciona con el simulador: `OFFRAMP_PROVIDER=mural` todavía no está implementado y no se entregan pesos reales.
 - El retiro solo ofrece Bre-B en la pantalla. ACH está en el adaptador pero no en la UI.

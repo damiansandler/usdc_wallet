@@ -1,11 +1,61 @@
 import 'server-only';
-import { mkdirSync } from 'node:fs';
-import path from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
+import { Pool, type PoolClient, type QueryResultRow } from 'pg';
 
-// SQLite local para el prototipo. En un hosting serverless habría que pasar a Postgres.
-// APP_DB_PATH permite usar otra base (ej. en tests).
-const DB_PATH = process.env.APP_DB_PATH || path.join(process.cwd(), 'data', 'app.db');
+/**
+ * Postgres. Local en desarrollo/tests (Homebrew), administrado en Railway al publicar.
+ * El esquema vive en db/migrations y se aplica con `npm run db:migrate`.
+ */
+
+const g = globalThis as unknown as { __pgPool?: Pool };
+
+export function pool(): Pool {
+  if (!g.__pgPool) {
+    const connectionString = process.env.DATABASE_URL;
+    if (!connectionString) throw new Error('DATABASE_URL is not set');
+    g.__pgPool = new Pool({ connectionString, max: 10 });
+  }
+  return g.__pgPool;
+}
+
+export async function query<T extends QueryResultRow>(sql: string, params: unknown[] = []): Promise<T[]> {
+  return (await pool().query<T>(sql, params)).rows;
+}
+
+/** Ejecuta `fn` dentro de una transacción. */
+export async function withTransaction<T>(fn: (client: PoolClient) => Promise<T>): Promise<T> {
+  const client = await pool().connect();
+  try {
+    await client.query('BEGIN');
+    const result = await fn(client);
+    await client.query('COMMIT');
+    return result;
+  } catch (e) {
+    await client.query('ROLLBACK').catch(() => undefined);
+    throw e;
+  } finally {
+    client.release();
+  }
+}
+
+/**
+ * Exclusión mutua entre procesos e instancias: solo uno a la vez ejecuta `fn` para la misma `key`.
+ * Usa un advisory lock de Postgres, que se libera solo si la conexión se corta.
+ */
+export async function withAdvisoryLock<T>(key: string, fn: () => Promise<T>): Promise<T> {
+  const client = await pool().connect();
+  try {
+    await client.query(`SELECT pg_advisory_lock(hashtextextended($1, 0))`, [key]);
+    try {
+      return await fn();
+    } finally {
+      await client.query(`SELECT pg_advisory_unlock(hashtextextended($1, 0))`, [key]).catch(() => undefined);
+    }
+  } finally {
+    client.release();
+  }
+}
+
+// ============================================================================ faucet
 
 /**
  * pending   = firmada y transmitida (o en duda), esperando confirmación. Cuenta para el límite.
@@ -26,132 +76,118 @@ export type Drip = {
   created_at: number; // ms
 };
 
-const globalForDb = globalThis as unknown as { __db?: DatabaseSync };
-
-function open(): DatabaseSync {
-  if (DB_PATH !== ':memory:') mkdirSync(path.dirname(DB_PATH), { recursive: true });
-  // timeout: si otro proceso (ej. workers del build) tiene la base tomada, espera en vez de fallar.
-  const db = new DatabaseSync(DB_PATH, { timeout: 10_000 });
-  db.exec(`
-    PRAGMA journal_mode = WAL;
-    CREATE TABLE IF NOT EXISTS drips (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      user_id TEXT NOT NULL,
-      email TEXT,
-      address TEXT NOT NULL,
-      amount TEXT NOT NULL,
-      tx_hash TEXT,
-      status TEXT NOT NULL,
-      error TEXT,
-      created_at INTEGER NOT NULL
-    );
-    CREATE INDEX IF NOT EXISTS drips_user_time ON drips (user_id, created_at);
-    CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
-    -- Migración: el estado 'sent' viejo pasa a 'pending' y se reconcilia contra la red.
-    UPDATE drips SET status = 'pending' WHERE status = 'sent';
-  `);
-  return db;
-}
-
-export const db = (globalForDb.__db ??= open());
+type DripRow = Omit<Drip, 'id' | 'created_at'> & { id: string; created_at: Date };
+const toDrip = (r: DripRow): Drip => ({ ...r, id: Number(r.id), amount: String(r.amount), created_at: r.created_at.getTime() });
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-/** Suma de lo enviado (o en curso) al usuario en las últimas 24 h y fecha del último pedido. */
-export function userUsage(userId: string, now = Date.now()) {
-  const rows = db
-    .prepare(`SELECT amount, created_at FROM drips WHERE user_id = ? AND status != 'failed' AND created_at > ? ORDER BY created_at ASC`)
-    .all(userId, now - DAY_MS) as { amount: string; created_at: number }[];
+async function usage(db: Pick<PoolClient, 'query'>, userId: string, now: number) {
+  const rows = (
+    await db.query<{ amount: string; created_at: Date }>(
+      `SELECT amount, created_at FROM drips
+       WHERE user_id = $1 AND status <> 'failed' AND created_at > $2
+       ORDER BY created_at ASC`,
+      [userId, new Date(now - DAY_MS)],
+    )
+  ).rows.map((r) => ({ amount: String(r.amount), created_at: r.created_at.getTime() }));
   const used = rows.reduce((sum, r) => sum + BigInt(r.amount), 0n);
   return { used, rows, last: rows.at(-1)?.created_at ?? null };
 }
 
+/** Suma de lo enviado (o en curso) al usuario en las últimas 24 h y fecha del último pedido. */
+export function userUsage(userId: string, now = Date.now()) {
+  return usage(pool(), userId, now);
+}
+
 /**
- * Chequea límites y reserva el envío en una sola transacción (SQLite es síncrono,
- * así que dos pedidos simultáneos no pueden pasar el límite a la vez).
+ * Chequea límites y reserva el envío en una sola transacción. Un advisory lock por usuario
+ * evita que dos pedidos simultáneos (incluso en instancias distintas) pasen el límite a la vez.
  */
-export function reserveDrip(params: {
+export async function reserveDrip(params: {
   userId: string;
   email: string | null;
   address: string;
   amount: bigint;
   maxPerDay: bigint;
   minSecondsBetween: number;
-}): { ok: true; id: number } | { ok: false; reason: 'paused' | 'cooldown' | 'limit'; retryAt: number } {
-  const now = Date.now();
-  db.exec('BEGIN IMMEDIATE');
-  try {
-    if (isPaused()) {
-      db.exec('ROLLBACK');
-      return { ok: false, reason: 'paused', retryAt: now };
-    }
-    const { used, rows, last } = userUsage(params.userId, now);
+}): Promise<{ ok: true; id: number } | { ok: false; reason: 'paused' | 'cooldown' | 'limit'; retryAt: number }> {
+  return withTransaction(async (tx) => {
+    await tx.query(`SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, [`drip:${params.userId}`]);
+    const now = Date.now();
+    if (await isPausedWith(tx)) return { ok: false, reason: 'paused', retryAt: now };
+
+    const { used, rows, last } = await usage(tx, params.userId, now);
     if (last && now - last < params.minSecondsBetween * 1000) {
-      db.exec('ROLLBACK');
       return { ok: false, reason: 'cooldown', retryAt: last + params.minSecondsBetween * 1000 };
     }
     if (used + params.amount > params.maxPerDay) {
       // Se libera cupo cuando el envío más viejo de la ventana cumple 24 h.
-      db.exec('ROLLBACK');
       return { ok: false, reason: 'limit', retryAt: (rows[0]?.created_at ?? now) + DAY_MS };
     }
-    const res = db
-      .prepare(`INSERT INTO drips (user_id, email, address, amount, status, created_at) VALUES (?, ?, ?, ?, 'pending', ?)`)
-      .run(params.userId, params.email, params.address, params.amount.toString(), now);
-    db.exec('COMMIT');
-    return { ok: true, id: Number(res.lastInsertRowid) };
-  } catch (e) {
-    db.exec('ROLLBACK');
-    throw e;
-  }
+    const { rows: inserted } = await tx.query<{ id: string }>(
+      `INSERT INTO drips (user_id, email, address, amount, status, created_at)
+       VALUES ($1, $2, $3, $4, 'pending', $5) RETURNING id`,
+      [params.userId, params.email, params.address, params.amount.toString(), new Date(now)],
+    );
+    return { ok: true, id: Number(inserted[0].id) };
+  });
 }
 
-export function markDrip(id: number, update: { status: DripStatus; tx_hash?: string; error?: string }) {
-  db.prepare(`UPDATE drips SET status = ?, tx_hash = COALESCE(?, tx_hash), error = ? WHERE id = ?`).run(
+export async function markDrip(id: number, update: { status: DripStatus; tx_hash?: string; error?: string }) {
+  await query(`UPDATE drips SET status = $1, tx_hash = COALESCE($2, tx_hash), error = $3 WHERE id = $4`, [
     update.status,
     update.tx_hash ?? null,
     update.error ?? null,
     id,
-  );
+  ]);
 }
 
 /** Envíos pendientes con hash, para verificarlos contra la red. */
-export function pendingDrips(userId?: string, limit = 20): Drip[] {
-  return (
-    userId
-      ? db.prepare(`SELECT * FROM drips WHERE status = 'pending' AND tx_hash IS NOT NULL AND user_id = ? ORDER BY created_at LIMIT ?`).all(userId, limit)
-      : db.prepare(`SELECT * FROM drips WHERE status = 'pending' AND tx_hash IS NOT NULL ORDER BY created_at LIMIT ?`).all(limit)
-  ) as Drip[];
+export async function pendingDrips(userId?: string, limit = 20): Promise<Drip[]> {
+  const rows = userId
+    ? await query<DripRow>(
+        `SELECT * FROM drips WHERE status = 'pending' AND tx_hash IS NOT NULL AND user_id = $1 ORDER BY created_at LIMIT $2`,
+        [userId, limit],
+      )
+    : await query<DripRow>(`SELECT * FROM drips WHERE status = 'pending' AND tx_hash IS NOT NULL ORDER BY created_at LIMIT $1`, [limit]);
+  return rows.map(toDrip);
 }
 
 /** Envíos del faucet a un usuario, del más nuevo al más viejo. */
-export function userDrips(userId: string, limit = 20): Drip[] {
-  return db.prepare(`SELECT * FROM drips WHERE user_id = ? ORDER BY created_at DESC LIMIT ?`).all(userId, limit) as Drip[];
+export async function userDrips(userId: string, limit = 20): Promise<Drip[]> {
+  return (await query<DripRow>(`SELECT * FROM drips WHERE user_id = $1 ORDER BY created_at DESC LIMIT $2`, [userId, limit])).map(toDrip);
 }
 
-export function recentDrips(limit = 50): Drip[] {
-  return db.prepare(`SELECT * FROM drips ORDER BY created_at DESC LIMIT ?`).all(limit) as Drip[];
+export async function recentDrips(limit = 50): Promise<Drip[]> {
+  return (await query<DripRow>(`SELECT * FROM drips ORDER BY created_at DESC LIMIT $1`, [limit])).map(toDrip);
 }
 
-export function dripStats(now = Date.now()) {
-  const row = db
-    .prepare(
-      `SELECT COUNT(*) AS count, COUNT(DISTINCT user_id) AS users,
-              COALESCE(SUM(CASE WHEN created_at > ? THEN CAST(amount AS INTEGER) END), 0) AS last24h,
-              COALESCE(SUM(CAST(amount AS INTEGER)), 0) AS total
-       FROM drips WHERE status = 'confirmed'`,
-    )
-    .get(now - DAY_MS) as { count: number; users: number; last24h: number; total: number };
-  return { count: row.count, users: row.users, last24h: BigInt(row.last24h), total: BigInt(row.total) };
+export async function dripStats(now = Date.now()) {
+  const [row] = await query<{ count: string; users: string; last24h: string; total: string }>(
+    `SELECT COUNT(*) AS count, COUNT(DISTINCT user_id) AS users,
+            COALESCE(SUM(amount) FILTER (WHERE created_at > $1), 0) AS last24h,
+            COALESCE(SUM(amount), 0) AS total
+     FROM drips WHERE status = 'confirmed'`,
+    [new Date(now - DAY_MS)],
+  );
+  return { count: Number(row.count), users: Number(row.users), last24h: BigInt(row.last24h), total: BigInt(row.total) };
 }
 
-export function isPaused(): boolean {
-  const row = db.prepare(`SELECT value FROM settings WHERE key = 'faucet_paused'`).get() as { value: string } | undefined;
-  return row?.value === 'true';
+// ============================================================================ settings
+
+async function isPausedWith(db: Pick<PoolClient, 'query'>): Promise<boolean> {
+  const { rows } = await db.query<{ value: string }>(`SELECT value FROM settings WHERE key = 'faucet_paused'`);
+  return rows[0]?.value === 'true';
 }
 
-export function setPaused(paused: boolean) {
-  db.prepare(
-    `INSERT INTO settings (key, value) VALUES ('faucet_paused', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
-  ).run(String(paused));
+export function isPaused(): Promise<boolean> {
+  return isPausedWith(pool());
+}
+
+export async function setPaused(paused: boolean) {
+  await query(
+    `INSERT INTO settings (key, value) VALUES ('faucet_paused', $1)
+     ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`,
+    [String(paused)],
+  );
 }

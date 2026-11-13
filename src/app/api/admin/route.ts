@@ -25,7 +25,7 @@ export async function GET(request: Request) {
       balanceError = 'Could not read treasury balances from Polygon Amoy';
     }
 
-    const stats = dripStats();
+    const stats = await dripStats();
     return Response.json({
       treasury: {
         address,
@@ -35,9 +35,9 @@ export async function GET(request: Request) {
         adminWallet: admin.walletAddress,
         isAdminWallet: !!admin.walletAddress && admin.walletAddress.toLowerCase() === address.toLowerCase(),
       },
-      settings: { paused: isPaused(), drip: fmt(drip), maxPerDay: fmt(maxPerDay), minSecondsBetween },
+      settings: { paused: await isPaused(), drip: fmt(drip), maxPerDay: fmt(maxPerDay), minSecondsBetween },
       stats: { sends: stats.count, users: stats.users, last24h: fmt(stats.last24h), total: fmt(stats.total) },
-      drips: recentDrips(50).map((d) => ({ ...d, amount: fmt(BigInt(d.amount)) })),
+      drips: (await recentDrips(50)).map((d) => ({ ...d, amount: fmt(BigInt(d.amount)) })),
     });
   } catch (e) {
     return handleError(e);
@@ -52,8 +52,8 @@ export async function PATCH(request: Request) {
     if (typeof body?.paused !== 'boolean') {
       return Response.json({ error: 'Body must be { paused: boolean }' }, { status: 400 });
     }
-    setPaused(body.paused);
-    return Response.json({ paused: isPaused() });
+    await setPaused(body.paused);
+    return Response.json({ paused: await isPaused() });
   } catch (e) {
     return handleError(e);
   }

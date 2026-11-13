@@ -31,10 +31,10 @@ function setup(opts: { env?: Record<string, string>; pendingIsSuccess?: boolean;
     async usdcBalanceOf() {
       return opts.onchainBalance ?? 50_000_000n;
     },
-    async submitAuthorization(auth: TransferAuthorization, signature: Hex, onSigned: (h: Hash) => void) {
+    async submitAuthorization(auth: TransferAuthorization, signature: Hex, onSigned: (h: Hash) => void | Promise<void>) {
       chain.submitted.push({ auth, signature });
       const hash = keccak256(toHex(`${auth.nonce}${signature}`));
-      onSigned(hash);
+      await onSigned(hash);
       return { state: 'broadcast' as const, hash };
     },
     async txStatus() {
@@ -215,7 +215,7 @@ describe('rejections before moving funds', () => {
       code: 'invalid_signature',
     });
     expect(chain.submitted).toHaveLength(0);
-    expect(getWithdrawal(withdrawal.id)!.status).toBe('payout_created');
+    expect((await getWithdrawal(withdrawal.id))!.status).toBe('payout_created');
   });
 
   it('an expired authorization cannot be used', async () => {

@@ -7,7 +7,7 @@ export type OffRampProviderName = 'simulated' | 'mural';
 
 export type CreateProviderOptions = {
   env?: Record<string, string | undefined>;
-  /** Almacenamiento del simulador. Por defecto, SQLite (data/app.db). */
+  /** Almacenamiento del simulador. Por defecto, Postgres (tabla sim_mural_kv). */
   simStore?: SimStore;
   now?: () => number;
 };
@@ -21,7 +21,7 @@ export async function createOffRampProvider(opts: CreateProviderOptions = {}): P
   const name = (env.OFFRAMP_PROVIDER || 'simulated') as OffRampProviderName;
 
   if (name === 'simulated') {
-    const store = opts.simStore ?? new (await import('./mural/simulated/sqlite-store')).SqliteSimStore();
+    const store = opts.simStore ?? new (await import('./mural/simulated/postgres-store')).PostgresSimStore();
     return new SimulatedMuralProvider(store, readSimConfig(env), { now: opts.now });
   }
   if (name === 'mural') {

@@ -1,5 +1,5 @@
 import 'server-only';
-import { db } from '@/server/db';
+import { query } from '@/server/db';
 import type { Quote, Recipient } from '@/server/offramp/types';
 import type { TransferAuthorization } from './deposit';
 import type { WithdrawalStatus } from './status';
@@ -35,50 +35,44 @@ export type Withdrawal = {
   updatedAt: number;
 };
 
-db.exec(`
-  CREATE TABLE IF NOT EXISTS withdrawals (
-    id TEXT PRIMARY KEY,
-    user_id TEXT NOT NULL,
-    created_at INTEGER NOT NULL,
-    status TEXT NOT NULL,
-    data TEXT NOT NULL
-  );
-  CREATE INDEX IF NOT EXISTS withdrawals_user ON withdrawals (user_id, created_at);
-`);
+// El retiro se guarda completo en `data` (JSONB); las columnas sirven para filtrar y ordenar.
 
-export function insertWithdrawal(w: Withdrawal) {
-  db.prepare(`INSERT INTO withdrawals (id, user_id, created_at, status, data) VALUES (?, ?, ?, ?, ?)`).run(
-    w.id,
-    w.userId,
-    w.createdAt,
-    w.status,
-    JSON.stringify(w),
+export async function insertWithdrawal(w: Withdrawal) {
+  await query(
+    `INSERT INTO withdrawals (id, user_id, status, created_at, updated_at, data) VALUES ($1, $2, $3, $4, $5, $6)`,
+    [w.id, w.userId, w.status, new Date(w.createdAt), new Date(w.updatedAt), w],
   );
 }
 
-export function getWithdrawal(id: string): Withdrawal | null {
-  const row = db.prepare(`SELECT data FROM withdrawals WHERE id = ?`).get(id) as { data: string } | undefined;
-  return row ? (JSON.parse(row.data) as Withdrawal) : null;
+export async function getWithdrawal(id: string): Promise<Withdrawal | null> {
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return null; // evita error de Postgres por UUID inválido
+  const [row] = await query<{ data: Withdrawal }>(`SELECT data FROM withdrawals WHERE id = $1`, [id]);
+  return row?.data ?? null;
 }
 
-export function updateWithdrawal(id: string, patch: Partial<Withdrawal>): Withdrawal {
-  const current = getWithdrawal(id);
-  if (!current) throw new Error(`Withdrawal ${id} not found`);
-  const next: Withdrawal = { ...current, ...patch, updatedAt: Date.now() };
-  db.prepare(`UPDATE withdrawals SET status = ?, data = ? WHERE id = ?`).run(next.status, JSON.stringify(next), id);
-  return next;
+/** Actualiza campos del retiro de forma atómica (merge JSONB en una sola sentencia). */
+export async function updateWithdrawal(id: string, patch: Partial<Withdrawal>): Promise<Withdrawal> {
+  const updatedAt = Date.now();
+  const next = { ...patch, updatedAt };
+  const [row] = await query<{ data: Withdrawal }>(
+    `UPDATE withdrawals
+     SET data = data || $2::jsonb,
+         status = COALESCE($3, status),
+         updated_at = $4
+     WHERE id = $1
+     RETURNING data`,
+    [id, JSON.stringify(next), patch.status ?? null, new Date(updatedAt)],
+  );
+  if (!row) throw new Error(`Withdrawal ${id} not found`);
+  return row.data;
 }
 
-export function listAllWithdrawals(limit = 50): Withdrawal[] {
-  return (db.prepare(`SELECT data FROM withdrawals ORDER BY created_at DESC LIMIT ?`).all(limit) as { data: string }[]).map(
-    (r) => JSON.parse(r.data) as Withdrawal,
+export async function listWithdrawals(userId: string, limit = 20): Promise<Withdrawal[]> {
+  return (await query<{ data: Withdrawal }>(`SELECT data FROM withdrawals WHERE user_id = $1 ORDER BY created_at DESC LIMIT $2`, [userId, limit])).map(
+    (r) => r.data,
   );
 }
 
-export function listWithdrawals(userId: string, limit = 20): Withdrawal[] {
-  return (
-    db.prepare(`SELECT data FROM withdrawals WHERE user_id = ? ORDER BY created_at DESC LIMIT ?`).all(userId, limit) as {
-      data: string;
-    }[]
-  ).map((r) => JSON.parse(r.data) as Withdrawal);
+export async function listAllWithdrawals(limit = 50): Promise<Withdrawal[]> {
+  return (await query<{ data: Withdrawal }>(`SELECT data FROM withdrawals ORDER BY created_at DESC LIMIT $1`, [limit])).map((r) => r.data);
 }

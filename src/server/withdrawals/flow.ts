@@ -1,5 +1,6 @@
 import 'server-only';
 import { randomUUID } from 'node:crypto';
+import { withAdvisoryLock } from '@/server/db';
 import type { Address, Hash, Hex } from 'viem';
 import { AmountError, onchainUnitsToUsdc, toScaled, usdcToOnchainUnits, fromScaled } from '@/server/offramp/amounts';
 import {
@@ -41,7 +42,7 @@ export type WithdrawalDeps = {
   provider: OffRampProvider;
   chain: {
     usdcBalanceOf(address: Address): Promise<bigint>;
-    submitAuthorization(auth: TransferAuthorization, signature: Hex, onSigned: (hash: Hash) => void): Promise<SendResult>;
+    submitAuthorization(auth: TransferAuthorization, signature: Hex, onSigned: (hash: Hash) => void | Promise<void>): Promise<SendResult>;
     txStatus(hash: Hash): Promise<'confirmed' | 'reverted' | 'pending' | 'not_found'>;
   };
   /** Solo testnet: el sandbox nunca completa el fiat, así que "pending" se muestra como enviado. */
@@ -115,7 +116,7 @@ export async function startWithdrawal(
     createdAt: now,
     updatedAt: now,
   };
-  insertWithdrawal(withdrawal);
+  await insertWithdrawal(withdrawal);
 
   // El payout se crea antes del depósito: si el proveedor lo rechaza, el usuario no movió fondos.
   let payout;
@@ -129,7 +130,7 @@ export async function startWithdrawal(
     });
   } catch (e) {
     const reason = providerErrorMessage(e);
-    updateWithdrawal(withdrawal.id, { status: 'failed', failureReason: reason });
+    await updateWithdrawal(withdrawal.id, { status: 'failed', failureReason: reason });
     throw new WithdrawalError('provider_rejected', reason, 422);
   }
 
@@ -140,7 +141,7 @@ export async function startWithdrawal(
     ttlSeconds: deps.authorizationTtlSeconds,
     nowMs: now,
   });
-  const updated = updateWithdrawal(withdrawal.id, {
+  const updated = await updateWithdrawal(withdrawal.id, {
     status: 'payout_created',
     providerPayoutId: payout.id,
     authorization,
@@ -155,12 +156,12 @@ export async function startWithdrawal(
 /** Recibe la firma del usuario, la verifica y la envía a la red desde la tesorería. */
 export async function submitDeposit(user: SessionUser, id: string, signature: Hex, deps: WithdrawalDeps) {
   return withLock(id, async () => {
-    const w = getOwned(user, id);
+    const w = await getOwned(user, id);
     if (w.status !== 'payout_created' || !w.authorization) {
       throw new WithdrawalError('invalid_state', `This withdrawal is ${w.status.replace(/_/g, ' ')}`, 409);
     }
     if (Number(w.authorization.validBefore) * 1000 <= deps.now()) {
-      updateWithdrawal(id, { status: 'failed', failureReason: 'The deposit authorization expired before it was signed' });
+      await updateWithdrawal(id, { status: 'failed', failureReason: 'The deposit authorization expired before it was signed' });
       throw new WithdrawalError('authorization_expired', 'The authorization expired. Start a new withdrawal.', 410);
     }
     if (!(await isValidAuthorizationSignature(w.authorization, signature))) {
@@ -168,14 +169,14 @@ export async function submitDeposit(user: SessionUser, id: string, signature: He
     }
 
     const before = await deps.provider.getAccount();
-    updateWithdrawal(id, { providerBalanceBefore: before.balanceUsdc });
+    await updateWithdrawal(id, { providerBalanceBefore: before.balanceUsdc });
 
-    const result = await deps.chain.submitAuthorization(w.authorization, signature, (hash) =>
+    const result = await deps.chain.submitAuthorization(w.authorization, signature, async (hash) => {
       // Igual que el faucet: el hash se guarda antes de transmitir.
-      updateWithdrawal(id, { status: 'awaiting_deposit', depositTxHash: hash, depositSubmittedAt: deps.now() }),
-    );
+      await updateWithdrawal(id, { status: 'awaiting_deposit', depositTxHash: hash, depositSubmittedAt: deps.now() });
+    });
     if (result.state === 'rejected') {
-      updateWithdrawal(id, { status: 'failed', depositTxHash: null, failureReason: `Deposit rejected: ${result.error}` });
+      await updateWithdrawal(id, { status: 'failed', depositTxHash: null, failureReason: `Deposit rejected: ${result.error}` });
       throw new WithdrawalError('deposit_rejected', 'The deposit could not be sent. No funds were moved.', 502);
     }
     return advanceLocked(id, deps);
@@ -190,7 +191,7 @@ export function advanceWithdrawal(id: string, deps: WithdrawalDeps): Promise<Wit
 }
 
 async function advanceLocked(id: string, deps: WithdrawalDeps): Promise<Withdrawal> {
-  let w = getWithdrawal(id)!;
+  let w = (await getWithdrawal(id))!;
   for (let i = 0; i < 5 && !TERMINAL.includes(w.status); i++) {
     const next = await step(w, deps);
     if (next.status === w.status && next.notice === w.notice && next.fiatStatus === w.fiatStatus) return next;
@@ -218,7 +219,7 @@ async function step(w: Withdrawal, deps: WithdrawalDeps): Promise<Withdrawal> {
       // En el simulador, el depósito on-chain se "acredita" en la cuenta simulada.
       if (isSimulated(deps.provider) && !w.depositCredited) {
         await deps.provider.simulateDeposit(w.amountUsdc);
-        w = updateWithdrawal(w.id, { depositCredited: true });
+        w = await updateWithdrawal(w.id, { depositCredited: true });
       }
       // El proveedor tiene que reflejar el depósito: se compara contra el saldo de ANTES del envío,
       // no "saldo ≥ monto" (el sandbox regala 100 USDC y daría un falso positivo).
@@ -278,19 +279,19 @@ function applyPayout(w: Withdrawal, payout: Awaited<ReturnType<OffRampProvider['
 // --------------------------------------------------------------------------- consultas
 
 export async function getUserWithdrawal(user: SessionUser, id: string, deps: WithdrawalDeps) {
-  getOwned(user, id);
+  await getOwned(user, id);
   return advanceWithdrawal(id, deps);
 }
 
 export async function listUserWithdrawals(user: SessionUser, deps: WithdrawalDeps) {
-  const list = listWithdrawals(user.id);
+  const list = await listWithdrawals(user.id);
   return Promise.all(list.map((w) => (TERMINAL.includes(w.status) ? w : advanceWithdrawal(w.id, deps))));
 }
 
 // --------------------------------------------------------------------------- helpers
 
-function getOwned(user: SessionUser, id: string): Withdrawal {
-  const w = getWithdrawal(id);
+async function getOwned(user: SessionUser, id: string): Promise<Withdrawal> {
+  const w = await getWithdrawal(id);
   if (!w || w.userId !== user.id) throw new WithdrawalError('not_found', 'Withdrawal not found', 404);
   return w;
 }
@@ -333,15 +334,10 @@ function isSimulated(p: OffRampProvider): p is SimulatedOffRampProvider {
   return typeof (p as Partial<SimulatedOffRampProvider>).simulateDeposit === 'function';
 }
 
-const g = globalThis as unknown as { __withdrawalLocks?: Map<string, Promise<unknown>> };
-const locks = (g.__withdrawalLocks ??= new Map());
-
-/** Evita que dos consultas simultáneas avancen el mismo retiro a la vez (ej. ejecutar dos veces). */
+/**
+ * Evita que dos consultas simultáneas avancen el mismo retiro a la vez (ej. ejecutar dos veces),
+ * incluso entre procesos o instancias distintas: lock de Postgres por retiro.
+ */
 function withLock<T>(id: string, fn: () => Promise<T>): Promise<T> {
-  const prev = locks.get(id) ?? Promise.resolve();
-  const run = prev.then(fn, fn);
-  const tail = run.catch(() => undefined);
-  locks.set(id, tail);
-  tail.then(() => locks.get(id) === tail && locks.delete(id));
-  return run;
+  return withAdvisoryLock(`withdrawal:${id}`, fn);
 }

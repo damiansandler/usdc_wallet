@@ -127,7 +127,8 @@ export class SimulatedMuralApi implements MuralApi {
 
   async getAccount(accountId: string): Promise<MuralAccount> {
     if (accountId !== ACCOUNT_ID) this.fail(404, MURAL_ERRORS.notFound, `Account ${accountId} not found`);
-    this.listPayouts().forEach((p) => this.advance(p)); // aplica reembolsos pendientes
+    for (const p of await this.listPayouts()) await this.advance(p); // aplica reembolsos pendientes
+    const { balanceUnits } = await this.account();
     return {
       id: ACCOUNT_ID,
       name: 'Simulated account',
@@ -135,7 +136,7 @@ export class SimulatedMuralApi implements MuralApi {
       accountDetails: {
         walletDetails: { blockchain: this.config.blockchain, walletAddress: this.config.depositAddress },
         balancesV2: [
-          { type: 'blockchain', tokenSymbol: 'USDC', exponent: 6, value: this.account().balanceUnits, blockchain: this.config.blockchain },
+          { type: 'blockchain', tokenSymbol: 'USDC', exponent: 6, value: balanceUnits, blockchain: this.config.blockchain },
         ],
       },
     };
@@ -145,7 +146,7 @@ export class SimulatedMuralApi implements MuralApi {
     // Idempotencia (header `idempotency-key`): misma clave + mismo cuerpo = misma respuesta original.
     const bodyHash = createHash('sha256').update(JSON.stringify(body)).digest('hex');
     if (idempotencyKey) {
-      const cached = this.read<{ bodyHash: string; response: MuralPayoutRequest }>(`idem:${idempotencyKey}`);
+      const cached = await this.read<{ bodyHash: string; response: MuralPayoutRequest }>(`idem:${idempotencyKey}`);
       if (cached) {
         if (cached.bodyHash !== bodyHash) {
           // UNVERIFIED: Mural no documenta qué pasa si se reusa la clave con otro cuerpo.
@@ -204,14 +205,14 @@ export class SimulatedMuralApi implements MuralApi {
       items,
       status: 'awaitingExecution',
     };
-    this.savePayout(record);
+    await this.savePayout(record);
     const response = this.render(record);
-    if (idempotencyKey) this.write(`idem:${idempotencyKey}`, { bodyHash, response });
+    if (idempotencyKey) await this.write(`idem:${idempotencyKey}`, { bodyHash, response });
     return response;
   }
 
   async executePayoutRequest(id: string, body: MuralExecutePayoutRequest): Promise<MuralPayoutRequest> {
-    const record = this.getRecord(id);
+    const record = await this.getRecord(id);
     if (record.status !== 'awaitingExecution') {
       this.fail(409, MURAL_ERRORS.invalidState, `Payout request ${id} cannot be executed (status: ${this.render(record).statusV2.type})`);
     }
@@ -237,7 +238,7 @@ export class SimulatedMuralApi implements MuralApi {
     }
 
     const totalUnits = record.items.reduce((sum, it) => sum + usdcToOnchainUnits(centsStringToUsdc(it.amountCents)), 0n);
-    const account = this.account();
+    const account = await this.account();
     if (BigInt(account.balanceUnits) < totalUnits) {
       // UNVERIFIED: forma y nombre del error de fondos insuficientes.
       this.fail(400, MURAL_ERRORS.insufficientFunds, 'Insufficient balance in source account', {
@@ -245,18 +246,18 @@ export class SimulatedMuralApi implements MuralApi {
         availableAmount: fromScaled(BigInt(account.balanceUnits), 6),
       });
     }
-    this.saveAccount({ balanceUnits: (BigInt(account.balanceUnits) - totalUnits).toString() });
+    await this.saveAccount({ balanceUnits: (BigInt(account.balanceUnits) - totalUnits).toString() });
 
     record.status = 'pending';
     record.executedAt = this.now();
     record.updatedAt = record.executedAt;
-    this.savePayout(record);
+    await this.savePayout(record);
     return this.render(record);
   }
 
   async getPayoutRequest(id: string): Promise<MuralPayoutRequest> {
-    const record = this.getRecord(id);
-    this.advance(record);
+    const record = await this.getRecord(id);
+    await this.advance(record);
     return this.render(record);
   }
 
@@ -265,7 +266,8 @@ export class SimulatedMuralApi implements MuralApi {
   /** Equivalente a `POST /api/sandbox/simulate/payin`: suma USDC a la cuenta. */
   async simulateDeposit(amountUsdc: string): Promise<void> {
     const units = usdcToOnchainUnits(amountUsdc);
-    this.saveAccount({ balanceUnits: (BigInt(this.account().balanceUnits) + units).toString() });
+    const { balanceUnits } = await this.account();
+    await this.saveAccount({ balanceUnits: (BigInt(balanceUnits) + units).toString() });
   }
 
   // ------------------------------------------------------------------ internos
@@ -301,14 +303,15 @@ export class SimulatedMuralApi implements MuralApi {
   }
 
   /** Efectos que dependen del tiempo (ej. devolver fondos de un reembolso), aplicados una sola vez. */
-  private advance(record: SimPayoutRecord) {
+  private async advance(record: SimPayoutRecord) {
     if (record.refundApplied) return;
     const refunded = record.items.filter((it) => this.fiatStatus(record, it).type === 'refunded');
     if (!refunded.length) return;
     const units = refunded.reduce((s, it) => s + usdcToOnchainUnits(centsStringToUsdc(it.amountCents)), 0n);
-    this.saveAccount({ balanceUnits: (BigInt(this.account().balanceUnits) + units).toString() });
+    const { balanceUnits } = await this.account();
+    await this.saveAccount({ balanceUnits: (BigInt(balanceUnits) + units).toString() });
     record.refundApplied = true;
-    this.savePayout(record);
+    await this.savePayout(record);
   }
 
   private render(record: SimPayoutRecord): MuralPayoutRequest {
@@ -383,34 +386,36 @@ export class SimulatedMuralApi implements MuralApi {
   }
 
   // ---- persistencia ----
-  private read<T>(key: string): T | undefined {
-    const raw = this.store.get(key);
+  private async read<T>(key: string): Promise<T | undefined> {
+    const raw = await this.store.get(key);
     return raw === undefined ? undefined : (JSON.parse(raw) as T);
   }
-  private write(key: string, value: unknown) {
-    this.store.set(key, JSON.stringify(value));
+  private async write(key: string, value: unknown) {
+    await this.store.set(key, JSON.stringify(value));
   }
-  private account(): SimAccountState {
-    const a = this.read<SimAccountState>('account');
+  private async account(): Promise<SimAccountState> {
+    const a = await this.read<SimAccountState>('account');
     if (a) return a;
     const initial = { balanceUnits: usdcToOnchainUnits(this.config.startingBalanceUsdc).toString() };
-    this.write('account', initial);
+    await this.write('account', initial);
     return initial;
   }
-  private saveAccount(a: SimAccountState) {
-    this.write('account', a);
+  private async saveAccount(a: SimAccountState) {
+    await this.write('account', a);
   }
-  private getRecord(id: string): SimPayoutRecord {
-    const r = this.read<SimPayoutRecord>(`payout:${id}`);
+  private async getRecord(id: string): Promise<SimPayoutRecord> {
+    const r = await this.read<SimPayoutRecord>(`payout:${id}`);
     if (!r) this.fail(404, MURAL_ERRORS.notFound, `Payout request ${id} not found`);
     return r;
   }
-  private savePayout(r: SimPayoutRecord) {
-    const isNew = this.store.get(`payout:${r.id}`) === undefined;
-    this.write(`payout:${r.id}`, r);
-    if (isNew) this.write('payouts', [...(this.read<string[]>('payouts') ?? []), r.id]);
+  private async savePayout(r: SimPayoutRecord) {
+    const isNew = (await this.store.get(`payout:${r.id}`)) === undefined;
+    await this.write(`payout:${r.id}`, r);
+    if (isNew) await this.write('payouts', [...((await this.read<string[]>('payouts')) ?? []), r.id]);
   }
-  private listPayouts(): SimPayoutRecord[] {
-    return (this.read<string[]>('payouts') ?? []).map((id) => this.read<SimPayoutRecord>(`payout:${id}`)!).filter(Boolean);
+  private async listPayouts(): Promise<SimPayoutRecord[]> {
+    const ids = (await this.read<string[]>('payouts')) ?? [];
+    const records = await Promise.all(ids.map((id) => this.read<SimPayoutRecord>(`payout:${id}`)));
+    return records.filter((r): r is SimPayoutRecord => !!r);
   }
 }

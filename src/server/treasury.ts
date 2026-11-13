@@ -19,6 +19,7 @@ import { polygonAmoy } from 'viem/chains';
 import { USDC_AMOY } from '@/lib/usdc';
 import { amoyTransport } from '@/lib/rpc';
 import { config } from './config';
+import { withAdvisoryLock } from './db';
 import {
   TRANSFER_WITH_AUTHORIZATION_ABI,
   transferWithAuthorizationArgs,
@@ -49,12 +50,10 @@ export async function treasuryBalances() {
   return { address, usdc, pol };
 }
 
-// Los envíos de la tesorería se hacen de a uno, para que cada uno tome el nonce siguiente sin choques.
-const g = globalThis as unknown as { __treasuryQueue?: Promise<unknown> };
+// Los envíos de la tesorería se hacen de a uno (aun con varias instancias), para que cada uno
+// tome el nonce siguiente sin choques. Lock de Postgres compartido entre procesos.
 function serialized<T>(fn: () => Promise<T>): Promise<T> {
-  const run = (g.__treasuryQueue ?? Promise.resolve()).then(fn, fn);
-  g.__treasuryQueue = run.catch(() => undefined);
-  return run;
+  return withAdvisoryLock('treasury-tx', fn);
 }
 
 export type SendResult =
@@ -66,7 +65,7 @@ export type SendResult =
   | { state: 'rejected'; hash: Hash | null; error: string };
 
 /** Transfiere USDC desde la tesorería. Ver `sendTreasuryTx`. */
-export function sendUsdc(to: Address, amount: bigint, onSigned: (hash: Hash) => void): Promise<SendResult> {
+export function sendUsdc(to: Address, amount: bigint, onSigned: (hash: Hash) => void | Promise<void>): Promise<SendResult> {
   return sendTreasuryTx(encodeFunctionData({ abi: erc20Abi, functionName: 'transfer', args: [to, amount] }), onSigned);
 }
 
@@ -77,7 +76,7 @@ export function sendUsdc(to: Address, amount: bigint, onSigned: (hash: Hash) => 
 export function submitTransferWithAuthorization(
   auth: TransferAuthorization,
   signature: Hex,
-  onSigned: (hash: Hash) => void,
+  onSigned: (hash: Hash) => void | Promise<void>,
 ): Promise<SendResult> {
   return sendTreasuryTx(
     encodeFunctionData({
@@ -94,7 +93,7 @@ export function submitTransferWithAuthorization(
  * El hash se calcula ANTES de transmitir y se entrega vía `onSigned`, para poder
  * guardarlo aunque el RPC tarde o se corte.
  */
-function sendTreasuryTx(data: Hex, onSigned: (hash: Hash) => void): Promise<SendResult> {
+function sendTreasuryTx(data: Hex, onSigned: (hash: Hash) => void | Promise<void>): Promise<SendResult> {
   return serialized(async () => {
     const wallet = createWalletClient({ account: account(), chain: polygonAmoy, transport: amoyTransport() });
 
@@ -111,7 +110,8 @@ function sendTreasuryTx(data: Hex, onSigned: (hash: Hash) => void): Promise<Send
     }
 
     const hash = keccak256(raw);
-    onSigned(hash);
+    // Se espera a que el hash quede guardado antes de transmitir.
+    await onSigned(hash);
 
     try {
       await wallet.sendRawTransaction({ serializedTransaction: raw });

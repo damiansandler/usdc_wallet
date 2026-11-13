@@ -44,7 +44,7 @@ export async function activityFor(user: SessionUser, limit: number): Promise<Act
 
   if (!user.isAdmin) {
     await reconcilePending(user.id);
-    for (const d of userDrips(user.id, limit)) {
+    for (const d of await userDrips(user.id, limit)) {
       if (d.status === 'failed') continue;
       items.push({
         id: `drip_${d.id}`,
@@ -76,7 +76,7 @@ export async function activityFor(user: SessionUser, limit: number): Promise<Act
     }
   } else {
     await reconcilePending();
-    for (const d of recentDrips(limit * 3)) {
+    for (const d of await recentDrips(limit * 3)) {
       if (d.status === 'failed') continue;
       items.push({
         id: `drip_${d.id}`,
@@ -89,7 +89,7 @@ export async function activityFor(user: SessionUser, limit: number): Promise<Act
       });
     }
     const treasury = treasuryAddress().toLowerCase();
-    for (const w of listAllWithdrawals(limit * 3)) {
+    for (const w of await listAllWithdrawals(limit * 3)) {
       if (!w.depositTxHash || w.depositAddress.toLowerCase() !== treasury) continue;
       items.push({
         id: `wd_${w.id}`,
