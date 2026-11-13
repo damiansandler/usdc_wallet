@@ -9,51 +9,53 @@ import { ApiError, useApi, type FaucetStatus } from '@/lib/api';
 import { AddFundsSheet } from './add-funds';
 import { CashOutSheet } from './cash-out';
 import { SignInScreen } from './sign-in';
+import { APP_NAME } from '@/lib/brand';
 
 const EXPLORER = 'https://amoy.polygonscan.com';
 
-export default function WalletApp() {
+export type AppView = 'home' | 'transactions';
+
+export default function WalletApp({ view = 'home' }: { view?: AppView }) {
   const { ready, authenticated, user, logout } = usePrivy();
   const { wallets, ready: walletsReady } = useWallets();
   const embedded = wallets.find((w) => w.walletClientType === 'privy');
   const address = embedded?.address as Address | undefined;
 
-  // Sin sesión: pantalla de ingreso a ancho completo (fuera de la columna de la wallet).
+  // Sin sesión: pantalla de ingreso a ancho completo.
   if (ready && !authenticated) return <SignInScreen />;
-
-  return (
-    <main className="w-full max-w-md min-h-screen bg-slate-50 flex flex-col border-x border-slate-200/80 relative px-5 pt-safe pb-safe shadow-xl overflow-x-hidden">
-      <div className="absolute -top-24 left-1/2 -translate-x-1/2 w-80 h-64 bg-blue-500/5 rounded-full blur-[100px] pointer-events-none" />
-      {!ready ? (
-        <CenteredNote>Loading…</CenteredNote>
-      ) : !walletsReady || !address ? (
-        <CenteredNote>Creating your wallet…</CenteredNote>
-      ) : (
-        <WalletScreen address={address} email={user?.email?.address ?? ''} onLogout={logout} />
-      )}
-    </main>
-  );
+  if (!ready) return <CenteredNote>Loading…</CenteredNote>;
+  if (!walletsReady || !address) return <CenteredNote>Creating your wallet…</CenteredNote>;
+  return <AppShell view={view} address={address} email={user?.email?.address ?? ''} onLogout={logout} />;
 }
 
 function CenteredNote({ children }: { children: React.ReactNode }) {
-  return <div className="flex-1 flex items-center justify-center text-sm text-slate-500">{children}</div>;
+  return <div className="w-full min-h-screen flex items-center justify-center text-sm text-slate-500 bg-slate-50">{children}</div>;
 }
 
-/* --------------------------------- Wallet --------------------------------- */
+/* --------------------------------- Layout --------------------------------- */
 
-function WalletScreen({ address, email, onLogout }: { address: Address; email: string; onLogout: () => void }) {
-  const [balance, setBalance] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [syncing, setSyncing] = useState(false);
-  const { toast, showToast } = useToast();
+const NAV: { view: AppView; href: string; label: string; icon: (p: IconProps) => React.ReactNode }[] = [
+  { view: 'home', href: '/', label: 'Home', icon: HomeIcon },
+  { view: 'transactions', href: '/transactions', label: 'Transactions', icon: ListIcon },
+];
+
+/**
+ * Estructura de la app: menú lateral (escritorio), barra superior con la cuenta y el contenido.
+ * En celular el menú lateral se reemplaza por una barra inferior.
+ */
+function AppShell({ view, address, email, onLogout }: { view: AppView; address: Address; email: string; onLogout: () => void }) {
   const api = useApi();
+  const { toast, showToast } = useToast();
+  const [balance, setBalance] = useState<string | null>(null);
+  const [balanceError, setBalanceError] = useState<string | null>(null);
+  const [syncing, setSyncing] = useState(false);
   const [faucet, setFaucet] = useState<FaucetStatus | null>(null);
   const [faucetError, setFaucetError] = useState<string | null>(null);
-  const [sendOpen, setSendOpen] = useState(false);
-  const [addOpen, setAddOpen] = useState(false);
-  /** Se incrementa para recargar "Last transactions" después de un movimiento. */
+  const [sheet, setSheet] = useState<'add' | 'send' | 'wallet' | null>(null);
+  /** Se incrementa para recargar los movimientos después de un cambio. */
   const [activityKey, setActivityKey] = useState(0);
-  const canSend = !!faucet && !faucet.isAdmin;
+  const isAdmin = !!faucet?.isAdmin;
+  const canTransact = !!faucet && !faucet.isAdmin;
 
   const loadFaucet = useCallback(
     () =>
@@ -65,7 +67,6 @@ function WalletScreen({ address, email, onLogout }: { address: Address; email: s
         .catch((e: unknown) => setFaucetError(e instanceof Error ? e.message : 'Faucet unavailable')),
     [api],
   );
-
   useEffect(() => {
     loadFaucet();
   }, [loadFaucet]);
@@ -73,13 +74,13 @@ function WalletScreen({ address, email, onLogout }: { address: Address; email: s
   const sync = useCallback(
     async (notify: boolean) => {
       setSyncing(true);
-      setError(null);
+      setBalanceError(null);
       try {
         const value = await getUsdcBalance(address);
         setBalance(value);
         if (notify) showToast(`Balance updated: ${formatUsdc(value)} USDC`);
       } catch {
-        setError('Could not read the balance from Polygon Amoy.');
+        setBalanceError('Could not read the balance from Polygon Amoy.');
       } finally {
         setSyncing(false);
       }
@@ -87,12 +88,11 @@ function WalletScreen({ address, email, onLogout }: { address: Address; email: s
     [address, showToast],
   );
 
-  // Carga inicial del balance (sin toast).
   useEffect(() => {
     let cancelled = false;
     getUsdcBalance(address)
       .then((value) => !cancelled && setBalance(value))
-      .catch(() => !cancelled && setError('Could not read the balance from Polygon Amoy.'));
+      .catch(() => !cancelled && setBalanceError('Could not read the balance from Polygon Amoy.'));
     return () => {
       cancelled = true;
     };
@@ -109,146 +109,256 @@ function WalletScreen({ address, email, onLogout }: { address: Address; email: s
     }
   }, [address, showToast]);
 
+  const afterMovement = () => {
+    sync(false);
+    setActivityKey((k) => k + 1);
+  };
+
   return (
-    <>
-      <div className="flex-1 flex flex-col gap-4">
-        <Header email={email} isAdmin={!!faucet?.isAdmin} onLogout={onLogout} />
-        <AddressCard address={address} onCopy={copyAddress} />
-
-        {/* Hero balance */}
-        <section className="glass-card rounded-3xl p-6 border border-slate-200 shadow-glow-blue relative overflow-hidden text-center">
-          <div className="absolute -top-12 -right-12 w-40 h-40 bg-blue-500/10 rounded-full blur-2xl pointer-events-none" />
-          <div className="absolute -bottom-10 -left-10 w-36 h-36 bg-emerald-500/10 rounded-full blur-2xl pointer-events-none" />
-          <div className="relative z-10">
-            <div className="my-3 flex items-baseline justify-center gap-2.5">
-              <span className="text-7xl font-extrabold tracking-tighter text-slate-900 tabular-nums">
-                {balance === null ? '—' : formatUsdc(balance)}
-              </span>
-              <span className="text-3xl font-extrabold text-usdc tracking-tight">USDC</span>
-            </div>
-            {error && <p className="text-xs font-medium text-rose-600">{error}</p>}
-
-            <div className={`grid gap-3 mt-6 ${canSend ? 'grid-cols-3' : 'grid-cols-2'}`}>
-              {/* Add funds solo para usuarios: la cuenta admin es la tesorería. */}
-              {canSend && (
-                <button
-                  type="button"
-                  onClick={() => setAddOpen(true)}
-                  title="Buy USDC with a card"
-                  className="py-3.5 px-2 rounded-2xl bg-usdc hover:brightness-110 text-white text-sm font-bold flex items-center justify-center gap-1.5 border border-usdc shadow-lg transition-all active:scale-[0.97]"
-                >
-                  <span className="w-5 h-5 rounded-full bg-white/15 flex items-center justify-center text-sm leading-none">+</span>
-                  <span className="whitespace-nowrap">Add funds</span>
-                </button>
-              )}
-              <button
-                type="button"
-                disabled={!canSend}
-                onClick={() => setSendOpen(true)}
-                title={faucet?.isAdmin ? 'The treasury account cannot cash out' : 'Cash out to Colombian pesos (Bre-B)'}
-                className="py-3.5 px-2 rounded-2xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-bold flex items-center justify-center gap-1.5 border border-slate-900 shadow-lg transition-all active:scale-[0.97] hover:shadow-slate-900/20 disabled:opacity-40 disabled:cursor-not-allowed"
-              >
-                <span className="w-5 h-5 rounded-full bg-white/10 flex items-center justify-center">
-                  <ArrowUpRight className="w-3 h-3" />
-                </span>
-                <span>Send</span>
-              </button>
-              <button
-                type="button"
-                onClick={copyAddress}
-                className="py-3.5 px-2 rounded-2xl bg-white hover:bg-slate-50 text-slate-900 text-sm font-bold flex items-center justify-center gap-1.5 transition-all active:scale-[0.97] shadow-sm hover:shadow border-2 border-slate-200"
-              >
-                <span className="w-5 h-5 rounded-full bg-slate-100 flex items-center justify-center">
-                  <ArrowDownLeft className="w-3 h-3 text-slate-800" />
-                </span>
-                <span>Receive</span>
-              </button>
-            </div>
-
-            <div className="mt-3 pt-3 border-t border-slate-100 flex items-center justify-center">
-              <button
-                type="button"
-                onClick={() => sync(true)}
-                disabled={syncing}
-                className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-slate-50 hover:bg-slate-100 text-slate-600 hover:text-slate-900 text-xs font-semibold transition-all border border-slate-200/80 active:scale-95 shadow-sm disabled:opacity-60"
-              >
-                <RefreshIcon className={`w-3.5 h-3.5 text-slate-500 ${syncing ? 'animate-spin' : ''}`} />
-                <span>{syncing ? 'Syncing…' : 'Sync Live Balance'}</span>
-              </button>
-            </div>
-          </div>
-        </section>
-
-        {/* El faucet es solo para usuarios: la cuenta admin gestiona la tesorería desde /admin. */}
-        {(faucet ? !faucet.isAdmin : !!faucetError) && (
-        <FaucetCard
-          status={faucet}
-          error={faucetError}
-          request={() => api<{ txHash: `0x${string}`; amount: string }>('/api/faucet', { method: 'POST' })}
-          onSettled={async () => {
-            await sync(false);
-            loadFaucet();
-            setActivityKey((k) => k + 1);
-          }}
-          showToast={showToast}
-        />
-        )}
-
-
-        {/* Explorer */}
-        <a
-          href={`${EXPLORER}/address/${address}`}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="group flex items-center justify-between p-3.5 rounded-2xl bg-white hover:bg-slate-50 border border-slate-200/90 shadow-sm transition-all duration-200 active:scale-[0.99]"
-        >
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-slate-900 text-white flex items-center justify-center shrink-0 shadow-sm group-hover:scale-105 transition-transform">
-              <EyeIcon className="w-4 h-4" />
-            </div>
-            <div className="text-left">
-              <div className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
-                <span>View on Polygonscan</span>
-                <ArrowUpRight className="w-3 h-3 text-slate-400 group-hover:text-slate-900 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
-              </div>
-              <p className="text-[11px] text-slate-500 font-mono font-medium">amoy.polygonscan.com</p>
-            </div>
-          </div>
-          <span className="text-xs font-bold text-slate-700 group-hover:text-slate-900 px-2.5 py-1 rounded-lg bg-slate-100 group-hover:bg-slate-200/80 transition-colors">
-            Explore →
+    <div className="w-full min-h-screen bg-slate-50 lg:pl-64">
+      {/* Menú lateral (escritorio) */}
+      <aside className="hidden lg:flex fixed inset-y-0 left-0 w-64 flex-col bg-white border-r border-slate-200/80 px-5 py-6">
+        <Link href="/" className="flex items-center gap-2.5 px-2">
+          <span className="w-9 h-9 rounded-xl bg-slate-900 flex items-center justify-center shadow-sm">
+            <HexIcon className="w-[18px] h-[18px] text-emerald-400" />
           </span>
-        </a>
+          <span className="text-base font-bold tracking-tight text-slate-900">{APP_NAME}</span>
+        </Link>
+        <div className="mt-6 mb-4 h-px bg-slate-100" />
+        <nav className="flex flex-col gap-1">
+          {NAV.map((item) => {
+            const active = item.view === view;
+            const Icon = item.icon;
+            return (
+              <Link
+                key={item.view}
+                href={item.href}
+                aria-current={active ? 'page' : undefined}
+                className={`flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold transition-colors ${
+                  active ? 'bg-slate-100 text-slate-900' : 'text-slate-500 hover:bg-slate-50 hover:text-slate-900'
+                }`}
+              >
+                <Icon className="w-[18px] h-[18px]" />
+                {item.label}
+              </Link>
+            );
+          })}
+        </nav>
+        <div className="mt-auto px-2">
+          <NetworkBadge />
+        </div>
+      </aside>
 
-        <LastTransactions refreshKey={activityKey} />
-      </div>
+      {/* Barra superior */}
+      <header className="sticky top-0 z-30 flex items-center justify-between gap-3 px-5 lg:px-10 pt-safe lg:pt-6 pb-3 bg-slate-50/85 backdrop-blur">
+        <Link href="/" className="lg:hidden flex items-center gap-2">
+          <span className="w-8 h-8 rounded-lg bg-slate-900 flex items-center justify-center">
+            <HexIcon className="w-4 h-4 text-emerald-400" />
+          </span>
+          <span className="text-sm font-bold tracking-tight text-slate-900">{APP_NAME}</span>
+        </Link>
+        <span className="hidden lg:block" />
+        <AccountMenu email={email} isAdmin={isAdmin} onManageWallet={() => setSheet('wallet')} onLogout={onLogout} />
+      </header>
 
-      {addOpen && (
+      {/* Contenido */}
+      <main className="mx-auto w-full max-w-3xl px-5 lg:px-10 pt-2 lg:pt-6 pb-28 lg:pb-12 flex flex-col gap-5">
+        {view === 'home' ? (
+          <>
+            <BalanceCard
+              balance={balance}
+              error={balanceError}
+              syncing={syncing}
+              isAdmin={isAdmin}
+              canTransact={canTransact}
+              onSync={() => sync(true)}
+              onDeposit={() => setSheet('add')}
+              onSend={() => setSheet('send')}
+              onReceive={() => setSheet('wallet')}
+            />
+            <TransactionList title="Last transactions" limit={3} refreshKey={activityKey} viewAllHref="/transactions" />
+          </>
+        ) : (
+          <>
+            <h1 className="text-2xl font-semibold tracking-tight text-slate-900">Transactions</h1>
+            <TransactionList title="All transactions" limit={50} refreshKey={activityKey} />
+          </>
+        )}
+      </main>
+
+      {/* Navegación inferior (celular) */}
+      <nav className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur border-t border-slate-200 pb-safe pt-2 px-6 flex justify-around">
+        {NAV.map((item) => {
+          const active = item.view === view;
+          const Icon = item.icon;
+          return (
+            <Link
+              key={item.view}
+              href={item.href}
+              aria-current={active ? 'page' : undefined}
+              className={`flex flex-col items-center gap-0.5 px-4 py-1 text-[11px] font-semibold ${active ? 'text-slate-900' : 'text-slate-400'}`}
+            >
+              <Icon className="w-5 h-5" />
+              {item.label}
+            </Link>
+          );
+        })}
+      </nav>
+
+      {sheet === 'wallet' && (
+        <ManageWalletDialog
+          address={address}
+          isAdmin={isAdmin}
+          onCopy={copyAddress}
+          onClose={() => setSheet(null)}
+          faucet={
+            (faucet ? !faucet.isAdmin : !!faucetError) ? (
+              <FaucetCard
+                status={faucet}
+                error={faucetError}
+                request={() => api<{ txHash: `0x${string}`; amount: string }>('/api/faucet', { method: 'POST' })}
+                onSettled={async () => {
+                  await sync(false);
+                  loadFaucet();
+                  setActivityKey((k) => k + 1);
+                }}
+                showToast={showToast}
+              />
+            ) : null
+          }
+        />
+      )}
+      {sheet === 'add' && (
         <AddFundsSheet
           onClose={() => {
-            setAddOpen(false);
-            sync(false);
-            setActivityKey((k) => k + 1);
+            setSheet(null);
+            afterMovement();
           }}
         />
       )}
-
-      {sendOpen && (
+      {sheet === 'send' && (
         <CashOutSheet
           balance={balance}
           onClose={() => {
-            setSendOpen(false);
-            sync(false);
-            setActivityKey((k) => k + 1);
+            setSheet(null);
+            afterMovement();
           }}
         />
       )}
 
       <Toast message={toast} />
-    </>
+    </div>
   );
 }
 
-function Header({ email, isAdmin, onLogout }: { email: string; isAdmin: boolean; onLogout: () => void }) {
+/* ------------------------------ Saldo y acciones ----------------------------- */
+
+function BalanceCard(props: {
+  balance: string | null;
+  error: string | null;
+  syncing: boolean;
+  isAdmin: boolean;
+  canTransact: boolean;
+  onSync: () => void;
+  onDeposit: () => void;
+  onSend: () => void;
+  onReceive: () => void;
+}) {
+  const disabledTitle = 'The treasury account cannot deposit or send';
+  return (
+    <section className="relative overflow-hidden rounded-3xl bg-white border border-slate-200/80 shadow-glow-blue px-6 py-8 lg:px-10 lg:py-10">
+      <div className="pointer-events-none absolute -top-24 -left-16 w-72 h-72 rounded-full bg-usdc/10 blur-3xl" />
+      <div className="pointer-events-none absolute -bottom-24 right-0 w-64 h-64 rounded-full bg-emerald-400/10 blur-3xl" />
+      <div className="relative flex flex-col lg:flex-row lg:items-center lg:justify-between gap-8">
+        <div className="text-center lg:text-left">
+          <div className="flex items-center justify-center lg:justify-start gap-2">
+            <span className="text-sm font-semibold text-slate-500">Balance · USDC</span>
+            <button
+              type="button"
+              onClick={props.onSync}
+              disabled={props.syncing}
+              title="Sync live balance"
+              aria-label="Sync live balance"
+              className="w-6 h-6 rounded-full inline-flex items-center justify-center text-slate-400 hover:text-slate-900 hover:bg-slate-100 transition-colors disabled:opacity-60"
+            >
+              <RefreshIcon className={`w-3.5 h-3.5 ${props.syncing ? 'animate-spin' : ''}`} />
+            </button>
+            {props.isAdmin && (
+              <Link
+                href="/admin"
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-900 text-white text-[10px] font-bold uppercase tracking-wider hover:bg-slate-700"
+              >
+                <ShieldIcon className="w-3 h-3 text-emerald-400" />
+                Admin
+              </Link>
+            )}
+          </div>
+          <p className="mt-2 text-5xl lg:text-6xl font-semibold tracking-tight text-slate-900 tabular-nums">
+            {props.balance === null ? '—' : `$${formatBalance(props.balance)}`}
+          </p>
+          {props.error && <p className="mt-2 text-xs font-medium text-rose-600">{props.error}</p>}
+        </div>
+
+        <div className="flex items-start justify-center gap-6 lg:gap-8">
+          <ActionButton label="Deposit" onClick={props.onDeposit} disabled={!props.canTransact} title={props.canTransact ? 'Add funds with a card' : disabledTitle} primary>
+            <ArrowDown className="w-5 h-5" />
+          </ActionButton>
+          <ActionButton label="Send" onClick={props.onSend} disabled={!props.canTransact} title={props.canTransact ? 'Cash out to Colombian pesos (Bre-B)' : disabledTitle}>
+            <ArrowUpRight className="w-5 h-5" />
+          </ActionButton>
+          <ActionButton label="Receive" onClick={props.onReceive} title="Show your wallet address">
+            <QrIcon className="w-5 h-5" />
+          </ActionButton>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function ActionButton({
+  label,
+  onClick,
+  disabled,
+  title,
+  primary,
+  children,
+}: {
+  label: string;
+  onClick: () => void;
+  disabled?: boolean;
+  title?: string;
+  primary?: boolean;
+  children: React.ReactNode;
+}) {
+  return (
+    <button type="button" onClick={onClick} disabled={disabled} title={title} className="group flex flex-col items-center gap-2 disabled:cursor-not-allowed">
+      <span
+        className={`w-14 h-14 rounded-full flex items-center justify-center transition-all group-active:scale-95 group-disabled:opacity-40 ${
+          primary
+            ? 'bg-slate-900 text-white shadow-lg shadow-slate-900/15 group-hover:bg-slate-800'
+            : 'bg-white text-slate-900 border border-slate-200 shadow-sm group-hover:border-slate-300 group-hover:bg-slate-50'
+        }`}
+      >
+        {children}
+      </span>
+      <span className="text-xs font-semibold text-slate-600 group-disabled:opacity-50">{label}</span>
+    </button>
+  );
+}
+
+/* --------------------------------- Cuenta --------------------------------- */
+
+function AccountMenu({
+  email,
+  isAdmin,
+  onManageWallet,
+  onLogout,
+}: {
+  email: string;
+  isAdmin: boolean;
+  onManageWallet: () => void;
+  onLogout: () => void;
+}) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
 
@@ -257,122 +367,177 @@ function Header({ email, isAdmin, onLogout }: { email: string; isAdmin: boolean;
     const onClick = (e: MouseEvent) => {
       if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
     };
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
     document.addEventListener('click', onClick);
-    return () => document.removeEventListener('click', onClick);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('click', onClick);
+      document.removeEventListener('keydown', onKey);
+    };
   }, [open]);
 
-  return (
-    <header className="relative flex items-center justify-between z-30 pt-1 pb-1">
-      <div className="flex items-center gap-2">
-        <span className="text-sm font-semibold tracking-tight text-slate-900">Wallet</span>
-        {isAdmin && (
-          <Link
-            href="/admin"
-            title="Open the treasury admin"
-            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-900 text-white text-[10px] font-bold uppercase tracking-wider hover:bg-slate-700 transition-colors"
-          >
-            <ShieldIcon className="w-3 h-3 text-emerald-400" />
-            Admin
-          </Link>
-        )}
-      </div>
-      <div className="relative" ref={ref}>
-        <button
-          type="button"
-          aria-haspopup="true"
-          aria-expanded={open}
-          onClick={() => setOpen((v) => !v)}
-          className="flex items-center gap-2 p-1 pl-1.5 pr-2 rounded-full bg-white hover:bg-slate-100 border border-slate-200 shadow-card-subtle transition-all active:scale-95 duration-150"
-        >
-          <span className="relative">
-            <span className="w-7 h-7 rounded-full bg-slate-900 flex items-center justify-center text-white text-[11px] font-semibold tracking-wider">
-              {initials(email)}
-            </span>
-            <span className="absolute bottom-0 right-0 w-2 h-2 bg-emerald-500 border-2 border-white rounded-full" />
-          </span>
-          <ChevronDown className={`w-3.5 h-3.5 text-slate-500 transition-transform duration-200 ${open ? 'rotate-180' : ''}`} />
-        </button>
+  const item = 'w-full flex items-center gap-3 px-3 py-2.5 text-sm font-medium rounded-xl transition-colors text-left';
 
-        {open && (
-          <div role="menu" className="absolute right-0 mt-2 w-64 rounded-2xl bg-white border border-slate-200 shadow-popover p-2 z-50">
-            <div className="px-3 py-2.5 border-b border-slate-100">
-              <p className="text-[11px] font-medium text-slate-400 uppercase tracking-wider mb-1">Account</p>
-              <p className="text-xs font-semibold text-slate-900 truncate">{email}</p>
-              <div className="mt-2 flex items-center gap-1.5">
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-50 border border-slate-200 text-[10px] text-slate-600 font-mono">
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                  Polygon Amoy
-                </span>
-              </div>
-            </div>
-            <div className="pt-1">
-              {isAdmin && (
-                <Link
-                  href="/admin"
-                  role="menuitem"
-                  className="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 rounded-xl transition-colors"
-                >
-                  <ShieldIcon className="w-3.5 h-3.5 text-slate-500" />
-                  <span>Admin · Treasury</span>
-                </Link>
-              )}
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  setOpen(false);
-                  onLogout();
-                }}
-                className="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-rose-600 hover:bg-rose-50 rounded-xl transition-colors text-left"
-              >
-                <LogoutIcon className="w-3.5 h-3.5 text-rose-500" />
-                <span>Sign Out</span>
-              </button>
+  return (
+    <div className="relative" ref={ref}>
+      <button
+        type="button"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+        className="flex items-center gap-2.5 pl-1.5 pr-3 py-1.5 rounded-full bg-white hover:bg-slate-50 border border-slate-200 shadow-card-subtle transition-all active:scale-[0.98]"
+      >
+        <span className="w-8 h-8 rounded-full bg-slate-900 flex items-center justify-center text-white text-[11px] font-semibold tracking-wider">{initials(email)}</span>
+        <span className="hidden sm:flex flex-col items-start leading-tight">
+          <span className="text-[10px] font-medium text-slate-400">{isAdmin ? 'Admin · Treasury' : 'Personal'}</span>
+          <span className="text-xs font-semibold text-slate-900 max-w-[180px] truncate">{email}</span>
+        </span>
+        <ChevronDown className={`w-4 h-4 text-slate-500 transition-transform duration-200 ${open ? 'rotate-180' : ''}`} />
+      </button>
+
+      {open && (
+        <div role="menu" className="absolute right-0 mt-2 w-72 rounded-2xl bg-white border border-slate-200 shadow-popover p-2 z-50 animate-[fade-up_0.15s_ease-out]">
+          <div className="px-3 pt-2 pb-3">
+            <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Account</p>
+            <div className="mt-2 flex items-center justify-between gap-2 rounded-xl bg-slate-50 px-3 py-2.5">
+              <span className="text-sm font-semibold text-slate-900 truncate">{email}</span>
+              <span className="shrink-0 px-2 py-0.5 rounded-full bg-usdc/10 text-usdc text-[10px] font-bold">{isAdmin ? 'Admin' : 'Personal'}</span>
             </div>
           </div>
-        )}
-      </div>
-    </header>
+          <div className="h-px bg-slate-100 mx-2" />
+          <div className="py-1">
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                setOpen(false);
+                onManageWallet();
+              }}
+              className={`${item} text-slate-700 hover:bg-slate-50`}
+            >
+              <WalletIcon className="w-4 h-4 text-slate-500" />
+              Manage wallet
+            </button>
+            {isAdmin && (
+              <Link href="/admin" role="menuitem" className={`${item} text-slate-700 hover:bg-slate-50`}>
+                <ShieldIcon className="w-4 h-4 text-slate-500" />
+                Admin · Treasury
+              </Link>
+            )}
+          </div>
+          <div className="h-px bg-slate-100 mx-2" />
+          <div className="pt-1">
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                setOpen(false);
+                onLogout();
+              }}
+              className={`${item} text-rose-600 hover:bg-rose-50`}
+            >
+              <LogoutIcon className="w-4 h-4 text-rose-500" />
+              Log out
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
   );
 }
 
-function AddressCard({ address, onCopy }: { address: Address; onCopy: () => Promise<boolean> }) {
+/** Dirección de la wallet, Polygonscan y faucet de prueba. Se abre desde el menú de la cuenta o Receive. */
+function ManageWalletDialog({
+  address,
+  isAdmin,
+  onCopy,
+  onClose,
+  faucet,
+}: {
+  address: Address;
+  isAdmin: boolean;
+  onCopy: () => Promise<boolean>;
+  onClose: () => void;
+  faucet: React.ReactNode;
+}) {
   const [copied, setCopied] = useState(false);
 
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [onClose]);
+
   return (
-    <section className="glass-card rounded-2xl p-3.5 border border-slate-200 relative">
-      <div className="flex items-center justify-between mb-2.5">
-        <span className="text-[11px] font-bold tracking-wider text-slate-500 uppercase">Wallet Address</span>
-        <NetworkBadge />
-      </div>
-      <div className="flex items-center justify-between gap-3 bg-white rounded-xl p-3 border border-slate-200/90 shadow-sm">
-        <div className="flex items-center gap-3 overflow-hidden">
-          <div className="w-8 h-8 rounded-lg bg-slate-900 text-white flex items-center justify-center shrink-0 shadow-sm">
-            <HexIcon className="w-4 h-4 text-emerald-400" />
-          </div>
-          <div className="flex flex-col">
-            <span className="font-mono text-xs text-slate-900 font-semibold tracking-tight" title={address}>
-              {shortAddress(address)}
-            </span>
-            <span className="text-[10px] text-slate-400 font-medium">Connected • Active</span>
-          </div>
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/40 backdrop-blur-[2px] p-0 sm:p-6" onClick={onClose}>
+      <div
+        role="dialog"
+        aria-modal
+        aria-label="Manage wallet"
+        onClick={(e) => e.stopPropagation()}
+        className="w-full sm:max-w-md max-h-[92vh] overflow-y-auto rounded-t-3xl sm:rounded-3xl bg-white shadow-2xl p-6 pb-safe sm:pb-6 animate-[fade-up_0.2s_ease-out]"
+      >
+        <div className="flex items-center justify-between">
+          <h2 className="text-lg font-semibold tracking-tight text-slate-900">Manage wallet</h2>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close"
+            className="w-9 h-9 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 inline-flex items-center justify-center"
+          >
+            ✕
+          </button>
         </div>
-        <button
-          type="button"
-          title="Copy address"
-          onClick={async () => {
-            if (await onCopy()) {
-              setCopied(true);
-              setTimeout(() => setCopied(false), 1500);
-            }
-          }}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-200 active:scale-95 transition-all shadow-sm shrink-0"
-        >
-          <CopyIcon className="w-3.5 h-3.5 text-slate-600" />
-          <span>{copied ? 'Copied' : 'Copy'}</span>
-        </button>
+
+        <section className="mt-5 rounded-2xl border border-slate-200 p-4">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-semibold text-slate-500">Wallet address</span>
+            <NetworkBadge />
+          </div>
+          <p className="mt-3 font-mono text-sm font-semibold text-slate-900 break-all leading-relaxed">{address}</p>
+          <p className="mt-1 text-[11px] text-slate-400">Only send USDC on Polygon to this address.</p>
+          <div className="mt-4 grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={async () => {
+                if (await onCopy()) {
+                  setCopied(true);
+                  setTimeout(() => setCopied(false), 1500);
+                }
+              }}
+              className="h-11 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-bold inline-flex items-center justify-center gap-2 active:scale-[0.98] transition-all"
+            >
+              {copied ? <CheckIcon className="w-4 h-4 text-emerald-400" /> : <CopyIcon className="w-4 h-4" />}
+              {copied ? 'Copied' : 'Copy'}
+            </button>
+            <a
+              href={`${EXPLORER}/address/${address}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="h-11 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-900 text-sm font-bold inline-flex items-center justify-center gap-1.5 active:scale-[0.98] transition-all"
+            >
+              Polygonscan
+              <ArrowUpRight className="w-3.5 h-3.5 text-slate-500" />
+            </a>
+          </div>
+        </section>
+
+        {faucet && <div className="mt-4">{faucet}</div>}
+
+        {isAdmin && (
+          <Link
+            href="/admin"
+            className="mt-4 flex items-center justify-between rounded-2xl border border-slate-200 px-4 py-3 text-sm font-semibold text-slate-900 hover:bg-slate-50"
+          >
+            <span className="flex items-center gap-2">
+              <ShieldIcon className="w-4 h-4 text-slate-500" />
+              Treasury admin
+            </span>
+            <ArrowUpRight className="w-4 h-4 text-slate-400" />
+          </Link>
+        )}
       </div>
-    </section>
+    </div>
   );
 }
 
@@ -558,8 +723,8 @@ const ACTIVITY_STATUS: Record<ActivityItem['status'], { label: string; dot: stri
   failed: { label: 'Failed', dot: 'bg-rose-500' },
 };
 
-/** Últimos 3 movimientos: Deposit (entra USDC) y Transfer (sale USDC). */
-function LastTransactions({ refreshKey }: { refreshKey: number }) {
+/** Movimientos: Deposit (entra USDC) y Transfer (sale USDC). */
+function TransactionList({ title, limit, refreshKey, viewAllHref }: { title: string; limit: number; refreshKey: number; viewAllHref?: string }) {
   const api = useApi();
   const [items, setItems] = useState<ActivityItem[] | null>(null);
   const [error, setError] = useState(false);
@@ -568,7 +733,7 @@ function LastTransactions({ refreshKey }: { refreshKey: number }) {
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const load = () =>
-      api<{ items: ActivityItem[] }>('/api/activity?limit=3')
+      api<{ items: ActivityItem[] }>(`/api/activity?limit=${limit}`)
         .then((r) => {
           if (cancelled) return;
           setItems(r.items);
@@ -582,12 +747,17 @@ function LastTransactions({ refreshKey }: { refreshKey: number }) {
       cancelled = true;
       if (timer) clearTimeout(timer);
     };
-  }, [api, refreshKey]);
+  }, [api, refreshKey, limit]);
 
   return (
-    <section className="rounded-2xl bg-white border border-slate-200/90 p-4 shadow-sm">
+    <section className="rounded-3xl bg-white border border-slate-200/80 px-6 py-5 lg:px-8 lg:py-6">
       <div className="flex items-center justify-between mb-3">
-        <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Last transactions</span>
+        <h2 className="text-base font-semibold tracking-tight text-slate-900">{title}</h2>
+        {viewAllHref && (
+          <Link href={viewAllHref} className="text-sm font-semibold text-usdc hover:underline">
+            View all
+          </Link>
+        )}
       </div>
       {error && !items ? (
         <p className="py-2 border-t border-slate-100 text-xs text-rose-600">Could not load transactions.</p>
@@ -725,6 +895,11 @@ function initials(email: string) {
 /* ---------------------------------- Icons --------------------------------- */
 
 type IconProps = { className?: string };
+
+/** Saldo con 2 decimales siempre (ej. "1,250.00"). */
+function formatBalance(value: string) {
+  return Number(value).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
 const stroke = { fill: 'none', stroke: 'currentColor', strokeLinecap: 'round', strokeLinejoin: 'round' } as const;
 
 function HexIcon({ className }: IconProps) {
@@ -741,13 +916,6 @@ function ArrowUpRight({ className }: IconProps) {
     </svg>
   );
 }
-function ArrowDownLeft({ className }: IconProps) {
-  return (
-    <svg className={className} viewBox="0 0 24 24" strokeWidth={2.5} aria-hidden {...stroke}>
-      <path d="M17 7L7 17M7 17H17M7 17V7" />
-    </svg>
-  );
-}
 function RefreshIcon({ className }: IconProps) {
   return (
     <svg className={className} viewBox="0 0 24 24" strokeWidth={2.2} aria-hidden {...stroke}>
@@ -755,14 +923,6 @@ function RefreshIcon({ className }: IconProps) {
       <path d="M3 3v5h5" />
       <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16" />
       <path d="M16 16h5v5" />
-    </svg>
-  );
-}
-function EyeIcon({ className }: IconProps) {
-  return (
-    <svg className={className} viewBox="0 0 24 24" strokeWidth={2} aria-hidden {...stroke}>
-      <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z" />
-      <circle cx="12" cy="12" r="3" />
     </svg>
   );
 }
@@ -820,6 +980,38 @@ function CheckIcon({ className }: IconProps) {
   return (
     <svg className={className} viewBox="0 0 24 24" strokeWidth={2.5} aria-hidden {...stroke}>
       <path d="M4.5 12.75l6 6 9-13.5" />
+    </svg>
+  );
+}
+function HomeIcon({ className }: IconProps) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" strokeWidth={2} aria-hidden {...stroke}>
+      <path d="M3 10.5L12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1v-9.5z" />
+    </svg>
+  );
+}
+function ListIcon({ className }: IconProps) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" strokeWidth={2} aria-hidden {...stroke}>
+      <path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01" />
+    </svg>
+  );
+}
+function QrIcon({ className }: IconProps) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" strokeWidth={2} aria-hidden {...stroke}>
+      <rect x="3" y="3" width="7" height="7" rx="1" />
+      <rect x="14" y="3" width="7" height="7" rx="1" />
+      <rect x="3" y="14" width="7" height="7" rx="1" />
+      <path d="M14 14h3v3h-3zM20 14v.01M14 20h.01M17 20h4v-3" />
+    </svg>
+  );
+}
+function WalletIcon({ className }: IconProps) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" strokeWidth={2} aria-hidden {...stroke}>
+      <path d="M20 7H5a2 2 0 0 1 0-4h13v4M3 5v14a2 2 0 0 0 2 2h15V7" />
+      <path d="M16 14h.01" />
     </svg>
   );
 }
