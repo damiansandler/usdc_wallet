@@ -1,48 +1,48 @@
 ---
-description: Verificar, unir la rama actual a main y publicarla en Railway
+description: Verify, merge the current branch into main and publish it on Railway
 ---
-Publicá en producción (Railway) lo que está en la rama actual. Seguí este orden y frená
-ante cualquier falla, explicándome qué pasó en lenguaje llano.
+Publish to production (Railway) what is on the current branch. Follow this order and stop
+at any failure, explaining to me what happened in plain Spanish.
 
-## 1. Antes de empezar
-- Corré `git status`. Si hay cambios sin commitear, mostrámelos y preguntame si los
-  incluyo (en un commit) o si los dejo afuera. No los descartes nunca.
-- Anotá la rama actual. Si ya estás en `main` y no hay commits nuevos para subir, decímelo
-  y terminá.
-- Corré `git fetch origin`. Si `origin/main` tiene commits que la rama no tiene,
-  traelos con un merge (nunca rebase ni force push) y resolvé conflictos solo si son
-  triviales; si no, frená y preguntame.
+## 1. Before starting
+- Run `git status`. If there are uncommitted changes, show them to me and ask whether to
+  include them (in a commit) or leave them out. Never discard them.
+- Note the current branch. If you're already on `main` and there are no new commits to push,
+  tell me and stop.
+- Run `git fetch origin`. If `origin/main` has commits the branch doesn't have, bring them
+  in with a merge (never rebase or force push) and resolve conflicts only if they are
+  trivial; otherwise stop and ask me.
 
-## 2. Verificar
-Corré, en este orden, y frená si algo falla (mostrame el error):
+## 2. Verify
+Run, in this order, and stop if anything fails (show me the error):
 1. `npx tsc --noEmit`
 2. `npm run lint`
 3. `npm test`
 4. `npm run build`
 
-## 3. Revisar secretos
-Verificá que ningún commit que se va a subir contenga los valores de `PRIVY_APP_SECRET`,
-`TREASURY_PRIVATE_KEY`, `COINFLOW_API_KEY` ni `COINFLOW_WEBHOOK_KEY` de `.env.local`.
-Compará sin imprimir nunca los valores (por ejemplo, contando coincidencias con
-`git grep -c -F -f <archivo temporal>` sobre `git rev-list origin/main..HEAD` y borrando
-el archivo temporal). Si hay alguna coincidencia, frená y avisame sin mostrar el valor.
+## 3. Check for secrets
+Verify that no commit about to be pushed contains the values of `PRIVY_APP_SECRET`,
+`TREASURY_PRIVATE_KEY`, `COINFLOW_API_KEY` or `COINFLOW_WEBHOOK_KEY` from `.env.local`.
+Compare without ever printing the values (for example, counting matches with
+`git grep -c -F -f <temporary file>` over `git rev-list origin/main..HEAD` and deleting
+the temporary file). If there is any match, stop and tell me without showing the value.
 
-## 4. Publicar
-- Si la rama no es `main`: `git switch main`, `git merge --no-ff <rama>` con un mensaje
-  que resuma lo que se publica, y subí también la rama (`git push origin <rama>`).
-- `git push origin main`. Nunca `--force`.
-- Los commits llevan la atribución de Claude que indique el sistema.
+## 4. Publish
+- If the branch isn't `main`: `git switch main`, `git merge --no-ff <branch>` with a message
+  that summarizes what is being published, and push the branch too (`git push origin <branch>`).
+- `git push origin main`. Never `--force`.
+- Commits carry the Claude attribution the system indicates.
 
-## 5. Confirmar que está online
-Railway publica solo cada push a `main` (tarda 2 a 4 minutos y aplica las migraciones de
-`db/migrations/` al arrancar). Esperá en segundo plano, sin preguntarme, hasta que:
-- `https://usdcwallet-testnet.up.railway.app/` responda `200`, y
-- `POST https://usdcwallet-testnet.up.railway.app/api/purchases/quote` sin sesión responda `401`.
+## 5. Confirm it's online
+Railway publishes every push to `main` on its own (it takes 2 to 4 minutes and applies the
+migrations in `db/migrations/` on startup). Wait in the background, without asking me, until:
+- `https://usdcwallet-testnet.up.railway.app/` responds `200`, and
+- `POST https://usdcwallet-testnet.up.railway.app/api/purchases/quote` without a session responds `401`.
 
-Si después de 10 minutos no responde así, decime que revise **Deployments → View logs**
-en Railway y qué buscar.
+If after 10 minutes it doesn't respond that way, tell me to check **Deployments → View logs**
+in Railway and what to look for.
 
-## 6. Resumen
-Terminá con un resumen corto: qué se publicó (en lenguaje de producto, no de código),
-el commit de `main`, la URL y si quedó algo pendiente (por ejemplo, una variable nueva
-que haya que cargar en Railway o un cambio a hacer en Privy o Coinflow).
+## 6. Summary
+End with a short summary: what was published (in product language, not code),
+the `main` commit, the URL and whether anything is pending (for example, a new variable
+that has to be set in Railway or a change to make in Privy or Coinflow).

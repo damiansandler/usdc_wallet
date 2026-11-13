@@ -1,234 +1,237 @@
-Estado: aprobado
+Status: approved
 
-# SPEC: Send con opciones (Cash o USDC) y envío de USDC a otro usuario por email
+# SPEC: Send with options (Cash or USDC) and USDC transfers to another user by email
 
-> La spec anterior (Add funds, aprobada y construida) está en `docs/specs/add-funds.md`.
+> The previous spec (Add funds, approved and built) is in `docs/specs/add-funds.md`.
 
-## Objetivo
-Que un usuario pueda **enviarle USDC a otro usuario de la app** escribiendo su
-**email**, sin conocer ni pegar direcciones de wallet. Solo se puede enviar a
-personas **registradas** en la app.
+## Goal
+Let a user **send USDC to another user of the app** by typing their **email**,
+without knowing or pasting wallet addresses. You can only send to people
+**registered** in the app.
 
-Para eso, **Send** deja de abrir directo el retiro a Colombia y pasa a ser una
-pantalla donde el usuario elige **qué** enviar:
-- **Cash**: pesos a una cuenta bancaria. Hoy solo Colombia (Bre-B), con el flujo actual sin cambios.
-- **USDC**: a otro usuario de la app, por email. Gratis para el usuario e instantáneo.
+For that, **Send** no longer opens the Colombia cash-out directly and becomes a
+screen where the user chooses **what** to send:
+- **Cash**: pesos to a bank account. Only Colombia today (Bre-B), with the current flow unchanged.
+- **USDC**: to another user of the app, by email. Free for the user and instant.
 
-Ejemplo: Carlos (en EE.UU.) tiene 42.50 USDC y le quiere pasar 10 USDC a María,
-que también usa la app. Toca Send → USDC, escribe `maria.gomez@example.com`, la
-app confirma que existe, elige 10, revisa y confirma. María los ve en su
-*Last transactions* como *"Received from carlos@…"*.
+Example: Carlos (in the US) has 42.50 USDC and wants to send 10 USDC to María,
+who also uses the app. He taps Send → USDC, types `maria.gomez@example.com`, the
+app confirms she exists, he picks 10, reviews and confirms. María sees it in her
+*Last transactions* as *"Received from carlos@…"*.
 
-Todo en **testnet** (Polygon Amoy): sin plata real.
+Everything on **testnet** (Polygon Amoy): no real money.
 
-## Cómo se mueve la plata (decisión del PM: opción A)
-**El usuario firma y la tesorería envía y paga el gas**, igual que el depósito
-del retiro a Colombia (EIP-3009, `transferWithAuthorization` de USDC):
-1. El servidor arma la autorización: **desde** la wallet de Privy de quien envía,
-   **hacia** la wallet de Privy de quien recibe (buscada por email en el
-   servidor), por el **monto exacto**, válida 15 minutos y con un nonce único.
-2. El usuario la firma en la ventana de Privy (*Confirm transfer*), sin gas ni POL.
-3. El servidor verifica la firma y la tesorería la manda a la red pagando el gas.
-   El contrato de USDC vuelve a verificar la firma: nadie puede cambiar destino
-   ni monto, y la misma firma no se puede usar dos veces.
+## How the money moves (PM decision: option A)
+**The user signs and the treasury broadcasts and pays the gas**, like the
+Colombia cash-out deposit (EIP-3009, USDC's `transferWithAuthorization`):
+1. The server builds the authorization: **from** the sender's Privy wallet,
+   **to** the recipient's Privy wallet (looked up by email on the server), for
+   the **exact amount**, valid 15 minutes and with a unique nonce.
+2. The user signs it in Privy's window (*Confirm transfer*), with no gas or POL.
+3. The server verifies the signature and the treasury broadcasts it, paying the gas.
+   The USDC contract verifies the signature again: nobody can change the
+   destination or the amount, and the same signature can't be used twice.
 
-Los USDC van **directo** de wallet a wallet; la tesorería nunca los tiene.
+The USDC goes **directly** from wallet to wallet; the treasury never holds it.
 
-Alternativas descartadas:
-- **B. Transferencia directa desde la wallet del usuario:** necesita POL para el
-  gas, y los usuarios no tienen.
-- **C. Libro interno en la base sin pasar por la red:** rompe el modelo actual
-  (el saldo se lee de la red) y convierte a la app en custodio.
+Discarded alternatives:
+- **B. Direct transfer from the user's wallet:** needs POL for gas, and users
+  don't have any.
+- **C. Internal ledger in the database without going on chain:** breaks the
+  current model (the balance is read from the chain) and turns the app into a custodian.
 
-## Flujo
-1. En la home, el usuario toca **Send**. Se abre la pantalla **Send** (pantalla
-   completa, ancha en escritorio con el menú lateral visible, como hoy):
-   - **Buscador** arriba: *"Search a contact or enter an email"*. Filtra los
-     recientes; si lo escrito contiene `@`, aparece la opción *"Send USDC to <email>"*,
-     que lleva al paso 3 con el email ya cargado y buscado.
-   - **What do you want to send?** con dos tarjetas: **Cash** y **USDC**.
-   - **Recent**: últimos destinatarios del usuario (envíos USDC y retiros Bre-B),
-     sin repetir. Tocar uno de USDC lleva al paso 4 con ese destinatario; uno de
-     Bre-B, al flujo de Colombia. Si no hay, *"No recent recipients yet"*.
-2. **Cash** → pantalla **Send cash** con la lista de países: **Colombia** (activo)
-   y **Mexico** (deshabilitado, *Soon*). Colombia abre el **flujo actual de retiro
-   a COP sin cambios**; la flecha atrás vuelve a esta lista.
+## Flow
+1. On the home screen, the user taps **Send**. The **Send** screen opens (full
+   screen, wide on desktop with the side menu visible, as today):
+   - **Search** at the top: *"Search a contact or enter an email"*. It filters the
+     recents; if the text contains `@`, the option *"Send USDC to <email>"* appears,
+     which leads to step 3 with the email already filled in and looked up.
+   - **What do you want to send?** with two cards: **Cash** and **USDC**.
+   - **Recent**: the user's latest recipients (USDC transfers and Bre-B cash-outs),
+     without repeats. Tapping a USDC one leads to step 4 with that recipient; a
+     Bre-B one, to the Colombia flow. If there are none, *"No recent recipients yet"*.
+2. **Cash** → **Send cash** screen with the list of countries: **Colombia** (active)
+   and **Mexico** (disabled, *Soon*). Colombia opens the **current cash-out to COP
+   flow, unchanged**; the back arrow returns to this list.
 3. **USDC** → **Recipient's email**:
-   - Campo de email y botón **Find**. Texto de ayuda: *"They must already have a
+   - Email field and **Find** button. Help text: *"They must already have a
      USDC Wallet account. Wallet addresses aren't accepted."*
-   - Mientras busca: *"Looking up <email>…"* con spinner.
-   - Encontrado: tarjeta verde *"USDC Wallet user"* con iniciales y el email.
-     Se habilita **Continue**.
-   - No encontrado: *"No USDC Wallet account with this email"* y que la persona
-     tiene que registrarse primero.
-   - Es el propio email: *"That's your own email. Enter someone else's."*
-   - Es una cuenta admin (tesorería): *"This account can't receive transfers."*
-4. **Monto**: arriba el destinatario con **Change**; monto grande en USDC con
-   saldo y **Max**; aviso *"More than your balance"*; mínimo y máximo diario (ver
-   reglas). **Continue**.
-5. **Revisión**: *"<email> gets 10.00 USDC"*; detalle **To**, **You send**,
+   - While searching: *"Looking up <email>…"* with a spinner.
+   - Found: green *"USDC Wallet user"* card with initials and the email.
+     **Continue** is enabled.
+   - Not found: *"No USDC Wallet account with this email"* and that the person
+     has to sign up first.
+   - It's the user's own email: *"That's your own email. Enter someone else's."*
+   - It's an admin account (treasury): *"This account can't receive transfers."*
+4. **Amount**: the recipient at the top with **Change**; large USDC amount with
+   the balance and **Max**; *"More than your balance"* warning; minimum and daily
+   maximum (see rules). **Continue**.
+5. **Review**: *"<email> gets 10.00 USDC"*; detail **To**, **You send**,
    **Fee 0.00 USDC**, **Network fee: Covered by the app**, **Arrives: In seconds**,
-   y el aviso *"Transfers between USDC Wallet users can't be reversed. Check the
-   email before you confirm."* Botón **Confirm & send**.
-6. **Confirmación de Privy**: *Confirm transfer* · *"Send 10.00 USDC to <email>"* ·
-   botón *Confirm & send*. Si el usuario la cierra, vuelve a la revisión sin que
-   se haya movido nada.
-7. **Processing…** a pantalla completa mientras el servidor prepara, envía y
-   espera la confirmación en Polygon (no se muestra con la ventana de Privy abierta).
-8. **Éxito**: check verde animado, *"Sent 10.00 USDC to <email>"*, recibo con
-   monto, destinatario, fee (0, gas cubierto), transacción (link a Polygonscan y
-   **Copy**) y fecha. Botón **Done**.
-9. **Falla**: ícono rojo, *"Transfer failed"*, motivo y *"No funds left your
-   wallet"* cuando corresponde. Botones **Try again** y **Back to home**.
-10. Si la confirmación tarda más de 2 minutos: se avisa que va a llegar y se deja
-    el link a Polygonscan; nunca se muestra como fallida por demora (como el faucet).
+   and the notice *"Transfers between USDC Wallet users can't be reversed. Check the
+   email before you confirm."* **Confirm & send** button.
+6. **Privy confirmation**: *Confirm transfer* · *"Send 10.00 USDC to <email>"* ·
+   *Confirm & send* button. If the user closes it, they go back to the review with
+   nothing moved.
+7. Full-screen **Processing…** while the server prepares, broadcasts and waits for
+   confirmation on Polygon (not shown while Privy's window is open).
+8. **Success**: animated green check, *"Sent 10.00 USDC to <email>"*, a receipt with
+   amount, recipient, fee (0, gas covered), transaction (Polygonscan link and
+   **Copy**) and date. **Done** button.
+9. **Failure**: red icon, *"Transfer failed"*, the reason and *"No funds left your
+   wallet"* when applicable. **Try again** and **Back to home** buttons.
+10. If confirmation takes more than 2 minutes: it says it will arrive and leaves
+    the Polygonscan link; it is never shown as failed because of a delay (like the faucet).
 
-### Del lado de quien recibe
-- Solo dentro de la app (decisión del PM): en *Last transactions* y en
-  *Transactions* aparece **Deposit** · *"Received from <email de quien envía>"* ·
-  monto en verde · estado. El saldo se actualiza al leer la red.
-- **No** se manda email ni notificación.
+### On the recipient's side
+- Only inside the app (PM decision): *Last transactions* and *Transactions*
+  show **Deposit** · *"Received from <sender's email>"* · amount in green ·
+  status. The balance updates when reading the chain.
+- **No** email or notification is sent.
 
-### En *Last transactions* de quien envía
-**Transfer** · *"Sent to <email>"* · monto con signo menos · estado
+### In the sender's *Last transactions*
+**Transfer** · *"Sent to <email>"* · amount with a minus sign · status
 (*Processing*, *Confirmed*, *Failed*).
 
-## Pantallas confirmadas
-Prototipo aprobado por el PM: `prototype/index.html` (se abre con
-`python3 -m http.server 4100 --directory prototype` y http://localhost:4100).
-Pantallas: Send (elegir Cash/USDC, buscador, recientes con y sin datos), Send
-cash (países), Colombia (flujo actual), USDC · email (buscando, encontrado, no
-encontrado, propio, admin), USDC · monto (saldo, Max, excede saldo), USDC ·
-revisión, ventana de Privy, Processing, éxito, falla y lo que ve quien recibe.
+## Confirmed screens
+Prototype approved by the PM: `prototype/index.html` (open it with
+`python3 -m http.server 4100 --directory prototype` and http://localhost:4100).
+Screens: Send (choose Cash/USDC, search, recents with and without data), Send
+cash (countries), Colombia (current flow), USDC · email (searching, found, not
+found, own, admin), USDC · amount (balance, Max, over balance), USDC · review,
+Privy window, Processing, success, failure and what the recipient sees.
 
-Estilo: el de la app (claro, slate, azul USDC `#2775ca`, Geist, cards
-`rounded-2xl`/`rounded-3xl`); de la referencia se tomó la estructura, no los colores.
+Style: the app's (light, slate, USDC blue `#2775ca`, Geist, `rounded-2xl`/`rounded-3xl`
+cards); the structure was taken from the reference, not the colors.
 
-## Reglas de negocio
-| Regla | Valor | Variable |
+## Business rules
+| Rule | Value | Variable |
 |---|---|---|
-| Monto mínimo por envío | 1 USDC | `TRANSFER_MIN_USDC` |
-| Máximo por usuario | 500 USDC en las **últimas 24 h** (ventana móvil) | `TRANSFER_MAX_USDC_PER_DAY` |
-| Decimales | hasta 2 | — |
-| Fee para el usuario | 0 (el gas lo paga la tesorería) | — |
+| Minimum amount per transfer | 1 USDC | `TRANSFER_MIN_USDC` |
+| Maximum per user | 500 USDC in the **last 24 h** (rolling window) | `TRANSFER_MAX_USDC_PER_DAY` |
+| Decimals | up to 2 | — |
+| Fee for the user | 0 (the treasury pays the gas) | — |
 
-- Los límites se cambian por variable de configuración. **/admin los muestra**
-  (solo lectura) en una tarjeta *USDC transfers*.
-- Los envíos en curso cuentan para el máximo diario; los fallidos no. El chequeo
-  del límite y la reserva del envío van juntos (una transacción con lock por
-  usuario, como el faucet), para que dos pedidos simultáneos no lo superen.
-- Solo a usuarios **registrados**: el destinatario se busca por email en Privy
-  **desde el servidor**. El destino es siempre la wallet de Privy de ese usuario;
-  el cliente nunca manda una dirección.
-- La cuenta **admin (tesorería)** no puede enviar USDC (`403`) ni recibirlos
-  (mensaje *"This account can't receive transfers"*).
-- No se puede enviar a uno mismo.
-- El monto y el destino los fija el servidor en la autorización; el cliente solo firma.
-- Antes de enviar, el servidor vuelve a chequear el saldo on-chain de quien envía.
+- The limits are changed with a configuration variable. **/admin shows them**
+  (read-only) on a *USDC transfers* card.
+- Transfers in progress count toward the daily maximum; failed ones don't. The limit
+  check and the transfer reservation go together (one transaction with a per-user
+  lock, like the faucet), so two simultaneous requests can't exceed it.
+- Only to **registered** users: the recipient is looked up by email in Privy
+  **from the server**. The destination is always that user's Privy wallet; the
+  client never sends an address.
+- The **admin (treasury)** account can't send USDC (`403`) or receive it
+  (message *"This account can't receive transfers"*).
+- You can't send to yourself.
+- The server sets the amount and the destination in the authorization; the client only signs.
+- Before broadcasting, the server checks the sender's on-chain balance again.
 
-## Estados de un envío
-`created` (autorización armada, esperando firma) → `pending` (firmado, hash
-calculado y guardado, transmitido) → `confirmed` | `failed`.
+## Transfer states
+`created` (authorization built, awaiting signature) → `pending` (signed, hash
+computed and stored, broadcast) → `confirmed` | `failed`.
 
-- El hash se calcula y se guarda **antes** de transmitir (como el faucet y el retiro).
-- `failed` solo si la red lo rechazó con certeza, se revirtió o no apareció en 10
-  minutos; nunca por timeout del RPC.
-- Un envío `created` sin firma vence con la autorización (15 min) y no cuenta
-  para el límite diario después de vencer.
-- Si la transmisión falla de forma segura (nada salió), **Try again** reusa la
-  misma firma mientras siga vigente o pide una nueva; nunca se envía dos veces.
+- The hash is computed and stored **before** broadcasting (like the faucet and the cash-out).
+- `failed` only if the chain rejected it with certainty or it reverted, or if it
+  doesn't show up on chain once its authorization has expired and the contract
+  confirms the nonce wasn't used; never because of an RPC timeout. (This replaces
+  the original "didn't show up within 10 minutes", which could have allowed a
+  double payment; see `DECISIONS.md`.)
+- A `created` transfer without a signature expires with the authorization (15 min)
+  and doesn't count toward the daily limit after expiring.
+- If broadcasting fails safely (nothing went out), **Try again** builds a new
+  transfer with a new signature; it is never sent twice.
 
-## Casos borde
-- **Doble toque en Confirm & send o red lenta:** un solo envío por clave de
-  idempotencia; los pedidos repetidos devuelven el mismo envío.
-- **El usuario cierra Privy o abandona antes de firmar:** no se mueve nada; el
-  envío queda `created` y vence solo.
-- **El saldo cambió entre la revisión y la firma** (por ejemplo, otro envío en
-  otra pestaña): el servidor lo detecta antes de transmitir y responde *"Not
-  enough balance"*, sin mover fondos.
-- **El destinatario no tiene wallet en Privy** (caso raro): se trata como *"No
-  USDC Wallet account with this email"*.
-- **Mayúsculas o espacios en el email:** se normaliza (minúsculas, sin espacios)
-  antes de buscar.
-- **La tesorería no tiene POL para el gas:** el envío no sale y se muestra
-  *"Transfers are temporarily unavailable"*; no se mueve nada.
-- **Se superó el máximo diario:** se avisa cuánto queda disponible y cuándo se libera.
-- **El monto es menor al mínimo:** *"The minimum is 1 USDC"*; Continue deshabilitado.
-- **Webhooks:** este flujo no tiene; el estado se decide consultando la red.
+## Edge cases
+- **Double tap on Confirm & send or a slow network:** a single transfer per
+  idempotency key; repeated requests return the same transfer.
+- **The user closes Privy or abandons before signing:** nothing moves; the
+  transfer stays `created` and expires on its own.
+- **The balance changed between the review and the signature** (for example,
+  another transfer in another tab): the server detects it before broadcasting and
+  responds *"Not enough balance"*, without moving funds.
+- **The recipient has no Privy wallet** (rare case): treated as *"No USDC Wallet
+  account with this email"*.
+- **Upper case or spaces in the email:** it is normalized (lower case, no spaces)
+  before searching.
+- **The treasury has no POL for gas:** the transfer doesn't go out and
+  *"Transfers are temporarily unavailable"* is shown; nothing moves.
+- **The daily maximum was exceeded:** it says how much is left and when it frees up.
+- **The amount is below the minimum:** *"The minimum is 1 USDC"*; Continue disabled.
+- **Webhooks:** this flow has none; the state is decided by querying the chain.
 
-## Criterios de aceptación
-**Pantalla Send**
-1. Tocar **Send** abre la pantalla de opciones con buscador, tarjetas **Cash** y
-   **USDC** y la sección **Recent**.
-2. **Cash** muestra Colombia (activo) y Mexico (deshabilitado, *Soon*); Colombia
-   abre el retiro a COP actual y funciona igual que antes.
-3. Escribir un email en el buscador muestra *"Send USDC to <email>"* y lleva a la
-   pantalla de email con el email buscado.
-4. **Recent** muestra los últimos destinatarios del usuario (USDC y Bre-B) sin
-   repetir; si no hay, muestra *"No recent recipients yet"*.
+## Acceptance criteria
+**Send screen**
+1. Tapping **Send** opens the options screen with search, **Cash** and **USDC**
+   cards and the **Recent** section.
+2. **Cash** shows Colombia (active) and Mexico (disabled, *Soon*); Colombia
+   opens the current cash-out to COP and works as before.
+3. Typing an email in the search shows *"Send USDC to <email>"* and leads to the
+   email screen with the email looked up.
+4. **Recent** shows the user's latest recipients (USDC and Bre-B) without
+   repeats; if there are none, it shows *"No recent recipients yet"*.
 
-**Buscar destinatario**
-5. Un email de un usuario registrado muestra la tarjeta *"USDC Wallet user"* y
-   habilita Continue.
-6. Un email no registrado muestra *"No USDC Wallet account with this email"* y no
-   permite continuar.
-7. El propio email y el de una cuenta admin muestran su mensaje y no permiten continuar.
-8. Una dirección de wallet (`0x…`) no se acepta como destinatario.
-9. El email se busca sin importar mayúsculas ni espacios.
+**Finding the recipient**
+5. A registered user's email shows the *"USDC Wallet user"* card and
+   enables Continue.
+6. An unregistered email shows *"No USDC Wallet account with this email"* and
+   doesn't allow continuing.
+7. The user's own email and an admin account's show their message and don't allow continuing.
+8. A wallet address (`0x…`) is not accepted as a recipient.
+9. The email is looked up regardless of upper case and spaces.
 
-**Monto y límites**
-10. Un monto mayor al saldo muestra *"More than your balance"* y no permite continuar.
-11. Un monto menor a 1 USDC no permite continuar.
-12. Si con el monto se superan los 500 USDC en 24 h, se avisa cuánto queda y no se envía.
-13. Dos envíos simultáneos del mismo usuario no pueden superar el máximo diario.
-14. Cambiar `TRANSFER_MIN_USDC` o `TRANSFER_MAX_USDC_PER_DAY` cambia los límites
-    sin tocar código, y /admin muestra los valores vigentes.
+**Amount and limits**
+10. An amount above the balance shows *"More than your balance"* and doesn't allow continuing.
+11. An amount below 1 USDC doesn't allow continuing.
+12. If the amount takes the user over 500 USDC in 24 h, it says how much is left and nothing is sent.
+13. Two simultaneous transfers from the same user can't exceed the daily maximum.
+14. Changing `TRANSFER_MIN_USDC` or `TRANSFER_MAX_USDC_PER_DAY` changes the limits
+    without touching code, and /admin shows the current values.
 
-**Envío**
-15. Al confirmar, los USDC salen de la wallet de quien envía y llegan a la wallet
-    de quien recibe por el monto exacto, sin que el usuario tenga POL.
-16. Aunque el navegador mande otro destino u otro monto, el envío va a la wallet
-    del destinatario buscado en el servidor y por el monto revisado.
-17. Tocar Confirm & send dos veces, o reintentar el pedido, genera un solo envío.
-18. Cerrar la ventana de Privy no mueve fondos y vuelve a la revisión.
-19. Si el saldo bajó antes de transmitir, el envío no sale y se muestra *"Not enough balance"*.
-20. Un envío lento queda *Processing* y nunca se marca fallido por demora; pasa a
-    *Confirmed* cuando la red lo confirma.
-21. Un envío que la red rechaza muestra la pantalla de falla con *"No funds left
-    your wallet"* y no cuenta para el límite diario.
-22. La cuenta admin no puede enviar USDC: la API responde `403`.
+**Sending**
+15. On confirming, the USDC leaves the sender's wallet and reaches the recipient's
+    wallet for the exact amount, without the user having POL.
+16. Even if the browser sends another destination or amount, the transfer goes to
+    the wallet of the recipient looked up on the server and for the reviewed amount.
+17. Tapping Confirm & send twice, or retrying the request, creates a single transfer.
+18. Closing Privy's window doesn't move funds and goes back to the review.
+19. If the balance went down before broadcasting, the transfer doesn't go out and *"Not enough balance"* is shown.
+20. A slow transfer stays *Processing* and is never marked failed because of a delay;
+    it moves to *Confirmed* when the chain confirms it.
+21. A transfer the chain rejects shows the failure screen with *"No funds left
+    your wallet"* and doesn't count toward the daily limit.
+22. The admin account can't send USDC: the API responds `403`.
 
-**Después del envío**
-23. La pantalla de éxito muestra monto, destinatario, fee 0, link a la
-    transacción con Copy y fecha.
-24. Quien envía ve **Transfer** · *"Sent to <email>"* en *Last transactions* y en
+**After sending**
+23. The success screen shows amount, recipient, fee 0, the transaction link with
+    Copy, and the date.
+24. The sender sees **Transfer** · *"Sent to <email>"* in *Last transactions* and in
     *Transactions*.
-25. Quien recibe ve **Deposit** · *"Received from <email>"* en *Last transactions*
-    y en *Transactions*, y su saldo refleja el monto.
+25. The recipient sees **Deposit** · *"Received from <email>"* in *Last transactions*
+    and in *Transactions*, and their balance reflects the amount.
 
-## Fuera de alcance
-- Enviar a direcciones de wallet o a personas no registradas (invitaciones).
-- Avisos por email o notificaciones a quien recibe.
-- Editar los límites desde /admin (queda como pendiente; ahora solo se muestran).
-- *Send paga con tarjeta* (pagar con tarjeta la diferencia si no alcanza el saldo).
-- México (aparece como *Soon*, sin funcionalidad).
-- Contactos guardados o agenda; *Recent* sale solo de envíos anteriores.
-- Comprobante PDF del envío de USDC.
-- Mostrar los envíos de USDC en /admin.
-- Cancelar o revertir un envío ya confirmado.
+## Out of scope
+- Sending to wallet addresses or to unregistered people (invitations).
+- Email notifications or alerts to the recipient.
+- Editing the limits from /admin (left pending; they are only shown for now).
+- *Send pays with card* (paying the difference with a card if the balance isn't enough).
+- Mexico (shows as *Soon*, without functionality).
+- Saved contacts or an address book; *Recent* comes only from previous sends.
+- PDF receipt for the USDC transfer.
+- Showing USDC transfers in /admin.
+- Canceling or reversing an already-confirmed transfer.
 
-## Notas técnicas (para el build)
-- **Reusar** `src/server/withdrawals/deposit.ts` (`newAuthorization`,
+## Technical notes (for the build)
+- **Reuse** `src/server/withdrawals/deposit.ts` (`newAuthorization`,
   `typedDataFor`, `isValidAuthorizationSignature`, `transferWithAuthorizationArgs`)
-  y el envío serializado de la tesorería (`treasury.ts`, `onSigned` antes de transmitir).
-- **Búsqueda por email:** `@privy-io/node` tiene búsqueda de usuario por email.
-  Va en `src/server/` y devuelve solo si existe y si puede recibir; **nunca** la
-  dirección de la wallet al cliente.
-- Tabla nueva `transfers` en una migración nueva (`db/migrations/00N_transfers.sql`).
-- **Contrato primero:** documentar los endpoints nuevos en `openapi.yaml` antes de
-  implementarlos (buscar destinatario, crear envío, enviar firma, consultar envío).
-- Toda ruta valida la sesión con `requireUser`; el rol admin se decide en el servidor.
-- `reconcilePending` (o su equivalente) también reconcilia los envíos `pending`.
-- `activity.ts` agrega los envíos (Transfer / Deposit según el punto de vista).
-- Montos en `bigint` con 6 decimales; límites leídos por `src/server/config.ts`
-  y documentados en `.env.example`.
+  and the treasury's serialized send (`treasury.ts`, `onSigned` before broadcasting).
+- **Email lookup:** `@privy-io/node` has user lookup by email.
+  It goes in `src/server/` and only returns whether the user exists and can
+  receive; **never** the wallet address to the client.
+- New `transfers` table in a new migration (`db/migrations/00N_transfers.sql`).
+- **Contract first:** document the new endpoints in `openapi.yaml` before
+  implementing them (find recipient, create transfer, submit signature, query transfer).
+- Every route validates the session with `requireUser`; the admin role is decided on the server.
+- `reconcilePending` (or its equivalent) also reconciles `pending` transfers.
+- `activity.ts` adds the transfers (Transfer / Deposit depending on the viewpoint).
+- Amounts as `bigint` with 6 decimals; limits read by `src/server/config.ts`
+  and documented in `.env.example`.
