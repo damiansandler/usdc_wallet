@@ -35,7 +35,7 @@ Prototipo de wallet USDC en **Polygon Amoy (testnet)**. Cada usuario se registra
 - **Header**: título *Wallet* y avatar con iniciales. El avatar abre un menú con el email, la red y **Sign Out**.
 - **Wallet Address**: dirección abreviada, con el badge *Polygon Amoy* y el botón **Copy**.
 - **Balance**: saldo de USDC leído directamente de la red.
-  - **Send** abre el retiro a pesos colombianos por Bre-B (ver [Retiro a COP](#retiro-a-cop-vista-de-usuario)). Deshabilitado para la cuenta admin.
+  - **Send** abre una pantalla para elegir **Cash** (pesos por Bre-B, ver [Retiro a COP](#retiro-a-cop-vista-de-usuario)) o **USDC** (a otro usuario por email, ver [Enviar USDC](#enviar-usdc-a-otro-usuario-vista-de-usuario)). Deshabilitado para la cuenta admin.
   - **Receive** copia la dirección al portapapeles.
   - **Sync Live Balance** vuelve a leer el saldo.
 - **Test Faucet** (solo para usuarios que **no** son admin):
@@ -47,8 +47,8 @@ Prototipo de wallet USDC en **Polygon Amoy (testnet)**. Cada usuario se registra
   - Si se alcanzó el límite, el botón se deshabilita e indica cuándo vuelve a estar disponible.
 - **View on Polygonscan**: abre la wallet en `amoy.polygonscan.com`.
 - **Last transactions**: los últimos 3 movimientos, con tipo, descripción, estado, monto, antigüedad y link a la transacción. Se actualiza solo mientras haya algo en curso.
-  - **Deposit** (+): entra USDC a la wallet. Para un usuario: lo recibido del faucet.
-  - **Transfer** (−): sale USDC de la wallet. Para un usuario: cada retiro a COP (*Sent (sandbox)*, *Processing*, *Failed*…).
+  - **Deposit** (+): entra USDC a la wallet. Para un usuario: lo recibido del faucet, las compras con tarjeta y los envíos de otro usuario (*Received from …*).
+  - **Transfer** (−): sale USDC de la wallet. Para un usuario: cada retiro a COP (*Sent (sandbox)*, *Processing*, *Failed*…) y cada envío de USDC a otro usuario (*Sent to …*).
   - Para la cuenta admin (tesorería) es al revés: lo que manda el faucet es Transfer, y lo que llega de los retiros es Deposit.
   - Solo muestra movimientos hechos por la app. No incluye transferencias externas, como el faucet de Circle.
 
@@ -60,7 +60,7 @@ Prototipo de wallet USDC en **Polygon Amoy (testnet)**. Cada usuario se registra
 
 ## Add funds: compra con tarjeta (vista de usuario)
 
-El usuario toca **Add funds** (a la izquierda de Send), paga con una tarjeta en la pantalla segura de **Coinflow** y recibe USDC en su wallet. Todo en sandbox: tarjetas de prueba (por ejemplo `4242 4242 4242 4242`) y USDC de testnet. Detalle completo en [SPEC.md](SPEC.md).
+El usuario toca **Add funds** (a la izquierda de Send), paga con una tarjeta en la pantalla segura de **Coinflow** y recibe USDC en su wallet. Todo en sandbox: tarjetas de prueba (por ejemplo `4242 4242 4242 4242`) y USDC de testnet. Detalle completo en [docs/specs/add-funds.md](docs/specs/add-funds.md).
 
 **Pasos**: monto (10, 25, 50 u otro, mínimo 5) → resumen (*Recibís · Fees · Pagás*, con detalle de fees) → pantalla de pago de Coinflow dentro de la app → estado → recibo PDF.
 
@@ -77,9 +77,32 @@ El usuario toca **Add funds** (a la izquierda de Send), paga con una tarjeta en 
 
 ---
 
+## Enviar USDC a otro usuario (vista de usuario)
+
+El usuario toca **Send → USDC** y le envía USDC a otra persona **registrada en la app**, escribiendo su **email**. No se aceptan direcciones de wallet ni personas sin cuenta. Detalle completo en [SPEC.md](SPEC.md).
+
+**Pantalla Send**: buscador (*Search a contact or enter an email*; si tiene `@` ofrece *Send USDC to …*), tarjetas **Cash** y **USDC**, y **Recent** con los últimos destinatarios (USDC y Bre-B). **Cash** muestra Colombia (activo) y Mexico (*Soon*).
+
+**Pasos**: email (*Find* → *USDC Wallet user* / no registrado / propio / cuenta admin) → monto (saldo, *Max*, mínimo y cupo diario) → revisión (fee 0, gas a cargo de la app) → *Confirm transfer* de Privy → *Processing…* → éxito con recibo, o falla con *"No funds left your wallet"*. Si tarda más de 2 minutos, avisa que va a llegar; nunca se marca fallido por demora.
+
+**Cómo se mueve el dinero**: igual que el depósito del retiro (EIP-3009). El servidor busca la wallet de Privy del destinatario por email y arma la autorización (desde la wallet del emisor, hacia la del destinatario, monto exacto, 15 minutos). El usuario firma y la **tesorería la envía pagando el gas**. Los USDC van directo de wallet a wallet.
+
+**Reglas**:
+- Mínimo **1 USDC** y máximo **500 USDC por usuario en 24 h** (`TRANSFER_MIN_USDC`, `TRANSFER_MAX_USDC_PER_DAY`; `/admin` los muestra). El chequeo y la reserva van en una transacción con lock por usuario.
+- La cuenta admin no envía (`403`) ni recibe. No se puede enviar a uno mismo.
+- Un doble toque o un reintento devuelve el mismo envío (clave de idempotencia). El hash se guarda antes de transmitir.
+- Un envío que no aparece en la red se marca fallido recién cuando su autorización venció y el contrato confirma que no se usó (`authorizationState`): así nunca se habilita un pago doble.
+- Quien recibe lo ve solo dentro de la app (*Received from …*); no hay avisos por email.
+
+**Estados**: `created` (esperando firma) → `pending` (transmitido) → `confirmed` | `failed`.
+
+Código en `src/server/transfers/` y `src/components/send*.tsx`. Contrato en [openapi.yaml](openapi.yaml).
+
+---
+
 ## Retiro a COP (vista de usuario)
 
-El usuario toca **Send**, convierte USDC en pesos colombianos y los envía a una llave **Bre-B**. Hoy funciona con el **simulador de Mural**: no se entregan pesos reales.
+El usuario toca **Send → Cash → Colombia**, convierte USDC en pesos colombianos y los envía a una llave **Bre-B**. Hoy funciona con el **simulador de Mural**: no se entregan pesos reales.
 
 **Pasos en la pantalla** (pantalla completa, con la acción principal siempre abajo)
 1. **Monto y destinatario**:
@@ -133,6 +156,7 @@ Accesible solo para emails en `ADMIN_EMAILS`. Cualquier otro usuario ve *"Your a
   - Botones para recargar: [Circle faucet](https://faucet.circle.com) para USDC y [Polygon faucet](https://faucet.polygon.technology) para POL (este último pide login con GitHub).
   - **Refresh** para volver a leer los datos.
 - **Faucet**: configuración vigente (monto por envío, máximo por usuario cada 24 h y segundos mínimos entre pedidos) y botón **Pause / Resume faucet**.
+- **USDC transfers**: límites vigentes de envío entre usuarios (mínimo y máximo cada 24 h), solo lectura. Se cambian con variables de entorno.
 - **Activity**: USDC enviados en las últimas 24 h y en total, cantidad de transferencias y de usuarios.
 - **Recent transfers**: las últimas 50, con fecha, email y wallet, monto, estado y link a la transacción. Los estados son:
   - `pending`: transmitida, esperando confirmación.
@@ -187,7 +211,10 @@ src/
 │       └── admin/route.ts    GET datos de tesorería · PATCH pausar/reanudar
 ├── components/
 │   ├── wallet-app.tsx        UI de usuario (login, wallet, faucet)
-│   ├── cash-out.tsx          UI de retiro a COP que abre Send (formulario, revisión, progreso)
+│   ├── send.tsx              Pantalla Send: elegir Cash o USDC, buscador y recientes
+│   ├── send-usdc.tsx         Envío de USDC a otro usuario por email (email, monto, revisión, estado)
+│   ├── sheet.tsx             Marco común de las pantallas completas de los flujos
+│   ├── cash-out.tsx          UI de retiro a COP (Send → Cash → Colombia: formulario, revisión, progreso)
 │   └── admin-app.tsx         UI de admin (tesorería, faucet, historial)
 ├── lib/
 │   ├── usdc.ts               Lectura de saldo USDC y espera de transacciones (cliente)
@@ -199,7 +226,8 @@ src/
     ├── db.ts                 Postgres: pool, transacciones, locks entre instancias, faucet y pausa
     ├── treasury.ts           Saldos de la tesorería y envío de USDC (firma, hash, transmisión)
     ├── reconcile.ts          Verifica en la red los envíos `pending` y actualiza su estado
-    ├── activity.ts           Arma "Last transactions" a partir del faucet y los retiros
+    ├── activity.ts           Arma "Last transactions" a partir del faucet, las compras, los retiros y los envíos
+    ├── transfers/            Envíos de USDC entre usuarios: búsqueda por email, límites, EIP-3009, reconciliación
     ├── offramp/              Adaptador de Mural Pay (ver sección Offramp)
     └── withdrawals/          Retiros a COP: estados, depósito EIP-3009, orquestación, tabla y comprobante PDF (receipt.ts)
     └── http.ts               Respuestas de error
@@ -227,6 +255,12 @@ Todas las rutas requieren el header `Authorization: Bearer <access token de Priv
 | `GET` | `/api/withdrawals/[id]` | Dueño del retiro | Estado del retiro (se actualiza contra la red y el proveedor) |
 | `GET` | `/api/withdrawals/[id]/receipt` | Dueño del retiro | Comprobante PDF. Solo para retiros completados (`409` si no) |
 | `POST` | `/api/withdrawals/[id]/deposit` | Dueño del retiro | Body `{ signature }`. Verifica la firma y envía el depósito |
+| `GET` | `/api/send/recents` | Usuario no admin | Últimos destinatarios (USDC y Bre-B), sin repetir |
+| `POST` | `/api/transfers/lookup` | Usuario no admin | Body `{ email }`. Si es un usuario registrado (`found`, `not_found`, `self`, `cannot_receive`). No devuelve su wallet |
+| `GET` | `/api/transfers/limits` | Usuario no admin | Mínimo, máximo de 24 h, usado y restante |
+| `POST` | `/api/transfers` | Usuario no admin | Body `{ email, amountUsdc, idempotencyKey }`. Inicia un envío y devuelve la autorización a firmar |
+| `GET` | `/api/transfers/[id]` | Emisor | Estado del envío (se actualiza contra la red) |
+| `POST` | `/api/transfers/[id]/submit` | Emisor | Body `{ signature }`. Verifica la firma y la tesorería transmite el envío |
 
 ---
 
@@ -244,6 +278,8 @@ Ver [`.env.example`](.env.example).
 | `FAUCET_DRIP_USDC` | No | Monto por envío (default `0.01`) |
 | `FAUCET_MAX_USDC_PER_DAY` | No | Máximo por usuario cada 24 h (default `1`) |
 | `FAUCET_MIN_SECONDS_BETWEEN` | No | Segundos mínimos entre pedidos (default `10`) |
+| `TRANSFER_MIN_USDC` | No | Envío de USDC entre usuarios: mínimo por envío, hasta 2 decimales (default `1`) |
+| `TRANSFER_MAX_USDC_PER_DAY` | No | Envío de USDC entre usuarios: máximo por usuario en las últimas 24 h (default `500`) |
 | `OFFRAMP_PROVIDER` | No | `simulated` (default). `mural` todavía no está implementado |
 | `PENDING_IS_SUCCESS` | No | Solo testnet. Muestra el pago fiat `pending` como *Sent (sandbox)* (default `true`) |
 | `SIM_DEPOSIT_ADDRESS` | No | Dirección de depósito simulada. Vacía = la tesorería |
@@ -275,7 +311,7 @@ Otros comandos: `npm run build`, `npm run lint`, `npm test` y `npm run db:migrat
 ### Base de datos
 - **Postgres** en todos los entornos: local en desarrollo y tests, administrado (Railway) al publicar. Solo cambia `DATABASE_URL`.
 - **Migraciones**: archivos SQL en `db/migrations/`, aplicados en orden y una sola vez cada uno (tabla `schema_migrations`). `npm run dev` y `npm start` las aplican antes de arrancar. Para cambiar el esquema se agrega un archivo nuevo (`002_...sql`); nunca se edita uno ya aplicado.
-- **Tablas**: `drips` (faucet), `settings` (pausa), `withdrawals` (retiros; el detalle en JSONB) y `sim_mural_kv` (simulador).
+- **Tablas**: `drips` (faucet), `settings` (pausa), `withdrawals` (retiros; el detalle en JSONB), `purchases` y `coinflow_webhook_events` (Add funds), `transfers` (envíos de USDC entre usuarios) y `sim_mural_kv` (simulador).
 - **Varias instancias**: lo que antes vivía en memoria ahora usa **advisory locks de Postgres**, así funciona con más de una instancia. Eso incluye el límite del faucet por usuario, la cola de envíos de la tesorería (nonce) y el avance de cada retiro.
 - **Tests**: usan una base aparte (`offramp_test`, o `TEST_DATABASE_URL`) que se migra y se vacía antes de cada corrida. Nunca tocan la de desarrollo.
 
@@ -349,6 +385,7 @@ npm test
 - `tests/mural.mapping.test.ts`: forma del pedido enviado a Mural, y que ningún nombre de Mural aparezca fuera de `src/server/offramp/mural/`.
 - `tests/withdrawals.flow.test.ts`: flujo de retiro completo con el simulador, una base en memoria y una red falsa, con firmas EIP-3009 reales.
 - `tests/withdrawals.status.test.ts`: traducción de estados del payout a estados del retiro.
+- `tests/transfers.flow.test.ts`, `tests/transfers.http.test.ts`, `tests/transfers.config.test.ts` y `tests/admin.transfers.test.ts`: envío de USDC entre usuarios (búsqueda, límites, idempotencia, firmas EIP-3009 reales, reconciliación, movimientos y rutas).
 - `tests/receipt.test.ts`: el comprobante PDF es válido, tiene una página y conserva acentos y ñ. Con `RECEIPT_OUT=/ruta/archivo.pdf` guarda una muestra.
 - `tests/live/eip3009.live.test.ts`: **en vivo contra Amoy**, solo con `LIVE=1 npx vitest run tests/live`. Fondea una wallet descartable con 0.01 USDC, deposita con una autorización firmada y verifica que reusarla falla. Gasta gas de la tesorería.
 
@@ -361,7 +398,8 @@ npm test
 - El retiro a COP solo funciona con el simulador: `OFFRAMP_PROVIDER=mural` todavía no está implementado y no se entregan pesos reales.
 - El retiro solo ofrece Bre-B en la pantalla. ACH está en el adaptador pero no en la UI.
 - Si un retiro falla después del depósito, el reembolso al usuario es manual.
-- `/admin` no muestra los retiros.
+- `/admin` no muestra los retiros ni los envíos de USDC entre usuarios; los límites de envío se ven pero no se editan ahí.
+- Enviar USDC solo funciona entre usuarios registrados (por email): no hay envío a direcciones externas ni invitaciones.
 
 ## Preguntas pendientes para Mural
 

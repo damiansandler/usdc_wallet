@@ -1,13 +1,13 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { usePrivy, useWallets } from '@privy-io/react-auth';
+import { useCreateWallet, usePrivy, useWallets } from '@privy-io/react-auth';
 import type { Address } from 'viem';
 import Link from 'next/link';
 import { getUsdcBalance, waitForTx } from '@/lib/usdc';
 import { ApiError, useApi, type FaucetStatus } from '@/lib/api';
 import { AddFundsSheet } from './add-funds';
-import { CashOutSheet } from './cash-out';
+import { SendSheet } from './send';
 import { SignInScreen } from './sign-in';
 import { APP_NAME } from '@/lib/brand';
 
@@ -24,12 +24,66 @@ export default function WalletApp({ view = 'home' }: { view?: AppView }) {
   // Sin sesión: pantalla de ingreso a ancho completo.
   if (ready && !authenticated) return <SignInScreen />;
   if (!ready) return <CenteredNote>Loading…</CenteredNote>;
-  if (!walletsReady || !address) return <CenteredNote>Creating your wallet…</CenteredNote>;
+  if (!walletsReady || !address) return <EnsureWallet walletsReady={walletsReady} hasLinkedWallet={!!user?.wallet} onLogout={logout} />;
   return <AppShell view={view} address={address} email={user?.email?.address ?? ''} onLogout={logout} />;
 }
 
 function CenteredNote({ children }: { children: React.ReactNode }) {
-  return <div className="w-full min-h-screen flex items-center justify-center text-sm text-slate-500 bg-slate-50">{children}</div>;
+  return <div className="w-full min-h-screen flex flex-col gap-4 items-center justify-center text-sm text-slate-500 bg-slate-50">{children}</div>;
+}
+
+// Si la wallet no aparece en este tiempo, se ofrecen reintentar y salir en vez de dejar al usuario trancado.
+const WALLET_TIMEOUT_MS = 20_000;
+
+/**
+ * Espera la wallet embebida y, si el usuario no tiene ninguna, la crea.
+ * El ingreso con código sin la ventana de Privy (`useLoginWithEmail`) no siempre dispara
+ * `createOnLogin`: un usuario nuevo quedaba para siempre en "Creating your wallet…".
+ */
+function EnsureWallet({ walletsReady, hasLinkedWallet, onLogout }: { walletsReady: boolean; hasLinkedWallet: boolean; onLogout: () => void }) {
+  const { createWallet } = useCreateWallet();
+  const attempted = useRef(false);
+  const [error, setError] = useState<string | null>(null);
+  const [slow, setSlow] = useState(false);
+
+  const create = useCallback(async () => {
+    setError(null);
+    try {
+      await createWallet();
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      // Si Privy dice que ya existe, solo falta que cargue: no es un error para el usuario.
+      if (!/already/i.test(msg)) setError(msg || 'Could not create your wallet');
+    }
+  }, [createWallet]);
+
+  useEffect(() => {
+    if (!walletsReady || hasLinkedWallet || attempted.current) return;
+    attempted.current = true;
+    void create();
+  }, [walletsReady, hasLinkedWallet, create]);
+
+  useEffect(() => {
+    const t = setTimeout(() => setSlow(true), WALLET_TIMEOUT_MS);
+    return () => clearTimeout(t);
+  }, []);
+
+  return (
+    <CenteredNote>
+      <span>{error ? 'We could not create your wallet.' : 'Creating your wallet…'}</span>
+      {error && <span className="max-w-sm text-center text-xs text-rose-600">{error}</span>}
+      {(error || slow) && (
+        <div className="flex gap-2">
+          <button type="button" onClick={() => (hasLinkedWallet ? location.reload() : void create())} className="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold">
+            Try again
+          </button>
+          <button type="button" onClick={onLogout} className="px-4 py-2 rounded-xl bg-white border border-slate-200 text-xs font-bold text-slate-700">
+            Sign out
+          </button>
+        </div>
+      )}
+    </CenteredNote>
+  );
 }
 
 /* --------------------------------- Layout --------------------------------- */
@@ -237,7 +291,7 @@ function AppShell({ view, address, email, onLogout }: { view: AppView; address: 
         />
       )}
       {sheet === 'send' && (
-        <CashOutSheet
+        <SendSheet
           balance={balance}
           onClose={() => {
             setSheet(null);
@@ -303,7 +357,7 @@ function BalanceCard(props: {
           <ActionButton label="Deposit" onClick={props.onDeposit} disabled={!props.canTransact} title={props.canTransact ? 'Add funds with a card' : disabledTitle} primary>
             <ArrowDown className="w-5 h-5" />
           </ActionButton>
-          <ActionButton label="Send" onClick={props.onSend} disabled={!props.canTransact} title={props.canTransact ? 'Cash out to Colombian pesos (Bre-B)' : disabledTitle}>
+          <ActionButton label="Send" onClick={props.onSend} disabled={!props.canTransact} title={props.canTransact ? 'Send cash to Colombia or USDC to another user' : disabledTitle}>
             <ArrowUpRight className="w-5 h-5" />
           </ActionButton>
           <ActionButton label="Receive" onClick={props.onReceive} title="Show your wallet address">

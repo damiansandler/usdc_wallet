@@ -27,6 +27,9 @@ definiciones y arquitectura: @README.md
 3. `/debug`: investigar un error hasta la causa raíz y arreglarlo ahí.
 El subagente `refuter` revisa cada tarea intentando refutar los criterios.
 
+## Estado actual
+Antes de empezar, leé @docs/estado.md: qué está hecho, cómo está configurado y qué quedó pendiente.
+
 ## Contexto del negocio
 - Antes de tocar una integración, leé `docs/proveedores/` (un archivo por proveedor).
 - Para entender el producto y el flujo, leé `docs/negocio.md`.
@@ -56,12 +59,13 @@ El subagente `refuter` revisa cada tarea intentando refutar los criterios.
 ### Brechas conocidas con estas reglas (código anterior al template)
 Están pendientes; no las des por cumplidas ni las marques como fallas nuevas de
 otra tarea:
-- No existe `openapi.yaml`: los endpoints actuales (`src/app/api/`) no están documentados ahí.
-- No hay registro en `logs/` de llamadas a proveedores.
+- `openapi.yaml` documenta Add funds y Send → USDC; faltan faucet, admin
+  (salvo los límites de envío), actividad y retiros.
+- El registro en `logs/` existe solo para Coinflow; falta para Mural.
 - No hay cliente HTTP real de Mural todavía (`MuralOffRampProvider` sin
   implementar; se usa el simulador). Cuando se escriba, va con timeout,
   reintentos, idempotencia y registro.
-- No hay webhooks todavía.
+- El único webhook es el de Coinflow (`/api/webhooks/coinflow`); Mural no tiene.
 
 ## Tests
 - Test primero: cada criterio testeable de `SPEC.md` tiene un test que falla

@@ -18,6 +18,8 @@ type AdminData = {
   };
   settings: { paused: boolean; drip: string; maxPerDay: string; minSecondsBetween: number };
   stats: { sends: number; users: number; last24h: string; total: string };
+  /** Límites de envío de USDC entre usuarios (solo lectura; se cambian con variables de entorno). */
+  transfers?: { minUsdc: string; maxPerDayUsdc: string } | { error: string };
   drips: {
     id: number;
     email: string | null;
@@ -103,7 +105,7 @@ function Dashboard() {
   if (error && !data) return <Note tone="error">{error.message}</Note>;
   if (!data) return <Note>Loading…</Note>;
 
-  const { treasury, settings, stats, drips } = data;
+  const { treasury, settings, stats, drips, transfers } = data;
   const pol = treasury.balances ? Number(treasury.balances.pol) : null;
   const usdc = treasury.balances ? Number(treasury.balances.usdc) : null;
   const sendsLeft = usdc !== null ? Math.floor(usdc / Number(settings.drip)) : null;
@@ -262,6 +264,24 @@ function Dashboard() {
           </div>
         </section>
       </div>
+
+      {/* Envíos de USDC entre usuarios: solo lectura */}
+      {transfers && (
+        <section className="rounded-2xl bg-white border border-slate-200/90 p-4 shadow-sm">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">USDC transfers</span>
+          {'error' in transfers ? (
+            <p className="mt-3 text-xs font-medium text-rose-700">{transfers.error}</p>
+          ) : (
+            <dl className="mt-3 text-xs grid grid-cols-2 gap-y-1.5">
+              <dt className="text-slate-500">Min per transfer</dt>
+              <dd className="text-right font-mono font-semibold">{transfers.minUsdc} USDC</dd>
+              <dt className="text-slate-500">Max per user / 24h</dt>
+              <dd className="text-right font-mono font-semibold">{transfers.maxPerDayUsdc} USDC</dd>
+            </dl>
+          )}
+          <p className="mt-2 text-[10px] text-slate-400">Set with TRANSFER_MIN_USDC and TRANSFER_MAX_USDC_PER_DAY. Gas is paid by the treasury.</p>
+        </section>
+      )}
 
       {/* History */}
       <section className="rounded-2xl bg-white border border-slate-200/90 p-4 shadow-sm">

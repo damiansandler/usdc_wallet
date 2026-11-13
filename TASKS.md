@@ -1,41 +1,61 @@
-# TASKS: Add funds (SPEC.md)
+# TASKS: Send con opciones (Cash / USDC) y envío de USDC por email (SPEC.md)
 
-Orden de contrato: primero servidor, después UI. Criterios = números de SPEC.md.
+Orden de contrato: primero servidor, después UI. "C<n>" = criterio n de SPEC.md.
+Las tareas de Add funds están en `docs/specs/add-funds-tasks.md`.
 
-## 1. Contrato y esquema ✅/⬜
-- `openapi.yaml` (raíz): endpoints nuevos de compras y el webhook.
-- `db/migrations/002_purchases.sql`: tablas `purchases` y `coinflow_webhook_events`.
+## 1. Límites configurables y esquema ✅ (⚠️ `.env.example` sin editar: permisos)
+1. `src/server/config.ts`: `config.transfers()` → `{ min, maxPerDay }` en unidades de 6 decimales
+   (`TRANSFER_MIN_USDC`, default `1`; `TRANSFER_MAX_USDC_PER_DAY`, default `500`). Valores
+   inválidos = `ConfigError`. (C14)
+2. `.env.example`: documentar las dos variables.
+3. `db/migrations/006_transfers.sql`: tabla `transfers` (id, emisor, destinatario, monto en
+   unidades, estado `created|pending|confirmed|failed`, clave de idempotencia única por emisor,
+   autorización JSONB, hash, vencimiento, motivo de falla, fechas).
+4. `tests/global-setup.ts`: incluir `transfers` en el TRUNCATE.
+- Test: `tests/transfers.config.test.ts` (C14: defaults, cambio por variable, inválidos).
 
-## 2. Adaptador de Coinflow
-- `src/server/logs.ts`: registro JSONL en `logs/` (sin secretos ni datos personales; apagado en tests).
-- `src/server/onramp/coinflow/http.ts`: wrapper único con timeout, reintentos (solo GET o POST con clave de idempotencia) y registro.
-- `src/server/onramp/coinflow/api.ts`: `CoinflowApi` (totales, link de pago, pago por id, pagos recientes) y la implementación HTTP.
-- `src/server/onramp/coinflow/mapping.ts`: estado de pago de Coinflow → etapa propia; código de rechazo → 4 mensajes; parseo del webhook.
-- Tests: `tests/coinflow.mapping.test.ts` (criterio 6: categorías; criterio 13: parseo).
+## 2. Dominio de envíos (servidor) ✅
+1. `src/server/transfers/store.ts`: acceso a `transfers` (insertar, leer, actualizar, uso en 24 h,
+   listados por emisor/destinatario, pendientes).
+2. `src/server/transfers/flow.ts` con dependencias inyectables (`TransferDeps`: directorio de
+   usuarios, red, límites, TTL, reloj):
+   - `normalizeEmail` / `lookupRecipient`: minúsculas y sin espacios (C9); `0x…` rechazado (C8);
+     `found` / `not_found` / `self` / `cannot_receive` (admin o sin wallet) (C5, C6, C7).
+   - `startTransfer`: monto con 2 decimales y ≥ mínimo (C11); saldo on-chain (C10); destinatario
+     buscado en el servidor (C16); reserva con `pg_advisory_xact_lock` por emisor y tope de 24 h
+     (C12, C13); idempotencia por clave (C17); devuelve la autorización EIP-3009 a firmar (C15).
+   - `submitTransfer`: lock por emisor; firma válida; vencimiento; re-chequeo de saldo (C19);
+     hash guardado antes de transmitir; rechazo → `failed` sin mover fondos (C21); repetir = mismo envío (C17).
+   - `advanceTransfer` / `reconcileTransfers`: `pending` → `confirmed` | `failed` (revertido o no
+     aparece en 10 min), nunca por timeout (C20); `created` vencido → `failed`.
+   - `recentRecipients`: últimos destinatarios USDC y Bre-B sin repetir (C4).
+3. `src/server/transfers/activity.ts`: envío → `Transfer · Sent to` (emisor) / `Deposit · Received from` (destinatario) (C24, C25).
+4. `src/server/auth.ts`: `findUserByEmail` (Privy `getByEmailAddress`), sin exponer el cliente.
+5. `src/server/transfers/deps.ts`: dependencias reales.
+- Tests: `tests/transfers.flow.test.ts` (Postgres de tests, red y directorio falsos, firmas EIP-3009 reales).
 
-## 3. Dominio de compras
-- `src/server/purchases/store.ts`: acceso a `purchases` (Postgres).
-- `src/server/purchases/flow.ts`:
-  - `quotePurchase` / `startPurchase`: validación de monto (mín. 5, 2 decimales), tope 24 h con lock por usuario (criterio 2), link de pago con `webhookInfo` e `idempotencyKey` = id de compra.
-  - `bindPayment`: el navegador informa el `paymentId`; se verifica contra Coinflow (monto y cliente) antes de guardarlo.
-  - `applyWebhook`: autenticación, deduplicación por (pago, evento), cambio de estado (criterio 13).
-  - `advancePurchase`: reconciliación contra Coinflow (criterio 17), validación del depósito en la tesorería (criterio 14), reenvío único con lock + UPDATE condicional (criterio 15), `delayed` a los 10 min (criterio 16).
-- `src/server/treasury.ts`: `usdcTransferTo(hash, to)` para validar el depósito de Coinflow en la red (monto y confirmaciones).
-- Tests: `tests/purchases.flow.test.ts` con Coinflow y red falsos (criterios 2, 5, 6, 7, 12, 14, 15, 16, 17).
+## 3. Contrato y rutas de la API ✅
+1. `openapi.yaml`: `POST /api/transfers/lookup`, `GET /api/transfers/limits`, `POST /api/transfers`,
+   `GET /api/transfers/{id}`, `POST /api/transfers/{id}/submit`, `GET /api/send/recents`, y
+   `transfers` en `GET /api/admin`. Antes de implementar.
+2. `src/server/transfers/http.ts`: `requireTransferUser` (admin = 403, C22), errores y vista pública.
+3. Rutas en `src/app/api/transfers/…` y `src/app/api/send/recents/route.ts`.
+4. `src/server/activity.ts`: sumar los envíos (C24, C25).
+5. `src/app/api/admin/route.ts`: devolver los límites vigentes (C14).
+- Test: `tests/transfers.http.test.ts` (C16, C17, C22, códigos de error).
 
-## 4. Rutas de la API
-- `src/app/api/purchases/quote/route.ts`, `purchases/route.ts`, `purchases/[id]/route.ts`, `purchases/[id]/payment/route.ts`, `purchases/[id]/receipt/route.ts`, `webhooks/coinflow/route.ts` (responde 200 y procesa con `after()`).
-- `src/server/purchases/http.ts`: `requirePurchaseUser` (admin = 403, criterio 11) y vista pública.
-- Tests: `tests/purchases.http.test.ts` (criterios 11, 13).
+## 4. UI ✅ (⚠️ pantallas posteriores a la firma sin ver en el navegador: requieren login real)
+1. `src/components/send.tsx`: pantalla Send (buscador, Cash/USDC, Recent) y Send cash (Colombia /
+   Mexico *Soon*) (C1–C4).
+2. `src/components/cash-out.tsx`: prop `onBack` para volver a la lista de países (C2).
+3. `src/components/send-usdc.tsx`: email → monto → revisión → Privy → Processing → éxito / falla,
+   aviso a los 2 min (C5–C12, C18–C23).
+4. `src/components/wallet-app.tsx`: Send abre la nueva pantalla.
+5. `src/components/admin-app.tsx`: tarjeta *USDC transfers* de solo lectura (C14).
+- Verificación: `tsc`, `eslint`, `next build` y recorrido en el navegador hasta donde lo permite
+  el login (Privy pide código por email).
 
-## 5. UI
-- `src/components/add-funds.tsx`: pantalla completa (monto → resumen con Fees desplegable → pago de Coinflow en iframe → estados → recibo).
-- `src/components/wallet-app.tsx`: botón **Add funds** a la izquierda de Send (solo no admin).
-- `src/server/activity.ts`: compras como **Deposit · Card purchase** (criterio 8).
-- Recibo PDF de compras (criterio 9), reutilizando el dibujo del recibo de retiros.
-- `CoinflowPurchaseProtection` en el layout.
-
-## 6. Cierre
-- `npx tsc --noEmit`, `npm run lint`, `npm test`, `npm run build`.
-- README (sección Add funds), `.env.example`.
-- Revisión con `refuter`, push de la rama.
+## 5. Cierre ✅
+- `npx tsc --noEmit && npx eslint src tests && npm test && npm run build`.
+- README (Send, API, variables, tablas), `docs/estado.md`, enlaces a `docs/specs/add-funds.md`.
+- `refuter`, push de la rama.

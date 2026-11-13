@@ -1,0 +1,399 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Prototype · Send (Cash / USDC)</title>
+<!-- Prototipo descartable: datos falsos, sin backend. Tailwind por CDN solo para esta maqueta. -->
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet" />
+<style type="text/tailwindcss">
+  @theme {
+    --font-sans: Geist, -apple-system, BlinkMacSystemFont, sans-serif;
+    --font-mono: "JetBrains Mono", Menlo, monospace;
+    --color-usdc: #2775ca;
+    --shadow-glow-blue: 0 12px 30px -8px rgba(39,117,202,.10), 0 4px 6px -4px rgba(39,117,202,.04);
+  }
+  @keyframes pop-in { 0% { transform: scale(.4); opacity: 0 } 100% { transform: scale(1); opacity: 1 } }
+  @keyframes fade-up { 0% { transform: translateY(6px); opacity: 0 } 100% { transform: none; opacity: 1 } }
+  @keyframes spin { to { transform: rotate(360deg) } }
+  .pop { animation: pop-in .35s ease-out both }
+  .fade { animation: fade-up .25s ease-out both }
+  .spin { animation: spin .8s linear infinite }
+</style>
+</head>
+<body class="bg-slate-50 font-sans text-slate-900 antialiased">
+<div id="app"></div>
+
+<!-- Panel del prototipo: saltar a cualquier pantalla y elegir escenarios -->
+<div id="proto" class="fixed bottom-4 right-4 z-[100] w-72 rounded-2xl bg-slate-900 text-slate-100 shadow-2xl text-xs"></div>
+
+<script>
+const USDC_LOGO = (c = 'w-10 h-10') => `<span class="${c} rounded-full bg-usdc flex items-center justify-center shrink-0"><svg viewBox="0 0 24 24" class="w-3/5 h-3/5" fill="none" stroke="white" stroke-width="2.2" stroke-linecap="round"><path d="M15 8.5c-.6-1-1.7-1.5-3-1.5-1.9 0-3 1-3 2.3 0 3 6 1.7 6 4.8 0 1.3-1.2 2.4-3 2.4-1.4 0-2.6-.6-3.1-1.6M12 5v2M12 17v2"/></svg></span>`;
+const SPINNER = (c = 'w-4 h-4') => `<span class="${c} inline-block rounded-full border-2 border-current border-t-transparent spin"></span>`;
+const ME = { email: 'carlos@example.com', balance: '42.50' };
+const USERS = { 'maria.gomez@example.com': 'MG', 'juan@example.com': 'JU', 'ana.ruiz@example.com': 'AR' };
+const RECENTS = [
+  { kind: 'usdc', label: 'maria.gomez@example.com', sub: 'USDC · sent 5.00 · 2 days ago' },
+  { kind: 'cash', label: 'Rosa Pérez', sub: 'Cash · Colombia · @mama-medellin · last week' },
+  { kind: 'usdc', label: 'juan@example.com', sub: 'USDC · sent 12.00 · 3 weeks ago' },
+];
+
+// Escenarios que se eligen en el panel
+const S = { result: 'success', recents: true, balance: ME.balance };
+let st = { screen: 'home', search: '', email: '', lookup: 'idle', amount: '', privy: false, busy: null };
+
+const initials = (e) => e.split('@')[0].split(/[._-]/).map((p) => p[0]).join('').slice(0, 2).toUpperCase();
+const go = (screen, patch = {}) => { st = { ...st, ...patch, screen }; render(); window.scrollTo(0, 0); };
+const isEmail = (v) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim());
+const amountOk = () => /^\d+(\.\d{1,2})?$/.test(st.amount) && Number(st.amount) > 0;
+const overBalance = () => amountOk() && Number(st.amount) > Number(S.balance);
+const fmt = (v) => Number(v).toFixed(2);
+
+// Búsqueda simulada del email en "la base de usuarios"
+function lookup(email) {
+  st.email = email.trim().toLowerCase();
+  st.lookup = 'loading'; render();
+  setTimeout(() => {
+    if (st.email === ME.email) st.lookup = 'self';
+    else if (st.email === 'admin@example.com') st.lookup = 'admin';
+    else st.lookup = USERS[st.email] ? 'found' : 'notfound';
+    render();
+  }, 700);
+}
+
+// ---------------------------------------------------------------- layout
+function shell(inner, { sheet = false } = {}) {
+  return `
+  <div class="min-h-screen lg:pl-64">
+    <aside class="hidden lg:flex fixed inset-y-0 left-0 w-64 flex-col bg-white border-r border-slate-200/80 px-5 py-6">
+      <div class="flex items-center gap-2.5 px-2">
+        <span class="w-9 h-9 rounded-xl bg-slate-900 flex items-center justify-center text-emerald-400 font-black">⬡</span>
+        <span class="text-base font-bold tracking-tight">USDC Wallet</span>
+      </div>
+      <div class="mt-6 mb-4 h-px bg-slate-100"></div>
+      <nav class="flex flex-col gap-1 text-sm font-semibold">
+        <a onclick="go('home')" class="cursor-pointer px-3 py-2.5 rounded-xl ${sheet ? 'text-slate-500' : 'bg-slate-100'}">Home</a>
+        <a class="px-3 py-2.5 rounded-xl text-slate-500">Transactions</a>
+      </nav>
+      <div class="mt-auto px-2 text-[11px] font-semibold text-slate-500"><span class="inline-block w-2 h-2 rounded-full bg-violet-500 mr-1.5"></span>Polygon Amoy</div>
+    </aside>
+    ${inner}
+  </div>`;
+}
+
+function sheetHeader(title, sub, back, { close = true } = {}) {
+  return `
+  <header class="flex items-center gap-4 px-5 lg:px-10 pt-6 pb-4">
+    ${back ? `<button onclick="${back}" aria-label="Back" class="w-11 h-11 rounded-full bg-white border border-slate-200 hover:bg-slate-100 flex items-center justify-center text-lg">←</button>` : '<span class="w-11"></span>'}
+    <div class="min-w-0">
+      <p class="text-2xl lg:text-3xl font-semibold tracking-tight">${title}</p>
+      ${sub ? `<p class="text-sm text-slate-500 mt-0.5">${sub}</p>` : ''}
+    </div>
+    ${close ? `<button onclick="go('home')" aria-label="Close" class="ml-auto w-10 h-10 rounded-full bg-white border border-slate-200 hover:bg-slate-100 flex items-center justify-center">✕</button>` : ''}
+  </header>`;
+}
+const col = (inner) => `<div class="mx-auto w-full max-w-[600px] px-5 pb-12">${inner}</div>`;
+const primary = (label, onclick, disabled = false) =>
+  `<button ${disabled ? 'disabled' : ''} onclick="${onclick}" class="w-full h-14 rounded-2xl text-base font-bold transition ${disabled ? 'bg-slate-200 text-slate-400 cursor-not-allowed' : 'bg-slate-900 text-white hover:bg-slate-800 active:scale-[.99]'}">${label}</button>`;
+
+// ---------------------------------------------------------------- screens
+const screens = {
+  home() {
+    return shell(`
+      <main class="mx-auto max-w-3xl px-5 lg:px-10 pt-8 flex flex-col gap-5">
+        <div class="flex justify-end"><span class="w-10 h-10 rounded-full bg-slate-900 text-white text-xs font-bold flex items-center justify-center">CA</span></div>
+        <section class="rounded-3xl bg-white border border-slate-200 shadow-glow-blue p-7">
+          <p class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Balance</p>
+          <p class="mt-2 text-5xl font-extrabold tracking-tighter tabular-nums">${S.balance} <span class="text-xl text-usdc">USDC</span></p>
+          <div class="mt-6 grid grid-cols-3 gap-3">
+            <button class="h-12 rounded-2xl bg-slate-100 font-semibold text-sm">Deposit</button>
+            <button onclick="go('send')" class="h-12 rounded-2xl bg-slate-900 text-white font-semibold text-sm ring-4 ring-usdc/20">Send</button>
+            <button class="h-12 rounded-2xl bg-slate-100 font-semibold text-sm">Receive</button>
+          </div>
+          <p class="mt-3 text-[11px] text-slate-400">Prototype: tap <b>Send</b>.</p>
+        </section>
+        ${activity([
+          { t: 'Transfer', d: 'Sent to maria.gomez@example.com', a: '−5.00', s: 'Confirmed', ago: '2d' },
+          { t: 'Deposit', d: 'Card purchase', a: '+25.00', s: 'Deposited', ago: '5d' },
+        ])}
+      </main>`);
+  },
+
+  send() {
+    const q = st.search.trim();
+    const suggestion = q.includes('@')
+      ? `<button onclick="go('usdc-recipient',{lookup:'idle'}); lookup('${q.replace(/'/g, '')}')" class="fade w-full mt-2 flex items-center gap-3 rounded-2xl bg-white border border-slate-200 px-4 py-3 text-left hover:border-usdc">
+           ${USDC_LOGO('w-9 h-9')}<span class="min-w-0"><span class="block text-sm font-semibold truncate">Send USDC to ${q}</span><span class="block text-xs text-slate-500">Look up a USDC Wallet account by email</span></span><span class="ml-auto text-slate-400">→</span></button>`
+      : '';
+    const recents = RECENTS.filter((r) => !q || r.label.toLowerCase().includes(q.toLowerCase()));
+    return shell(`
+      ${sheetHeader('Send', null, "go('home')")}
+      ${col(`
+        <div class="relative">
+          <span class="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400">⌕</span>
+          <input id="search" value="${st.search}" oninput="st.search=this.value; render(); const i=document.getElementById('search'); i.focus(); i.setSelectionRange(i.value.length,i.value.length)"
+            placeholder="Search a contact or enter an email" class="w-full h-12 rounded-full bg-white border border-slate-200 pl-11 pr-4 text-sm focus:outline-none focus:ring-2 focus:ring-usdc/30 focus:border-usdc" />
+        </div>
+        ${suggestion}
+
+        <h2 class="mt-8 text-lg font-semibold tracking-tight">What do you want to send?</h2>
+        <p class="text-sm text-slate-500">Choose cash to a bank account or USDC to another user</p>
+        <div class="mt-4 grid grid-cols-2 gap-3">
+          <button onclick="go('cash-country')" class="group rounded-3xl bg-white border border-slate-200 p-5 text-left hover:border-slate-400 hover:shadow-glow-blue transition">
+            <div class="flex -space-x-2"><span class="w-10 h-10 rounded-full bg-amber-50 border-2 border-white flex items-center justify-center text-xl">🇨🇴</span><span class="w-10 h-10 rounded-full bg-slate-100 border-2 border-white flex items-center justify-center text-xl grayscale opacity-60">🇲🇽</span></div>
+            <p class="mt-4 text-base font-bold">Cash</p>
+            <p class="text-xs text-slate-500 mt-0.5">Pesos to a bank account. Colombia via Bre-B.</p>
+          </button>
+          <button onclick="go('usdc-recipient',{lookup:'idle', email:''})" class="group rounded-3xl bg-white border border-slate-200 p-5 text-left hover:border-usdc hover:shadow-glow-blue transition">
+            ${USDC_LOGO()}
+            <p class="mt-4 text-base font-bold">USDC</p>
+            <p class="text-xs text-slate-500 mt-0.5">To another USDC Wallet user, by email. Free and instant.</p>
+          </button>
+        </div>
+
+        <h2 class="mt-8 text-lg font-semibold tracking-tight">Recent</h2>
+        <div class="mt-3 h-px bg-slate-200"></div>
+        ${S.recents && recents.length ? `<ul class="mt-2">${recents.map((r) => `
+          <li><button onclick="${r.kind === 'usdc' ? `pickRecent('${r.label}')` : "go('cash-colombia')"}" class="w-full flex items-center gap-3 py-3 text-left hover:bg-white rounded-xl px-2 -mx-2">
+            ${r.kind === 'usdc' ? `<span class="w-10 h-10 rounded-full bg-usdc/10 text-usdc text-xs font-bold flex items-center justify-center">${initials(r.label)}</span>` : '<span class="w-10 h-10 rounded-full bg-amber-50 flex items-center justify-center text-lg">🇨🇴</span>'}
+            <span class="min-w-0"><span class="block text-sm font-semibold truncate">${r.label}</span><span class="block text-xs text-slate-500">${r.sub}</span></span>
+            <span class="ml-auto text-slate-400">→</span></button></li>`).join('')}</ul>`
+        : `<div class="py-10 text-center"><p class="text-sm font-semibold">No recent recipients yet</p><p class="text-xs text-slate-500 mt-1">People you send to will show up here.</p></div>`}
+      `)}`, { sheet: true });
+  },
+
+  'cash-country'() {
+    return shell(`
+      ${sheetHeader('Send cash', 'Choose where the money goes', "go('send')")}
+      ${col(`
+        <ul class="flex flex-col gap-2">
+          <li><button onclick="go('cash-colombia')" class="w-full flex items-center gap-4 rounded-2xl bg-white border border-slate-200 px-4 py-4 text-left hover:border-slate-400">
+            <span class="text-2xl">🇨🇴</span><span><span class="block text-sm font-bold">Colombia</span><span class="block text-xs text-slate-500">COP · Bre-B key · arrives in minutes</span></span><span class="ml-auto text-slate-400">→</span></button></li>
+          <li><div class="w-full flex items-center gap-4 rounded-2xl bg-slate-100 border border-slate-200 px-4 py-4 opacity-60">
+            <span class="text-2xl grayscale">🇲🇽</span><span><span class="block text-sm font-bold">Mexico</span><span class="block text-xs text-slate-500">MXN · coming soon</span></span><span class="ml-auto text-[10px] font-bold uppercase tracking-wider text-slate-500 bg-white rounded-full px-2 py-1">Soon</span></div></li>
+        </ul>
+      `)}`, { sheet: true });
+  },
+
+  'cash-colombia'() {
+    return shell(`
+      ${sheetHeader('Send', 'Cash out to COP · Bre-B', "go('cash-country')")}
+      ${col(`
+        <div class="rounded-2xl border border-dashed border-usdc/50 bg-usdc/5 px-4 py-3 text-xs text-slate-600">
+          From here on it's the <b>current Colombia flow</b>, unchanged (amount + Bre-B key → review → confirm → status). Only the back arrow now returns to the previous step.
+        </div>
+        <div class="text-center py-8 opacity-70">
+          <p class="text-[11px] font-bold uppercase tracking-wider text-slate-500">You send</p>
+          <p class="mt-2 text-6xl font-extrabold tracking-tighter text-slate-300">0.00 <span class="text-2xl text-usdc">USDC</span></p>
+        </div>
+        <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">To · Bre-B key</label>
+        <input disabled placeholder="@alias, phone, email…" class="w-full h-12 rounded-xl bg-white border border-slate-200 px-4 text-sm" />
+        <div class="mt-8">${primary('Continue', '', true)}</div>
+      `)}`, { sheet: true });
+  },
+
+  'usdc-recipient'() {
+    const l = st.lookup;
+    let box = '';
+    if (l === 'loading') box = `<div class="fade flex items-center gap-3 rounded-2xl bg-white border border-slate-200 px-4 py-4 text-sm text-slate-500">${SPINNER()} Looking up ${st.email}…</div>`;
+    if (l === 'found') box = `<div class="fade flex items-center gap-3 rounded-2xl bg-emerald-50 border border-emerald-200 px-4 py-3">
+        <span class="w-10 h-10 rounded-full bg-usdc text-white text-xs font-bold flex items-center justify-center">${initials(st.email)}</span>
+        <span class="min-w-0"><span class="block text-[11px] font-bold uppercase tracking-wider text-emerald-800">USDC Wallet user</span><span class="block text-sm font-semibold truncate">${st.email}</span></span>
+        <span class="ml-auto w-7 h-7 rounded-full bg-emerald-600 text-white text-xs font-bold flex items-center justify-center">✓</span></div>`;
+    if (l === 'notfound') box = `<div class="fade rounded-2xl bg-amber-50 border border-amber-200 px-4 py-3">
+        <p class="text-sm font-semibold text-amber-900">No USDC Wallet account with this email</p>
+        <p class="text-xs text-amber-800 mt-0.5">You can only send to people who already signed up. Ask them to create an account with ${st.email}.</p></div>`;
+    if (l === 'self') box = `<div class="fade rounded-2xl bg-rose-50 border border-rose-200 px-4 py-3 text-sm font-semibold text-rose-700">That's your own email. Enter someone else's.</div>`;
+    if (l === 'admin') box = `<div class="fade rounded-2xl bg-rose-50 border border-rose-200 px-4 py-3 text-sm font-semibold text-rose-700">This account can't receive transfers.</div>`;
+    return shell(`
+      ${sheetHeader('Send USDC', 'To another USDC Wallet user', "go('send')")}
+      ${col(`
+        <div class="flex gap-1.5 mb-6"><span class="h-1 flex-1 rounded-full bg-slate-900"></span><span class="h-1 flex-1 rounded-full bg-slate-200"></span><span class="h-1 flex-1 rounded-full bg-slate-200"></span></div>
+        <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">Recipient's email</label>
+        <form onsubmit="event.preventDefault(); const v=this.e.value; if(${'isEmail(v)'}) lookup(v)" class="flex gap-2">
+          <input name="e" type="email" autocomplete="off" value="${st.email}" placeholder="name@example.com" oninput="st.lookup='idle'; st.email=this.value; document.getElementById('fbtn').disabled=!isEmail(this.value)"
+            class="flex-1 h-12 rounded-xl bg-white border border-slate-200 px-4 text-sm focus:outline-none focus:ring-2 focus:ring-usdc/30 focus:border-usdc" />
+          <button id="fbtn" ${isEmail(st.email) ? '' : 'disabled'} class="h-12 px-5 rounded-xl bg-white border border-slate-300 text-sm font-bold hover:bg-slate-100 disabled:opacity-40">Find</button>
+        </form>
+        <p class="mt-1.5 text-xs text-slate-500">They must already have a USDC Wallet account. Wallet addresses aren't accepted.</p>
+        <div class="mt-4">${box}</div>
+        <p class="mt-6 text-[11px] text-slate-400">Prototype: try <b>maria.gomez@example.com</b> (exists), <b>${ME.email}</b> (you), <b>admin@example.com</b> (treasury) or any other email (not found).</p>
+        <div class="mt-8">${primary('Continue', "go('usdc-amount')", l !== 'found')}</div>
+      `)}`, { sheet: true });
+  },
+
+  'usdc-amount'() {
+    const over = overBalance();
+    return shell(`
+      ${sheetHeader('Send USDC', 'Amount', "go('usdc-recipient')")}
+      ${col(`
+        <div class="flex gap-1.5 mb-6"><span class="h-1 flex-1 rounded-full bg-slate-900"></span><span class="h-1 flex-1 rounded-full bg-slate-900"></span><span class="h-1 flex-1 rounded-full bg-slate-200"></span></div>
+        <div class="flex items-center gap-3 rounded-2xl bg-white border border-slate-200 px-4 py-3">
+          <span class="w-9 h-9 rounded-full bg-usdc text-white text-xs font-bold flex items-center justify-center">${initials(st.email)}</span>
+          <span class="min-w-0"><span class="block text-[11px] font-bold uppercase tracking-wider text-slate-500">To</span><span class="block text-sm font-semibold truncate">${st.email}</span></span>
+          <button onclick="go('usdc-recipient')" class="ml-auto text-xs font-bold text-usdc">Change</button>
+        </div>
+        <div class="text-center py-10">
+          <p class="text-[11px] font-bold uppercase tracking-wider text-slate-500">You send</p>
+          <div class="mt-2 flex items-baseline justify-center gap-2">
+            <input id="amt" inputmode="decimal" placeholder="0.00" value="${st.amount}" oninput="st.amount=this.value; render(); const i=document.getElementById('amt'); i.focus(); i.setSelectionRange(i.value.length,i.value.length)"
+              style="field-sizing:content" class="min-w-[1ch] max-w-[70vw] bg-transparent text-center text-6xl font-extrabold tracking-tighter tabular-nums placeholder:text-slate-300 focus:outline-none" />
+            <span class="text-2xl font-extrabold text-usdc">USDC</span>
+          </div>
+          <div class="mt-2 flex items-center justify-center gap-2 text-[11px] font-medium">
+            ${over ? '<span class="text-rose-600">More than your balance</span>' : `<span class="text-slate-500">Balance: ${S.balance} USDC</span>`}
+            <button onclick="st.amount='${fmt(S.balance)}'; render()" class="px-2 py-0.5 rounded-full bg-slate-100 hover:bg-slate-200 border border-slate-200 font-bold text-slate-700">Max</button>
+          </div>
+        </div>
+        ${primary('Continue', "go('usdc-review')", !amountOk() || over)}
+      `)}`, { sheet: true });
+  },
+
+  'usdc-review'() {
+    return shell(`
+      ${sheetHeader('Send USDC', 'Review', "go('usdc-amount')")}
+      ${col(`
+        <div class="flex gap-1.5 mb-6"><span class="h-1 flex-1 rounded-full bg-slate-900"></span><span class="h-1 flex-1 rounded-full bg-slate-900"></span><span class="h-1 flex-1 rounded-full bg-slate-900"></span></div>
+        <section class="rounded-3xl bg-white border border-slate-200 shadow-glow-blue p-6 text-center">
+          <p class="text-[11px] font-bold uppercase tracking-wider text-slate-500">${st.email} gets</p>
+          <p class="mt-2 text-5xl font-extrabold tracking-tighter tabular-nums">${fmt(st.amount || 0)} <span class="text-xl text-usdc">USDC</span></p>
+        </section>
+        <dl class="mt-3 rounded-2xl bg-white border border-slate-200 p-4 text-xs grid grid-cols-2 gap-y-2.5">
+          <dt class="text-slate-500">To</dt><dd class="text-right font-semibold truncate">${st.email}</dd>
+          <dt class="text-slate-500">You send</dt><dd class="text-right font-mono font-semibold">${fmt(st.amount || 0)} USDC</dd>
+          <dt class="text-slate-500">Fee</dt><dd class="text-right font-semibold">0.00 USDC</dd>
+          <dt class="text-slate-500">Network fee</dt><dd class="text-right font-semibold text-emerald-700">Covered by the app</dd>
+          <dt class="text-slate-500">Arrives</dt><dd class="text-right font-semibold">In seconds</dd>
+        </dl>
+        <p class="mt-3 text-[11px] text-slate-500 leading-relaxed">Transfers between USDC Wallet users can't be reversed. Check the email before you confirm.</p>
+        <div class="mt-6">${primary('Confirm &amp; send', 'confirmSend()')}</div>
+        ${st.privy ? privyModal() : ''}
+        ${st.busy ? processing(st.busy) : ''}
+      `)}`, { sheet: true });
+  },
+
+  'usdc-success'() {
+    return shell(`
+      ${sheetHeader('Send USDC', 'Transfer status', null)}
+      ${col(`
+        <div class="flex flex-col items-center text-center pt-4">
+          <span class="pop w-20 h-20 rounded-full bg-emerald-500 text-white text-4xl flex items-center justify-center shadow-lg shadow-emerald-500/30">✓</span>
+          <p class="mt-5 text-2xl font-bold tracking-tight">Sent ${fmt(st.amount || 10)} USDC</p>
+          <p class="text-sm text-slate-500 mt-1">to ${st.email || 'maria.gomez@example.com'}</p>
+        </div>
+        <dl class="fade mt-8 rounded-2xl bg-white border border-slate-200 p-4 text-xs grid grid-cols-2 gap-y-2.5">
+          <dt class="text-slate-500">Amount</dt><dd class="text-right font-mono font-semibold">${fmt(st.amount || 10)} USDC</dd>
+          <dt class="text-slate-500">To</dt><dd class="text-right font-semibold truncate">${st.email || 'maria.gomez@example.com'}</dd>
+          <dt class="text-slate-500">Fee</dt><dd class="text-right font-semibold">0.00 USDC · gas covered</dd>
+          <dt class="text-slate-500">Transaction</dt><dd class="text-right font-mono"><a class="text-usdc underline">0x8f3a…c21e ↗</a> <button class="ml-1 text-[10px] font-bold text-slate-600 bg-slate-100 rounded px-1.5 py-0.5">Copy</button></dd>
+          <dt class="text-slate-500">Date</dt><dd class="text-right font-semibold">Nov 13, 2026 · 14:32</dd>
+        </dl>
+        <div class="mt-8 flex flex-col gap-2">${primary('Done', "go('home')")}
+          <button onclick="go('recipient-home')" class="text-xs font-semibold text-usdc py-2">Prototype: see what the recipient sees →</button></div>
+      `)}`, { sheet: true });
+  },
+
+  'usdc-failed'() {
+    return shell(`
+      ${sheetHeader('Send USDC', 'Transfer status', null)}
+      ${col(`
+        <div class="flex flex-col items-center text-center pt-4">
+          <span class="pop w-20 h-20 rounded-full bg-rose-500 text-white text-4xl flex items-center justify-center shadow-lg shadow-rose-500/30">!</span>
+          <p class="mt-5 text-2xl font-bold tracking-tight">Transfer failed</p>
+          <p class="text-sm text-slate-500 mt-1">The network rejected the transfer.</p>
+          <p class="mt-4 text-xs font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-full px-3 py-1.5">No funds left your wallet</p>
+        </div>
+        <div class="mt-10 flex flex-col gap-2">${primary('Try again', "go('usdc-review')")}
+          <button onclick="go('home')" class="h-12 rounded-2xl text-sm font-semibold text-slate-600 hover:bg-slate-100">Back to home</button></div>
+      `)}`, { sheet: true });
+  },
+
+  'recipient-home'() {
+    return shell(`
+      <main class="mx-auto max-w-3xl px-5 lg:px-10 pt-8 flex flex-col gap-5">
+        <div class="rounded-2xl border border-dashed border-usdc/50 bg-usdc/5 px-4 py-3 text-xs text-slate-600">Prototype: this is <b>${st.email || 'maria.gomez@example.com'}</b>'s home after receiving.</div>
+        <section class="rounded-3xl bg-white border border-slate-200 shadow-glow-blue p-7">
+          <p class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Balance</p>
+          <p class="mt-2 text-5xl font-extrabold tracking-tighter tabular-nums">${fmt(7.25 + Number(st.amount || 10))} <span class="text-xl text-usdc">USDC</span></p>
+        </section>
+        ${activity([
+          { t: 'Deposit', d: `Received from ${ME.email}`, a: '+' + fmt(st.amount || 10), s: 'Confirmed', ago: 'just now', hl: true },
+          { t: 'Deposit', d: 'Test faucet', a: '+0.01', s: 'Confirmed', ago: '1d' },
+        ])}
+        <button onclick="go('home')" class="text-xs font-semibold text-usdc py-2">← Back to the sender</button>
+      </main>`);
+  },
+};
+
+function activity(rows) {
+  return `<section class="rounded-3xl bg-white border border-slate-200 p-5">
+    <p class="text-sm font-bold mb-2">Last transactions</p>
+    <ul class="divide-y divide-slate-100">${rows.map((r) => `
+      <li class="flex items-center gap-3 py-3 ${r.hl ? 'fade' : ''}">
+        <span class="w-9 h-9 rounded-full ${r.a.startsWith('+') ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-600'} flex items-center justify-center text-sm font-bold">${r.a.startsWith('+') ? '↓' : '↑'}</span>
+        <span class="min-w-0"><span class="block text-sm font-semibold">${r.t}</span><span class="block text-xs text-slate-500 truncate">${r.d} · ${r.s}</span></span>
+        <span class="ml-auto text-right"><span class="block text-sm font-mono font-semibold ${r.a.startsWith('+') ? 'text-emerald-700' : ''}">${r.a} USDC</span><span class="block text-[11px] text-slate-400">${r.ago}</span></span>
+      </li>`).join('')}</ul></section>`;
+}
+
+function privyModal() {
+  return `<div class="fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-5">
+    <div class="pop w-full max-w-sm rounded-3xl bg-white p-6 shadow-2xl text-center">
+      <p class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Privy</p>
+      <p class="mt-2 text-lg font-bold">Confirm transfer</p>
+      <p class="mt-1 text-sm text-slate-500">Send ${fmt(st.amount || 0)} USDC to ${st.email}</p>
+      <button onclick="signed()" class="mt-6 w-full h-12 rounded-2xl bg-slate-900 text-white font-bold">Confirm &amp; send</button>
+      <button onclick="st.privy=false; render()" class="mt-2 w-full h-10 text-sm font-semibold text-slate-500">Cancel</button>
+    </div></div>`;
+}
+
+function processing(detail) {
+  return `<div class="fixed inset-0 z-50 bg-slate-50/95 backdrop-blur flex flex-col items-center justify-center text-center">
+    <span class="text-usdc">${SPINNER('w-10 h-10')}</span>
+    <p class="mt-5 text-lg font-bold">Processing…</p><p class="text-sm text-slate-500 mt-1">${detail}</p></div>`;
+}
+
+function pickRecent(email) { go('usdc-amount', { email, lookup: 'found' }); }
+function confirmSend() { st.busy = 'Preparing your transfer'; render(); setTimeout(() => { st.busy = null; st.privy = true; render(); }, 700); }
+function signed() {
+  st.privy = false; st.busy = 'Sending your USDC'; render();
+  setTimeout(() => { st.busy = 'Confirming on Polygon…'; render(); }, 900);
+  setTimeout(() => { st.busy = null; go(S.result === 'success' ? 'usdc-success' : 'usdc-failed'); }, 2000);
+}
+
+// ---------------------------------------------------------------- panel del prototipo
+const JUMPS = [
+  ['home', 'Home'], ['send', 'Send · choose Cash / USDC'], ['cash-country', 'Cash · country'], ['cash-colombia', 'Cash · Colombia (current flow)'],
+  ['usdc-recipient', 'USDC · recipient email'], ['usdc-amount', 'USDC · amount'], ['usdc-review', 'USDC · review'],
+  ['usdc-success', 'USDC · success'], ['usdc-failed', 'USDC · failed'], ['recipient-home', 'Recipient sees it'],
+];
+let panelOpen = true;
+function jump(screen) {
+  const p = {};
+  if (screen.startsWith('usdc-') && screen !== 'usdc-recipient' && !st.email) Object.assign(p, { email: 'maria.gomez@example.com', lookup: 'found' });
+  if ((screen === 'usdc-review' || screen.startsWith('usdc-s') || screen === 'usdc-failed') && !st.amount) p.amount = '10';
+  go(screen, { privy: false, busy: null, ...p });
+}
+function renderPanel() {
+  const el = document.getElementById('proto');
+  if (!panelOpen) { el.innerHTML = `<button onclick="panelOpen=true; renderPanel()" class="w-full px-4 py-2.5 text-left font-bold">▲ Prototype</button>`; return; }
+  el.innerHTML = `
+    <div class="flex items-center justify-between px-4 pt-3"><span class="font-bold">Prototype · fake data</span><button onclick="panelOpen=false; renderPanel()" class="text-slate-400">▼</button></div>
+    <div class="px-2 py-2 max-h-[40vh] overflow-y-auto">${JUMPS.map(([k, l]) => `<button onclick="jump('${k}')" class="block w-full text-left px-2 py-1.5 rounded-lg ${st.screen === k ? 'bg-white/15 font-bold' : 'hover:bg-white/10'}">${l}</button>`).join('')}</div>
+    <div class="border-t border-white/10 px-4 py-3 flex flex-col gap-2">
+      <label class="flex items-center justify-between">Send result
+        <select onchange="S.result=this.value" class="bg-slate-800 rounded px-1 py-0.5"><option value="success" ${S.result === 'success' ? 'selected' : ''}>success</option><option value="failed" ${S.result === 'failed' ? 'selected' : ''}>failed</option></select></label>
+      <label class="flex items-center justify-between">Recent recipients
+        <input type="checkbox" ${S.recents ? 'checked' : ''} onchange="S.recents=this.checked; render()" /></label>
+      <label class="flex items-center justify-between">Balance
+        <select onchange="S.balance=this.value; render()" class="bg-slate-800 rounded px-1 py-0.5">${['42.50', '3.00', '0.00'].map((b) => `<option ${S.balance === b ? 'selected' : ''}>${b}</option>`).join('')}</select></label>
+    </div>`;
+}
+
+function render() { document.getElementById('app').innerHTML = screens[st.screen](); renderPanel(); }
+render();
+</script>
+</body>
+</html>

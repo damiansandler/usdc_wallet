@@ -10,6 +10,18 @@ function required(name: string): string {
 
 export class ConfigError extends Error {}
 
+/**
+ * Monto USDC positivo con hasta 2 decimales (lo que la UI deja escribir) leído de una variable.
+ * Sin definir o vacía = default; un valor inválido es error, no un default silencioso.
+ */
+function usdcEnv(name: string, fallback: string): bigint {
+  const raw = (process.env[name]?.trim() || fallback).trim();
+  if (!/^\d+(\.\d{1,2})?$/.test(raw)) throw new ConfigError(`${name} must be a positive USDC amount with at most 2 decimals`);
+  const value = parseUnits(raw, USDC_DECIMALS);
+  if (value <= 0n) throw new ConfigError(`${name} must be greater than 0`);
+  return value;
+}
+
 export const config = {
   privyAppId: () => required('NEXT_PUBLIC_PRIVY_APP_ID'),
   privyAppSecret: () => required('PRIVY_APP_SECRET'),
@@ -36,6 +48,13 @@ export const config = {
   },
   /** Clave de validación de webhooks de Coinflow. Vacía = webhooks deshabilitados (se rechazan). */
   coinflowWebhookKey: () => process.env.COINFLOW_WEBHOOK_KEY?.trim() || null,
+  /** Límites de envío de USDC entre usuarios. Configurables para ajustarlos sin tocar código. */
+  transfers: () => {
+    const min = usdcEnv('TRANSFER_MIN_USDC', '1');
+    const maxPerDay = usdcEnv('TRANSFER_MAX_USDC_PER_DAY', '500');
+    if (maxPerDay < min) throw new ConfigError('TRANSFER_MAX_USDC_PER_DAY must be at least TRANSFER_MIN_USDC');
+    return { min, maxPerDay };
+  },
   faucet: () => ({
     drip: parseUnits(process.env.FAUCET_DRIP_USDC || '0.01', USDC_DECIMALS),
     maxPerDay: parseUnits(process.env.FAUCET_MAX_USDC_PER_DAY || '1', USDC_DECIMALS),

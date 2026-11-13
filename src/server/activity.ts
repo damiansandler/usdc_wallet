@@ -11,13 +11,16 @@ import { listAllWithdrawals, type Withdrawal } from './withdrawals/store';
 import { purchaseDeps } from './purchases/deps';
 import { fmtUsdc, listUserPurchases } from './purchases/flow';
 import type { Purchase } from './purchases/store';
+import { transferActivityFor } from './transfers/activity';
+import { transferDeps } from './transfers/deps';
 
 /**
  * Movimientos de la wallet, desde el punto de vista de quien la mira:
  *  - deposit:  entra USDC a la wallet.
  *  - transfer: sale USDC de la wallet.
  *
- * Usuario: faucet = deposit, compra con tarjeta (Add funds) = deposit, cash out = transfer.
+ * Usuario: faucet = deposit, compra con tarjeta (Add funds) = deposit, cash out = transfer,
+ * envío de USDC a otro usuario = transfer para quien envía y deposit para quien recibe.
  * Admin (tesorería): faucet = transfer (sale de la tesorería), cash out = deposit (en el simulador
  * los depósitos de retiro llegan a la tesorería).
  *
@@ -93,6 +96,7 @@ export async function activityFor(user: SessionUser, limit: number): Promise<Act
         { id: user.id, email: user.email, walletAddress: user.walletAddress },
         await withdrawalDeps(),
       );
+      items.push(...(await transferActivityFor(user.id, transferDeps(), limit)));
       for (const w of withdrawals) {
         if (!w.depositTxHash) continue; // nunca salió de la wallet (sin firmar o rechazado antes)
         items.push({
