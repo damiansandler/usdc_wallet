@@ -282,7 +282,7 @@ describe('Add funds: el reenvío (criterios 14 y 15)', () => {
 
 describe('Add funds: intento de reenvío reemplazado', () => {
   it('un intento viejo que ya fue liberado no puede guardar su hash ni transmitir', async () => {
-    const { saveForwardHash, updatePurchase } = await import('@/server/purchases/store');
+    const { saveForwardHash } = await import('@/server/purchases/store');
     const { deps, user, coinflow, chain, clock } = setup();
     const { purchase } = await startPurchase(user, '10', deps);
     const pay = coinflow.pay(purchase.id, 1000);
@@ -300,7 +300,6 @@ describe('Add funds: intento de reenvío reemplazado', () => {
     expect(chain.sends).toHaveLength(1);
     // El intento 1 "revive" e intenta guardar su hash: no puede.
     expect(await saveForwardHash(purchase.id, 1, `0x${'12'.repeat(32)}`, Date.now())).toBe(false);
-    void updatePurchase;
   });
 });
 
