@@ -22,7 +22,7 @@ Criteria numbers refer to "Acceptance criteria" in `spec.md`. Provider facts: `d
 - Tests: `tests/cards.foundations.test.ts` (crypto round trip and tamper, config validation, mapping,
   cents ↔ units, HTTP wrapper redaction/retry with a fake `fetch`).
 
-## T2 — Card onboarding and card management (server) ⏳
+## T2 — Card onboarding and card management (server) ✅
 `src/server/cards/flow.ts` (with `CardDeps`: provider, chain, clock) and `store.ts`.
 1. Session: `startLogin(user)` → message to sign; `completeLogin(user, requestId, signature)` stores
    the sealed tokens; `withSession` refreshes (single-use refresh token) under advisory lock

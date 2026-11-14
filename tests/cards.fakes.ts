@@ -26,7 +26,7 @@ export function fakeProvider(clock: { now: () => number }) {
     blocked: false,
     pins: [] as string[],
     contact: {} as { email?: string; phone?: string },
-    expectedSpend: null as number | null,
+    expectedSpend: null as bigint | null,
     cards: [] as string[],
     charges: [] as { kind: 'purchase' | 'refund'; units: bigint; card: FullCardData }[],
     deposits: [] as bigint[],
@@ -90,7 +90,7 @@ export function fakeProvider(clock: { now: () => number }) {
     async createCard() {
       check();
       if (state.kyc !== 'approved') throw new CardProviderError(403, 'KYC_REQUIRED');
-      const id = `card_${state.cards.length + 1}`;
+      const id = `card_${randomUUID()}`;
       state.cards.push(id);
       return id;
     },
