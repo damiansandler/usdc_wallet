@@ -9,7 +9,7 @@ import path from 'node:path';
  *
  * En tests no escribe (para no ensuciar el disco). Un error de disco nunca rompe el flujo.
  */
-export async function logEvent(channel: 'coinflow' | 'coinflow-webhook' | 'purchases', event: Record<string, unknown>) {
+export async function logEvent(channel: 'coinflow' | 'coinflow-webhook' | 'purchases' | 'transak' | 'mx-withdrawals', event: Record<string, unknown>) {
   if (process.env.VITEST) return;
   const line = JSON.stringify({ at: new Date().toISOString(), ...event });
   try {
