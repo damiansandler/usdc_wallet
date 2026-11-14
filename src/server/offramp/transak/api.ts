@@ -49,7 +49,7 @@ export function transakProvider(): MxProvider {
         }),
       );
       const url = data?.data?.widgetUrl;
-      if (!url || !/^https:\/\/[^/]*transak\.com\//.test(url)) throw new MxProviderError('unavailable', 'Transak did not return a widget URL');
+      if (!isTransakUrl(url)) throw new MxProviderError('unavailable', 'Transak did not return a widget URL');
       return url;
     },
 
@@ -80,8 +80,20 @@ async function call<T>(fn: () => Promise<T>, notFoundOn4xx = false): Promise<T> 
       throw new MxProviderError('not_found', 'Transak order not found');
     }
     if (e instanceof TransakHttpError && e.status >= 400 && e.status < 500 && e.status !== 401 && e.status !== 429) {
-      throw new MxProviderError('rejected', e.detail ?? `Transak rejected the request (${e.status})`);
+      // Mensaje fijo: el detalle de Transak puede repetir datos del usuario (userData).
+      throw new MxProviderError('rejected', `Transak rejected the request (${e.status})`);
     }
     throw new MxProviderError('unavailable', 'Transak is unavailable');
+  }
+}
+
+/** El iframe solo se abre en un dominio de Transak (https). */
+export function isTransakUrl(url: unknown): url is string {
+  if (typeof url !== 'string') return false;
+  try {
+    const u = new URL(url);
+    return u.protocol === 'https:' && (u.hostname === 'transak.com' || u.hostname.endsWith('.transak.com'));
+  } catch {
+    return false;
   }
 }

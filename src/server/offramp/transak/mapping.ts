@@ -1,5 +1,5 @@
 import { getAddress, isAddress } from 'viem';
-import { fromScaled, numberToDecimalString, toScaled } from '@/server/offramp/amounts';
+import { decimalStringToNumber, fromScaled, numberToDecimalString, toScaled } from '@/server/offramp/amounts';
 import type { MxDetails, MxOrder, MxOrderStatus, MxQuote } from '@/server/mx-withdrawals/types';
 
 /**
@@ -103,8 +103,9 @@ export function widgetParams(args: {
     fiatCurrency: 'MXN',
     cryptoCurrencyCode: 'USDC',
     network: 'polygon',
-    // Transak pide un number; con 2 decimales como máximo no hay pérdida de precisión.
-    cryptoAmount: Number(fromScaled(args.amountUnits, 6)),
+    // Transak pide un number. Los retiros tienen como máximo 2 decimales (la app no deja más) y
+    // montos chicos: el number representa el decimal exacto.
+    cryptoAmount: decimalStringToNumber(fromScaled(args.amountUnits, 6)),
     paymentMethod: 'credit_debit_card',
     // Transak avisa a la app (evento) en vez de mostrar la dirección: el envío lo hace la app.
     walletRedirection: true,

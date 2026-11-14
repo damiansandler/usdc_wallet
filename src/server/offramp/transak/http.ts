@@ -16,10 +16,7 @@ import { summarizeForLog } from './mapping';
  */
 
 export class TransakHttpError extends Error {
-  constructor(
-    public status: number,
-    public detail: string | null,
-  ) {
+  constructor(public status: number) {
     super(`Transak responded ${status}`);
   }
 }
@@ -41,9 +38,22 @@ const TIMEOUT_MS = 10_000;
 const MAX_ATTEMPTS = 3;
 
 let token: { value: string; expiresAt: number } | null = null;
+// Renovación en curso: pedidos simultáneos comparten una sola (Transak limita las renovaciones).
+let refreshing: Promise<string> | null = null;
 
-async function accessToken(force = false): Promise<string> {
-  if (!force && token && token.expiresAt - 60_000 > Date.now()) return token.value;
+/** Solo para tests: olvida el token en memoria. */
+export function resetTransakToken() {
+  token = null;
+  refreshing = null;
+}
+
+function accessToken(force = false): Promise<string> {
+  if (!force && token && token.expiresAt - 60_000 > Date.now()) return Promise.resolve(token.value);
+  if (!refreshing) refreshing = refreshToken().finally(() => (refreshing = null));
+  return refreshing;
+}
+
+async function refreshToken(): Promise<string> {
   const { apiKey, apiSecret } = config.transak();
   const data = await send<{ data?: { accessToken?: string; expiresAt?: number } }>({
     name: 'refresh-token',
@@ -54,7 +64,7 @@ async function accessToken(force = false): Promise<string> {
     body: { apiKey },
   });
   const value = data?.data?.accessToken;
-  if (!value) throw new TransakHttpError(0, 'No access token');
+  if (!value) throw new TransakHttpError(0);
   // expiresAt viene en segundos.
   token = { value, expiresAt: (data.data?.expiresAt ?? Date.now() / 1000 + 6 * 24 * 3600) * 1000 };
   return value;
@@ -100,16 +110,21 @@ async function send<T>(req: Req): Promise<T> {
       } catch {
         data = null;
       }
-      await logEvent('transak', { call: req.name, method: req.method, path: req.path.replace(/\/order\/[^/?]+/, '/order/…'), status: res.status, ms: Date.now() - started, attempt, keys: summarizeForLog(data) });
+      await logEvent('transak', { call: req.name, method: req.method, path: logPath(req.path), status: res.status, ms: Date.now() - started, attempt, keys: summarizeForLog(data) });
       if (res.ok) return data as T;
-      const message = (data as { error?: { message?: unknown } } | null)?.error?.message;
-      lastError = new TransakHttpError(res.status, typeof message === 'string' ? message.slice(0, 160) : null);
+      // El mensaje de error de Transak no se guarda: puede repetir datos del usuario.
+      lastError = new TransakHttpError(res.status);
       if (!(res.status >= 500 || res.status === 429)) break;
     } catch (e) {
       lastError = e;
-      await logEvent('transak', { call: req.name, method: req.method, path: req.path, status: null, ms: Date.now() - started, attempt, error: e instanceof Error ? e.name : 'unknown' });
+      await logEvent('transak', { call: req.name, method: req.method, path: logPath(req.path), status: null, ms: Date.now() - started, attempt, error: e instanceof Error ? e.name : 'unknown' });
     }
     if (attempt < attempts) await new Promise((r) => setTimeout(r, 300 * attempt));
   }
-  throw lastError instanceof TransakHttpError ? lastError : new TransakHttpError(0, 'Transak is unreachable');
+  throw lastError instanceof TransakHttpError ? lastError : new TransakHttpError(0);
+}
+
+/** Ruta para el registro, con el id de la orden acortado. */
+function logPath(p: string) {
+  return p.replace(/\/order\/[^/?]+/, '/order/…');
 }
