@@ -45,7 +45,8 @@ costs USD 10,000 or a volume commitment).
 | Token | `POST /partners/api/v2/refresh-token` body `{ apiKey }` |
 | Quote | `GET /api/v1/pricing/public/quotes?partnerApiKey&fiatCurrency=MXN&cryptoCurrency=USDC&isBuyOrSell=SELL&network=polygon&paymentMethod=credit_debit_card&cryptoAmount` → `response.fiatAmount`, `totalFee`, `feeBreakdown` |
 | Widget session | `POST {gateway}/api/v2/auth/session` headers `access-token`, `x-user-ip`; body `{ widgetParams }` → `data.widgetUrl` (single use, 5 min). Not retried |
-| Order | `GET /partners/api/v2/order/{orderId}` → `data` (`status`, `isBuyOrSell`, `partnerOrderId`, `cryptoAmount`, `cryptoCurrency`, `network`, `fiatCurrency`, `walletAddress` = deposit address, `fiatAmount`, `totalFeeInFiat`) |
+| Order | `GET /partners/api/v2/order/{orderId}` → `data` (`status`, `isBuyOrSell`, `partnerOrderId`, `cryptoAmount`, `cryptoCurrency`, `network`, `fiatCurrency`, `fiatAmount`, `totalFeeInFiat`). **Deposit address: `cryptoPaymentData.paymentAddress`** (a sell order has no `walletAddress`, verified 2026-11-14). Payout card: `cardDetails.last4` (we read nothing else of it) |
+| Orders list | `GET /partners/api/v2/orders?limit=&filter[productsAvailed]=["SELL"]` (the filter value is JSON) |
 | Catalog | `GET /api/v2/currencies/fiat-currencies`, `/api/v2/currencies/crypto-currencies`, `/api/v2/countries` (public) |
 
 **Widget parameters:** `productsAvailed=SELL`, `fiatCurrency=MXN`, `cryptoCurrencyCode=USDC`,
@@ -71,8 +72,14 @@ deposit → failed (with a support note). Mapping in `mapping.ts`.
   the staging widget with a test card, to the treasury address.
 - KYC in staging is always approved. US test identity is published; Mexico allows light KYC
   (`isLightKycAllowed: true`).
-- Payout test cards are published only for USD (`4024 7644 4997 1519`, 10/33, CVV 000), SGD and
-  GBP. MXN card payouts may not be testable in staging (UNVERIFIED).
+- Payout test cards: the published USD one (`4024 7644 4997 1519`) is **rejected for MXN** ("Please
+  select/add a valid VISA DEBIT/CREDIT card!"). **`4921 8178 4444 5119`, 10/33, CVV 000 works for MXN
+  payouts** (verified 2026-11-14).
+- A staging user with a Mexican address passed KYC (document + selfie were asked).
+- The direct widget URL with `?apiKey=` is refused (error `T-INF-002`): only session URLs from
+  `POST /api/v2/auth/session` work. A session URL created by the app loaded fine inside the iframe on `localhost`.
+- Transak asks "Where are you sending funds from?" (wallet type + nickname, Travel Rule) before
+  confirming a sell. Answer: *Private Wallet*. Confusing for users; ask Transak whether it can be pre-filled.
 - `+failed` / `+refund` in the email force a FAILED / REFUNDED order.
 - Quotes seen: 50 USDC → 769.46 MXN with a 5% partner fee (≈815 MXN without it); 1 USDC ≈ 18.54 MXN.
 
@@ -95,8 +102,8 @@ or `rejected` (`MxProviderError`).
 
 ## Open questions (confirm in the first staging run)
 - Does staging reconcile a TRNSK deposit sent from the treasury instead of the user's wallet?
-- Do MXN card payouts work in staging? Does a Mexican staging user pass KYC; does light KYC apply to sell-to-card?
+- Does light KYC (no document) ever apply to sell-to-card in MXN? (The first run asked for a document and selfie.)
+- Can the "source wallet" (Travel Rule) screen be pre-filled for partners?
 - Does `userData` fully skip Transak's details form? How often is the email code asked again?
-- Name of the card last-4 field in the order (`cardPaymentData`), if any.
 - How Transak treats late deposits and to which address it refunds.
 - Does the widget load with `referrerDomain=localhost` and on the Railway domain?
