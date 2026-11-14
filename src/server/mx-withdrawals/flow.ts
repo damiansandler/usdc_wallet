@@ -88,14 +88,16 @@ const TO_TEST_TOKEN = 10n ** 12n;
 // cuando su autorización venció (más un margen) y el contrato confirma que el nonce no se usó.
 const DROP_MARGIN_MS = 2 * 60 * 1000;
 const MIN_VALIDITY_MS = 60 * 1000;
-// Una transacción de TRNSK que no aparece después de esto se reintenta (es un token de prueba).
-const BRIDGE_RETRY_MS = 10 * 60 * 1000;
+// Una transacción de TRNSK que no aparece después de esto se avisa al admin (nunca se reenvía sola:
+// podría seguir en el mempool y minarse después, y Transak recibiría el doble).
+const BRIDGE_STUCK_MS = 10 * 60 * 1000;
 const DETERMINISTIC_REJECTION = /insufficient funds|intrinsic gas|exceeds block gas limit|execution reverted|invalid signature|invalid sender/i;
 
 const UNAVAILABLE = 'Withdrawals are temporarily unavailable. Try again in a few minutes.';
 const SLOW = 'Your withdrawal is taking longer than usual. It is still on its way — no need to do anything.';
 const ON_HOLD = 'Transak is reviewing the payout to your card. This can take a while; this screen will update.';
 const FAILED_AFTER_DEPOSIT = "Transak couldn't complete the order. Your USDC was delivered to Transak; if it doesn't come back to your wallet, contact support with the order number.";
+const CLOSED_BEFORE_BRIDGE = 'Transak closed the order before your USDC reached it. Your USDC is safe; contact support to get it back.';
 const CLOSED_AFTER_DEPOSIT = 'Transak closed the order after receiving your USDC. Contact support with the order number.';
 
 // --------------------------------------------------------------------------- datos personales
@@ -126,7 +128,7 @@ export function validateDetails(raw: unknown, now: number): MxDetails {
   if (!out.firstName || out.firstName.length > 60) fields.firstName = 'Enter your first name (as on your ID)';
   if (!out.lastName || out.lastName.length > 60) fields.lastName = 'Enter your last name (as on your ID)';
   if (!/^\d{10}$/.test(out.mobile)) fields.mobile = '10 digits, e.g. 33 1234 5678';
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(out.dob) || Number.isNaN(Date.parse(`${out.dob}T00:00:00Z`))) fields.dob = 'Enter your date of birth';
+  if (!isRealDate(out.dob)) fields.dob = 'Enter your date of birth';
   else if (!isAdult(out.dob, now)) fields.dob = 'You must be 18 or older';
   if (!out.addressLine1 || out.addressLine1.length > 120) fields.addressLine1 = 'Enter your street and number';
   if (out.addressLine2.length > 120) fields.addressLine2 = 'Too long';
@@ -135,6 +137,13 @@ export function validateDetails(raw: unknown, now: number): MxDetails {
   if (!/^\d{5}$/.test(out.postCode)) fields.postCode = '5 digits';
   if (Object.keys(fields).length) throw new MxError('invalid_details', 'Please fix the highlighted fields', 400, { fields });
   return { ...out, addressLine2: out.addressLine2 || undefined };
+}
+
+/** YYYY-MM-DD que existe en el calendario (2023-02-31 no). */
+function isRealDate(s: string) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
+  const d = new Date(`${s}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s;
 }
 
 function isAdult(dob: string, now: number) {
@@ -333,6 +342,12 @@ export async function submitWithdrawal(user: MxUser, id: string, signature: Hex,
     const balance = await readBalance(user, deps);
     if (balance < w.amount) throw new MxError('insufficient_balance', 'Insufficient balance: your balance changed since you started. Nothing was moved.', 422, { balanceUsdc: fmt(balance) });
     await ensureTreasuryReady(w.amount, deps, w.bridge);
+    // La orden de Transak puede haber vencido mientras el usuario firmaba.
+    const order = await providerCall(() => deps.provider.getOrder(w.transakOrderId!));
+    if (order.status !== 'awaiting_payment') {
+      await transition(w.id, 'awaiting_signature', { status: 'cancelled', cancelReason: 'expired', providerStatus: order.status }, deps.now());
+      throw new MxError('authorization_expired', 'Transak closed this order. Start a new withdrawal. Nothing was moved.', 410);
+    }
 
     let result: SendResult;
     try {
@@ -369,8 +384,11 @@ export async function advanceMxWithdrawal(id: string, deps: MxDeps): Promise<MxW
   return advance(w, deps);
 }
 
+/** Fallido por Transak después del depósito: Transak todavía puede devolver la cripto. */
+const mayBeRefunded = (w: MxWithdrawal) => w.status === 'failed' && !!w.depositTxHash && ['failed', 'cancelled', 'expired'].includes(w.providerStatus ?? '');
+
 async function advance(w: MxWithdrawal, deps: MxDeps): Promise<MxWithdrawal> {
-  if (!['created', 'awaiting_signature', 'sending', 'processing', 'on_hold'].includes(w.status)) return w;
+  if (!['created', 'awaiting_signature', 'sending', 'processing', 'on_hold'].includes(w.status) && !mayBeRefunded(w)) return w;
   return withAdvisoryLock(`mx-withdrawal:${w.id}`, async () => advanceLocked((await getMxWithdrawal(w.id))!, deps));
 }
 
@@ -400,6 +418,11 @@ async function step(w: MxWithdrawal, deps: MxDeps): Promise<MxWithdrawal | null>
   }
 
   if (w.status === 'sending') return sendingStep(w, deps);
+  if (mayBeRefunded(w)) {
+    const o = await deps.provider.getOrder(w.transakOrderId!).catch(() => null);
+    if (o?.status !== 'refunded') return w;
+    return (await transition(w.id, 'failed', { status: 'refunded', providerStatus: o.status }, now)) ?? reread();
+  }
   // Estados finales: nada más que hacer (un estado final nunca vuelve atrás).
   if (w.status !== 'processing' && w.status !== 'on_hold') return w;
 
@@ -477,11 +500,33 @@ async function bridgeStep(w: MxWithdrawal, deps: MxDeps): Promise<MxWithdrawal |
   if (w.bridgeTxHash) {
     const state = await deps.chain.txStatus(w.bridgeTxHash as Hash).catch(() => null);
     if (state === 'confirmed') return (await transition(w.id, 'sending', { status: 'processing', notice: null }, now)) ?? reread();
-    const lost = state === 'reverted' || (state === 'not_found' && now - (w.bridgeSentAt ?? now) > BRIDGE_RETRY_MS);
-    if (!lost) return w;
-    // El TRNSK no salió: se libera para reintentar en la próxima consulta.
-    await logEvent('mx-withdrawals', { event: 'bridge_retry', withdrawal: w.id, state });
-    return (await transition(w.id, 'sending', { bridgeTxHash: null, bridgeSentAt: null, notice: SLOW }, now, { bridgeTxHash: w.bridgeTxHash })) ?? reread();
+    if (state === 'reverted') {
+      // Revertida: con certeza no movió TRNSK. Se libera para reintentar en la próxima consulta.
+      await logEvent('mx-withdrawals', { event: 'bridge_retry', withdrawal: w.id });
+      return (await transition(w.id, 'sending', { bridgeTxHash: null, bridgeSentAt: null, notice: SLOW }, now, { bridgeTxHash: w.bridgeTxHash })) ?? reread();
+    }
+    if (state === 'not_found' && now - (w.bridgeSentAt ?? now) > BRIDGE_STUCK_MS) {
+      // Sin certeza: queda en curso con aviso; el admin decide (runbook), nunca un reenvío automático.
+      await logEvent('mx-withdrawals', { event: 'bridge_stuck', withdrawal: w.id });
+      return w.notice === SLOW ? w : ((await transition(w.id, 'sending', { notice: SLOW }, now)) ?? reread());
+    }
+    return w;
+  }
+
+  // La orden puede haber vencido mientras tanto: no se manda TRNSK a una orden muerta.
+  let order: MxOrder;
+  try {
+    order = await deps.provider.getOrder(w.transakOrderId!);
+  } catch {
+    return w; // Transak caído: se reintenta en la próxima consulta
+  }
+  if (order.status !== 'awaiting_payment') {
+    if (order.status === 'cancelled' || order.status === 'expired' || order.status === 'failed') {
+      // El USDC del usuario ya está en la tesorería (puente): se devuelve a mano (runbook).
+      await logEvent('mx-withdrawals', { event: 'order_closed_before_bridge', withdrawal: w.id, order: order.status });
+      return (await transition(w.id, 'sending', { status: 'failed', failureReason: CLOSED_BEFORE_BRIDGE, providerStatus: order.status, notice: null }, now)) ?? reread();
+    }
+    return w;
   }
 
   const need = w.amount * TO_TEST_TOKEN;

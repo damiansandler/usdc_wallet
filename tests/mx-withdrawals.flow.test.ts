@@ -206,6 +206,8 @@ describe('AC4-5: start and Transak widget', () => {
     await expectError(start('20', null), 'invalid_details');
     const e = await expectError(start('20', { ...DETAILS, mobile: '123', postCode: 'abcde', dob: '2015-01-01', state: 'Texas', firstName: '' }), 'invalid_details');
     expect(Object.keys(e.details?.fields as object).sort()).toEqual(['dob', 'firstName', 'mobile', 'postCode', 'state']);
+    const f = await expectError(start('20', { ...DETAILS, dob: '1990-02-31' }), 'invalid_details');
+    expect(Object.keys(f.details?.fields as object)).toEqual(['dob']);
   });
 
   it('opens Transak with the amount locked and the details, and does NOT store the details', async () => {
@@ -371,6 +373,15 @@ describe('AC6 / AC13 / edge 7-8: signature and broadcast', () => {
     expect(s.chain.submitted).toHaveLength(0);
   });
 
+  it('edge 2: Transak closed the order while the user was signing → nothing is broadcast', async () => {
+    const s = setup();
+    const t = await s.toSign('20');
+    s.orders.get(t.order.id)!.status = 'expired';
+    await expectError(submitWithdrawal(s.user, t.withdrawal.id, await s.sign(t.typedData.message), s.deps), 'authorization_expired');
+    expect(s.chain.submitted).toHaveLength(0);
+    expect((await getUserMxWithdrawal(s.user, t.withdrawal.id, s.deps)).status).toBe('cancelled');
+  });
+
   it('an expired authorization → authorization_expired, cancelled, nothing moved', async () => {
     const s = setup();
     const t = await s.toSign('20');
@@ -420,6 +431,35 @@ describe('AC7-8 / AC12: bridge, Transak and states', () => {
     expect(s.chain.tokenSends).toHaveLength(0);
     s.chain.testToken = 100n * 10n ** 18n;
     expect((await advanceMxWithdrawal(withdrawal.id, s.deps)).bridgeTxHash).toBeTruthy();
+  });
+
+  it('a reverted TRNSK send is retried; one the RPC cannot find is never re-sent (no double payment)', async () => {
+    const s = setup();
+    const { withdrawal, depositHash } = await s.sent('20');
+    s.chain.tx.set(depositHash, 'confirmed');
+    const w1 = await advanceMxWithdrawal(withdrawal.id, s.deps);
+    s.chain.tx.set(w1.bridgeTxHash!, 'reverted');
+    const w2 = await advanceMxWithdrawal(withdrawal.id, s.deps);
+    expect(s.chain.tokenSends).toHaveLength(2);
+    expect(w2.bridgeTxHash).not.toBe(w1.bridgeTxHash);
+    s.chain.tx.delete(w2.bridgeTxHash!);
+    s.clock.advance(60 * 60 * 1000);
+    const w3 = await advanceMxWithdrawal(withdrawal.id, s.deps);
+    await advanceMxWithdrawal(withdrawal.id, s.deps);
+    expect(s.chain.tokenSends).toHaveLength(2);
+    expect(w3).toMatchObject({ status: 'sending', bridgeTxHash: w2.bridgeTxHash });
+    expect(w3.notice).toMatch(/taking longer/i);
+  });
+
+  it('no TRNSK is sent to an order Transak already closed; the withdrawal fails with a support note', async () => {
+    const s = setup();
+    const { withdrawal, depositHash, order } = await s.sent('20');
+    s.chain.tx.set(depositHash, 'confirmed');
+    s.orders.get(order.id)!.status = 'expired';
+    const w = await advanceMxWithdrawal(withdrawal.id, s.deps);
+    expect(s.chain.tokenSends).toHaveLength(0);
+    expect(w.status).toBe('failed');
+    expect(w.failureReason).toMatch(/support/i);
   });
 
   it('a pending deposit is never failed because of a delay (ADR 0009)', async () => {
@@ -483,6 +523,9 @@ describe('AC7-8 / AC12: bridge, Transak and states', () => {
     const fa = await advanceMxWithdrawal(ra.withdrawal.id, a.deps);
     expect(fa.status).toBe('failed');
     expect(fa.failureReason).toMatch(/order/i);
+    // si después Transak devuelve la cripto, el retiro pasa a "refunded"
+    a.orders.get(ra.order.id)!.status = 'refunded';
+    expect((await advanceMxWithdrawal(ra.withdrawal.id, a.deps)).status).toBe('refunded');
 
     const b = setup();
     const rb = await toProcessing(b);
