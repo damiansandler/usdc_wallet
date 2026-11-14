@@ -64,7 +64,7 @@ export const config = {
   },
   /** Withdraw → México: mínimo por retiro y máximo por usuario en 24 h (apunta al KYC liviano de Transak). */
   mxWithdrawals: () => {
-    const min = usdcEnv('WITHDRAW_MIN_USDC', '50');
+    const min = usdcEnv('WITHDRAW_MIN_USDC', '20');
     const maxPerDay = usdcEnv('WITHDRAW_MAX_USDC_PER_DAY', '200');
     if (maxPerDay < min) throw new ConfigError('WITHDRAW_MAX_USDC_PER_DAY must be at least WITHDRAW_MIN_USDC');
     return { min, maxPerDay };
