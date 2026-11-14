@@ -82,7 +82,7 @@ deposit → failed (with a support note). Mapping in `mapping.ts`.
   confirming a sell. Answer: *Private Wallet*. Confusing for users; ask Transak whether it can be pre-filled.
 - `+failed` / `+refund` in the email force a FAILED / REFUNDED order.
 - **Staging never detected our TRNSK deposits** (two runs, 20 and 50 USDC; tx confirmed to the order's
-  `paymentAddress`). The app's testnet rule completes the withdrawal 1 minute after the TRNSK confirms
+  `paymentAddress`). The app's testnet rule completes the withdrawal 30 seconds after the TRNSK confirms
   (ADR 0011). The first real check of Transak's detection is a small production run.
 - Quotes seen: 50 USDC → 769.46 MXN with a 5% partner fee (≈815 MXN without it); 1 USDC ≈ 18.54 MXN.
 

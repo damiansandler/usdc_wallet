@@ -601,7 +601,7 @@ function StatusScreen({ withdrawal: w, now, onClose, onRetry }: { withdrawal: Wi
           </p>
           {w.testnetAssumed && (
             <p className="mt-3 rounded-xl bg-amber-50 border border-amber-200 px-3 py-2 text-xs text-amber-800">
-              Testnet: Transak staging didn&apos;t confirm the payment, so the app marked it as sent after 1 minute. No real pesos were paid.
+              Testnet: Transak staging didn&apos;t confirm the payment, so the app marked it as sent after 30 seconds. No real pesos were paid.
             </p>
           )}
         </div>

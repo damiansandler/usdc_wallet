@@ -32,7 +32,7 @@ export async function buildMxReceiptPdf(w: MxWithdrawal, opts: { now?: Date } = 
     amountCaption: 'paid by Transak to your debit card in Mexico',
     note:
       w.providerStatus === ASSUMED_PAID_TESTNET
-        ? "Testnet: Transak staging didn't confirm the payment; marked as sent by the app after 1 minute. No real pesos were paid."
+        ? "Testnet: Transak staging didn't confirm the payment; marked as sent by the app after 30 seconds. No real pesos were paid."
         : 'Testnet: Transak staging. No real pesos were paid.',
     detailsTitle: 'WITHDRAWAL DETAILS',
     rows,

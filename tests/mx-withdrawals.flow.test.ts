@@ -136,7 +136,7 @@ function setup(opts: { balance?: bigint; bridge?: boolean } = {}) {
     limits: () => ({ min: USDC(10), maxPerDay: USDC(200) }),
     authorizationTtlSeconds: 900,
     createdTtlMs: 60 * 60 * 1000,
-    testnetAssumePaidMs: 60 * 1000,
+    testnetAssumePaidMs: 30 * 1000,
     now: clock.now,
   };
   const sign = (auth: TransferAuthorization) =>
@@ -497,10 +497,10 @@ describe('AC7-8 / AC12: bridge, Transak and states', () => {
     return r;
   };
 
-  it('testnet: if Transak staging never detects our TRNSK, the withdrawal completes on its own after 1 minute', async () => {
+  it('testnet: if Transak staging never detects our TRNSK, the withdrawal completes on its own after 30 seconds', async () => {
     const s = setup();
     const { withdrawal } = await toProcessing(s); // TRNSK confirmado; la orden sigue esperando pago
-    s.clock.advance(59_000);
+    s.clock.advance(29_000);
     expect((await advanceMxWithdrawal(withdrawal.id, s.deps)).status).toBe('processing');
     s.clock.advance(2_000);
     const w = await advanceMxWithdrawal(withdrawal.id, s.deps);
