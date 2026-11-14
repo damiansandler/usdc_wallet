@@ -67,6 +67,20 @@ describe('order', () => {
     expect(o).toMatchObject({ isSell: false, cryptoUnits: null, depositAddress: null, receiveCents: null, reference: null });
   });
 
+  it('takes the deposit address from cryptoPaymentData.paymentAddress (real staging sell order shape)', () => {
+    const { walletAddress: _omit, ...rest } = ORDER;
+    void _omit;
+    const o = orderFromTransak({ ...rest, cryptoPaymentData: { paymentAddress: '0x3b1e000000000000000000000000000000001679' } });
+    expect(o.depositAddress?.toLowerCase()).toBe('0x3b1e000000000000000000000000000000001679');
+  });
+
+  it('reads the card last 4 from cardDetails and nothing else of the card', () => {
+    const o = orderFromTransak({ ...ORDER, cardDetails: { last4: '5119', expiry_month: '10', expiry_year: '33', issuer: 'X', scheme: 'visa' } });
+    expect(o.cardLast4).toBe('5119');
+    expect(Object.values(o).map(String)).not.toContain('visa');
+    expect(orderFromTransak({ ...ORDER, cardDetails: { last4: 'abcd' } }).cardLast4).toBe(null);
+  });
+
   it('reads the card last 4 digits only if Transak sends them', () => {
     expect(orderFromTransak({ ...ORDER, cardPaymentData: { cardLast4: '1519' } }).cardLast4).toBe('1519');
     expect(orderFromTransak({ ...ORDER, cardPaymentData: { cardNumber: '4024764449971519' } }).cardLast4).toBe(null);

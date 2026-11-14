@@ -52,13 +52,14 @@ function rateFrom(receiveCents: bigint | null, feeCents: bigint | null, units: b
 
 export function orderFromTransak(raw: unknown): MxOrder {
   const o = obj(raw);
-  const wallet = str(o.walletAddress);
+  // Verificado en staging (2026-11-14): en una venta la dirección de depósito viene en
+  // `cryptoPaymentData.paymentAddress`; `walletAddress` no viene. Se acepta cualquiera de las dos.
+  const wallet = str(obj(o.cryptoPaymentData).paymentAddress) ?? str(o.walletAddress);
   const receiveCents = scaled(o.fiatAmount, 2);
   const feeCents = scaled(o.totalFeeInFiat, 2);
   const cryptoUnits = scaled(o.cryptoAmount, 6);
-  const card = obj(o.cardPaymentData);
-  // UNVERIFIED: nombre del campo con los últimos 4 dígitos. Nunca se lee un número de tarjeta completo.
-  const last4 = str(card.cardLast4) ?? str(card.last4);
+  // Verificado en staging: la tarjeta de cobro viene en `cardDetails` con `last4`. Nunca se lee otro dato de la tarjeta.
+  const last4 = str(obj(o.cardDetails).last4) ?? str(obj(o.cardPaymentData).cardLast4);
   return {
     id: str(o.id) ?? str(o._id) ?? '',
     status: statusFromTransak(o.status),
