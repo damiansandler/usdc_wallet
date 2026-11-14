@@ -475,7 +475,7 @@ function TransakFrame({ url, onOrder, onClose }: { url: string; onOrder: (orderI
       if (e.source !== ref.current?.contentWindow) return;
       if (!/^https:\/\/([a-z0-9-]+\.)*transak\.com$/.test(e.origin)) return;
       const data = (e.data ?? {}) as { event_id?: string; data?: Record<string, unknown> };
-      // Con walletRedirection, Transak avisa la orden en vez de mostrar la dirección: el envío lo hace la app.
+      // El widget se abre en modo "la app envía la cripto": Transak avisa la orden en vez de mostrar la dirección.
       if (data.event_id === 'TRANSAK_WALLET_REDIRECTION' || data.event_id === 'TRANSAK_ORDER_CREATED') {
         const d = data.data ?? {};
         const orderId = (d.orderId ?? d.id ?? (d.status as Record<string, unknown> | undefined)?.id) as string | undefined;
