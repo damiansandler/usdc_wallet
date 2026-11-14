@@ -103,7 +103,11 @@ or `rejected` (`MxProviderError`).
 ## Open questions (confirm in the first staging run)
 - Does staging reconcile a TRNSK deposit sent from the treasury instead of the user's wallet?
 - Does light KYC (no document) ever apply to sell-to-card in MXN? (The first run asked for a document and selfie.)
-- Can the "source wallet" (Travel Rule) screen be pre-filled for partners?
+- Can the "source wallet" (Travel Rule) screen be pre-filled for partners? It is asked on **every** sale;
+  the app tells the user to choose *Private Wallet* on the amount screen.
+- How long until an unpaid sell order expires? Transak allows **one open order per user**: an order the
+  user confirmed but never paid blocks new withdrawals in Transak until it expires (only the paid
+  Whitelabel API can cancel orders; the user can cancel it in Transak's own site → menu → Orders).
 - Does `userData` fully skip Transak's details form? How often is the email code asked again?
 - How Transak treats late deposits and to which address it refunds.
 - Does the widget load with `referrerDomain=localhost` and on the Railway domain?

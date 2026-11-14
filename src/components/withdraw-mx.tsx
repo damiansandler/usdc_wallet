@@ -340,6 +340,9 @@ export function WithdrawMxSheet({ balance, onClose }: { balance: string | null; 
         <p className="mt-4 rounded-2xl border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-800">
           <b>How it works:</b> Transak, our payments partner, converts your USDC to pesos and pays them to <b>your own</b> Mexican debit card. The first time, Transak will
           send you an email code and ask you to add your card.
+          <span className="mt-2 block">
+            When Transak asks <i>&quot;Where are you sending funds from?&quot;</i>, choose <b>Private Wallet</b>: your USDC Wallet is your own wallet.
+          </span>
         </p>
         {errorBox}
       </SheetFrame>
