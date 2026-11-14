@@ -5,7 +5,7 @@ import { withAdvisoryLock } from '@/server/db';
 import { accessToken, CardError, guard, sealSession, type CardDeps, type CardUser } from './session';
 import { getAccount, saveSession, updateAccount, type CardAccount } from './store';
 import { CardProviderError } from './types';
-import { refreshMirror } from './payments';
+import { refreshMirror, spendableUnits } from './payments';
 
 /**
  * Alta y administración de la tarjeta virtual (specs/004-virtual-card-immersve).
@@ -89,7 +89,8 @@ export async function getCardState(user: CardUser, deps: CardDeps): Promise<Card
     const mirror = await refreshMirror(user, deps);
     let availableUsdc: string | null = null;
     try {
-      availableUsdc = formatUnits(await deps.chain.usdcBalanceOf(user.walletAddress), USDC_DECIMALS);
+      // Lo que todavía se puede gastar: el USDC on-chain menos los pagos aprobados que aún no se cobraron.
+      availableUsdc = formatUnits(await spendableUnits(user, deps), USDC_DECIMALS);
     } catch {
       availableUsdc = null;
     }

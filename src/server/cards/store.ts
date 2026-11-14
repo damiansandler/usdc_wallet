@@ -247,7 +247,7 @@ type PaymentPatch = Partial<{
   declineReason: string;
   providerReference: string | null;
   txHash: string;
-  refundStatus: RefundStatus;
+  refundStatus: RefundStatus | null;
   refundTxHash: string | null;
   refundedAt: number;
 }>;
@@ -297,11 +297,16 @@ export async function transitionPayment(
   return row ? toPayment(row) : null;
 }
 
+/** Pagos sin firmar cuya autorización ya venció: dejan de ocupar el lugar de "pago en curso". */
+export async function expireStaleCreated(db: Pick<PoolClient, 'query'>, userId: string, now: number) {
+  await db.query(`UPDATE card_payments SET status = 'expired', updated_at = $2 WHERE user_id = $1 AND status = 'created' AND expires_at <= $2`, [userId, new Date(now)]);
+}
+
 /** Pagos de prueba de varios usuarios para "Last transactions" (cobrados, en camino o devueltos). */
 export async function paymentsForActivity(userId: string, limit: number): Promise<CardPayment[]> {
   return (
     await query<PaymentRow>(
-      `SELECT * FROM card_payments WHERE user_id = $1 AND status IN ('approved', 'collecting', 'collected') ORDER BY created_at DESC LIMIT $2`,
+      `SELECT * FROM card_payments WHERE user_id = $1 AND status IN ('approved', 'collecting', 'collected', 'not_collected') ORDER BY created_at DESC LIMIT $2`,
       [userId, limit],
     )
   ).map(toPayment);

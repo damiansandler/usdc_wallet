@@ -36,7 +36,7 @@ Criteria numbers refer to "Acceptance criteria" in `spec.md`. Provider facts: `d
 5. Admin is rejected (`403`) by the HTTP layer (T4). Provider errors → `card_unavailable` (503). (criterion 14)
 - Tests: `tests/cards.flow.test.ts` with a fake provider and the test database.
 
-## T3 — Mirror, test payments, refunds, activity (server) ⏳
+## T3 — Mirror, test payments, refunds, activity (server) ✅
 1. `syncMirror(user)`: under lock `card:<user>`, target = on-chain USDC − approved-not-collected +
    refunds-not-confirmed; deposit/withdraw the difference in Immersve. Runs on `cardState`. (criteria 5, 6)
 2. `startPayment(user, { merchant, amountUsdc, idempotencyKey })`: validates (0.01–100, balance,
