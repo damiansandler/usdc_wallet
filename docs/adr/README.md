@@ -16,3 +16,5 @@ when a decision changes, a new ADR supersedes it. Minor decisions taken during a
 | [0007](0007-privy-email-login-verified-on-the-server.md) | Privy email login, identity and roles decided on the server | accepted |
 | [0008](0008-limits-and-no-own-fees.md) | Per-user limits, and no fees of our own | accepted |
 | [0009](0009-never-fail-a-send-because-of-a-delay.md) | Never mark a send failed because of a delay | accepted |
+| [0012](0012-immersve-card-via-wallet-login-public-sandbox.md) | Virtual cards through Immersve, logging in with each user's wallet | accepted |
+| [0013](0013-testnet-card-mirrors-wallet-balance.md) | On testnet, the card balance mirrors the wallet's USDC | accepted |
