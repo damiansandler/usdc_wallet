@@ -525,7 +525,7 @@ function StatusScreen({ withdrawal: w, now, onClose, onRetry }: { withdrawal: Wi
   if (w.status === 'cancelled' || w.status === 'created' || w.status === 'awaiting_signature') {
     const why =
       w.status !== 'cancelled'
-        ? "We couldn't resume it. Try again in a moment, or start a new withdrawal (this one will be replaced)."
+        ? "We couldn't resume it. Try again in a moment. If you don't sign it, it expires on its own in a few minutes."
         : w.cancelReason === 'closed'
           ? 'You closed Transak before confirming.'
           : w.cancelReason === 'not_signed'
