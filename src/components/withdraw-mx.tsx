@@ -525,7 +525,7 @@ function StatusScreen({ withdrawal: w, now, onClose, onRetry }: { withdrawal: Wi
   if (w.status === 'cancelled' || w.status === 'created' || w.status === 'awaiting_signature') {
     const why =
       w.status !== 'cancelled'
-        ? 'This withdrawal is no longer active.'
+        ? "We couldn't resume it. Try again in a moment, or start a new withdrawal (this one will be replaced)."
         : w.cancelReason === 'closed'
           ? 'You closed Transak before confirming.'
           : w.cancelReason === 'not_signed'
@@ -537,7 +537,7 @@ function StatusScreen({ withdrawal: w, now, onClose, onRetry }: { withdrawal: Wi
       <SheetFrame title="Withdraw to Mexico" onClose={onClose}>
         <div className="flex flex-col items-center text-center pt-6">
           <div className="w-20 h-20 rounded-full bg-slate-200 text-slate-600 text-3xl flex items-center justify-center">✕</div>
-          <p className="mt-5 text-2xl font-bold tracking-tight text-slate-900">Withdrawal cancelled</p>
+          <p className="mt-5 text-2xl font-bold tracking-tight text-slate-900">{w.status === 'cancelled' ? 'Withdrawal cancelled' : 'Withdrawal not completed'}</p>
           <p className="mt-2 text-sm text-slate-500">
             {why} <b>No money was moved.</b>
           </p>
