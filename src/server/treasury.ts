@@ -72,6 +72,28 @@ export function sendUsdc(to: Address, amount: bigint, onSigned: (hash: Hash) => 
 }
 
 /**
+ * Token de prueba de Transak en Amoy (TRNSK, 18 decimales, sin EIP-3009). Transak staging solo
+ * reconoce este token como "USDC en Polygon". Lo usa únicamente el puente de testnet (ADR 0011).
+ */
+export const TRANSAK_TEST_TOKEN: Address = '0x0c86A754A29714C4Fe9C6F1359fa7099eD174c0b';
+export const TRANSAK_TEST_TOKEN_DECIMALS = 18;
+
+/** Saldo de TRNSK de la tesorería (18 decimales). */
+export function treasuryTestTokenBalance(): Promise<bigint> {
+  return publicClient.readContract({ address: TRANSAK_TEST_TOKEN, abi: erc20Abi, functionName: 'balanceOf', args: [treasuryAddress()] });
+}
+
+/** POL de la tesorería para pagar gas (18 decimales). */
+export function treasuryPolBalance(): Promise<bigint> {
+  return publicClient.getBalance({ address: treasuryAddress() });
+}
+
+/** Transfiere TRNSK desde la tesorería (puente de testnet). Mismas garantías que `sendUsdc`. */
+export function sendTestToken(to: Address, amount: bigint, onSigned: (hash: Hash) => void | Promise<void>): Promise<SendResult> {
+  return sendTreasuryTx(encodeFunctionData({ abi: erc20Abi, functionName: 'transfer', args: [to, amount] }), onSigned, TRANSAK_TEST_TOKEN);
+}
+
+/**
  * Envía a la red una transferencia de USDC firmada por el usuario (EIP-3009).
  * La tesorería solo paga el gas: los fondos salen de `auth.from` hacia `auth.to`.
  */
@@ -91,18 +113,18 @@ export function submitTransferWithAuthorization(
 }
 
 /**
- * Firma y transmite una llamada al contrato USDC desde la tesorería.
+ * Firma y transmite una llamada a un contrato de token (USDC por defecto) desde la tesorería.
  * El hash se calcula ANTES de transmitir y se entrega vía `onSigned`, para poder
  * guardarlo aunque el RPC tarde o se corte.
  */
-function sendTreasuryTx(data: Hex, onSigned: (hash: Hash) => void | Promise<void>): Promise<SendResult> {
+function sendTreasuryTx(data: Hex, onSigned: (hash: Hash) => void | Promise<void>, contract: Address = USDC_AMOY): Promise<SendResult> {
   return serialized(async () => {
     const wallet = createWalletClient({ account: account(), chain: polygonAmoy, transport: amoyTransport() });
 
     let raw: `0x${string}`;
     try {
       const request = await wallet.prepareTransactionRequest({
-        to: USDC_AMOY,
+        to: contract,
         data,
         nonce: await publicClient.getTransactionCount({ address: account().address, blockTag: 'pending' }),
       });
