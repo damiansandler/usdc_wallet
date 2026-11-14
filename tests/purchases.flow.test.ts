@@ -93,16 +93,39 @@ describe('Add funds: montos y tope (criterio 2)', () => {
     expect(parseAmount('10.50')).toEqual({ amount: usdc(10.5), cents: 1050 });
   });
 
+  it('máximo por compra: 100 USDC por defecto (límite del sandbox de Coinflow), configurable', () => {
+    const saved = process.env.PURCHASE_MAX_USDC;
+    try {
+      delete process.env.PURCHASE_MAX_USDC;
+      expect(parseAmount('100')).toEqual({ amount: usdc(100), cents: 10000 });
+      expect(() => parseAmount('100.01')).toThrow('The maximum per purchase is 100.00 USDC');
+      process.env.PURCHASE_MAX_USDC = '150';
+      expect(parseAmount('150').cents).toBe(15000);
+      expect(() => parseAmount('150.01')).toThrow(PurchaseError);
+    } finally {
+      if (saved === undefined) delete process.env.PURCHASE_MAX_USDC;
+      else process.env.PURCHASE_MAX_USDC = saved;
+    }
+  });
+
+  it('un monto por encima del máximo no crea la compra ni ocupa cupo', async () => {
+    const { deps, user } = setup();
+    await expect(startPurchase(user, '200', deps)).rejects.toThrow('The maximum per purchase is 100.00 USDC');
+    expect((await quotePurchase(user, '10', deps)).remainingTodayUsdc).toBe('200.00');
+  });
+
   it('cotiza con los fees de Coinflow y respeta el tope de 200 USDC en 24 h', async () => {
     const { deps, user, coinflow } = setup();
     const q = await quotePurchase(user, '10', deps);
     expect(q).toMatchObject({ amountUsdc: '10.00', totalUsd: '11.27', remainingTodayUsdc: '200.00', fees: { total: '1.27', card: '0.75' } });
 
-    // Compra pagada de 150: queda cupo de 50.
-    const { purchase } = await startPurchase(user, '150', deps);
-    const pay = coinflow.pay(purchase.id, 15000, 'AUTHORIZED', null);
-    await applyWebhook({ eventType: 'Card Payment Authorized', data: { id: pay.paymentId, webhookInfo: { purchaseId: purchase.id } } }, deps);
-    expect((await getPurchase(purchase.id))?.status).toBe('processing');
+    // Compras pagadas de 100 y 50 (máximo 100 por compra): queda cupo de 50.
+    for (const [amount, cents] of [['100', 10000], ['50', 5000]] as const) {
+      const { purchase } = await startPurchase(user, amount, deps);
+      const pay = coinflow.pay(purchase.id, cents, 'AUTHORIZED', null);
+      await applyWebhook({ eventType: 'Card Payment Authorized', data: { id: pay.paymentId, webhookInfo: { purchaseId: purchase.id } } }, deps);
+      expect((await getPurchase(purchase.id))?.status).toBe('processing');
+    }
 
     await expect(quotePurchase(user, '60', deps)).rejects.toThrow('You can add up to 50.00 USDC more today');
     await expect(startPurchase(user, '60', deps)).rejects.toThrow(PurchaseError);
@@ -111,11 +134,12 @@ describe('Add funds: montos y tope (criterio 2)', () => {
 
   it('un link de pago vigente cuenta para el tope; uno vencido no', async () => {
     const { deps, user, clock } = setup();
-    await startPurchase(user, '150', deps);
-    // Abrir otro link por encima del tope no se permite mientras el primero sigue vigente.
+    await startPurchase(user, '100', deps);
+    await startPurchase(user, '50', deps);
+    // Abrir otro link por encima del tope no se permite mientras los anteriores siguen vigentes.
     await expect(startPurchase(user, '100', deps)).rejects.toThrow('You can add up to 50.00 USDC more today');
     clock.advance(LINK_COUNTS_MS + 1000);
-    expect((await quotePurchase(user, '200', deps)).remainingTodayUsdc).toBe('200.00');
+    expect((await quotePurchase(user, '100', deps)).remainingTodayUsdc).toBe('200.00');
   });
 
   it('si Coinflow no crea el link, la compra no ocupa cupo', async () => {
@@ -124,8 +148,8 @@ describe('Add funds: montos y tope (criterio 2)', () => {
       const { CoinflowHttpError } = await import('@/server/onramp/coinflow/http');
       throw new CoinflowHttpError(502, null);
     };
-    await expect(startPurchase(user, '200', deps)).rejects.toMatchObject({ httpStatus: 502 });
-    expect((await quotePurchase(user, '200', deps)).remainingTodayUsdc).toBe('200.00');
+    await expect(startPurchase(user, '100', deps)).rejects.toMatchObject({ httpStatus: 502 });
+    expect((await quotePurchase(user, '100', deps)).remainingTodayUsdc).toBe('200.00');
   });
 });
 

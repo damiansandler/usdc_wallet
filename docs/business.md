@@ -70,7 +70,7 @@ Only to a card in the user's own name: Transak doesn't pay third parties. Min 20
 To be defined with `/spec` (provider and local payment method to be confirmed).
 
 ## Business rules
-- **Card top-up:** minimum 5 USDC per purchase; maximum 200 USDC per user in 24 h.
+- **Card top-up:** minimum 5 USDC and maximum 100 USDC per purchase; maximum 200 USDC per user in 24 h.
 - **USDC transfer to another user:** minimum 1 USDC; maximum 500 USDC per user in 24 h (configurable); no fee, the treasury pays the gas.
 - **Fees:** paid by the user and shown before paying. The app adds no fee of its own.
 - **Destination:** the user's wallet is always decided by the server (the Privy one), never by the browser.

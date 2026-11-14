@@ -51,6 +51,7 @@ components:
         fees: { $ref: '#/components/schemas/Fees' }
         totalUsd: { type: string, example: '11.27', description: What they pay with the card }
         remainingTodayUsdc: { type: string, example: '190.00' }
+        maxPerPurchaseUsdc: { type: string, example: '100.00', description: 'Largest single purchase (PURCHASE_MAX_USDC; Coinflow sandbox refuses more than 100 USD)' }
     PurchaseStatus:
       type: string
       enum: [created, processing, in_review, paid, forwarding, deposited, failed, delayed, refunded, charged_back]

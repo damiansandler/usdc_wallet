@@ -12,7 +12,7 @@ card payments. The business doesn't aim to make money yet.
 ## Decision
 | Rule | Value | Configurable |
 |---|---|---|
-| Card purchase | min 5 USDC, max 200 USDC per user in 24 h | code |
+| Card purchase | min 5 USDC, max 100 USDC per purchase (added 2026-11-14: Coinflow sandbox limit), max 200 USDC per user in 24 h | code; per-purchase max `PURCHASE_MAX_USDC` |
 | USDC transfer | min 1 USDC, max 500 USDC per user in 24 h | `TRANSFER_MIN_USDC`, `TRANSFER_MAX_USDC_PER_DAY` |
 | Faucet | 0.01 USDC per request, max 1 USDC per user in 24 h, 10 s between requests | `FAUCET_*` |
 | Fees | the app charges none; the user pays only provider costs (e.g. Coinflow's card fees), shown before paying | — |

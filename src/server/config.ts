@@ -62,6 +62,11 @@ export const config = {
     if (maxPerDay < min) throw new ConfigError('TRANSFER_MAX_USDC_PER_DAY must be at least TRANSFER_MIN_USDC');
     return { min, maxPerDay };
   },
+  /**
+   * Máximo por compra con tarjeta (Add funds). Coinflow sandbox rechaza más de 100 USD por pago
+   * (visto el 2026-11-14); en producción depende del contrato con Coinflow.
+   */
+  purchases: () => ({ maxPerPurchase: usdcEnv('PURCHASE_MAX_USDC', '100') }),
   /** Withdraw → México: mínimo por retiro y máximo por usuario en 24 h (apunta al KYC liviano de Transak). */
   mxWithdrawals: () => {
     const min = usdcEnv('WITHDRAW_MIN_USDC', '20');
