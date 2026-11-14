@@ -20,10 +20,10 @@ afterEach(() => {
 });
 
 describe('withdraw limits', () => {
-  it('defaults to 10 USDC minimum and 200 USDC per 24 h', () => {
+  it('defaults to 50 USDC minimum (PM, 2026-11-14: Transak charges ~6 USD minimum) and 200 USDC per 24 h', () => {
     delete process.env.WITHDRAW_MIN_USDC;
     delete process.env.WITHDRAW_MAX_USDC_PER_DAY;
-    expect(config.mxWithdrawals()).toEqual({ min: 10_000_000n, maxPerDay: 200_000_000n });
+    expect(config.mxWithdrawals()).toEqual({ min: 50_000_000n, maxPerDay: 200_000_000n });
   });
 
   it('reads new values and rejects invalid ones', () => {

@@ -101,7 +101,8 @@ The real step 4b is Transak's own screen; we only control what we pre-fill and l
   on-ramp, require the paid Whitelabel API, and don't exist for off-ramp payouts.
 - **Destination of the USDC:** decided by the server from the **Transak order read on the
   server** (deposit address, amount, currency, network), never from the browser.
-- **Amounts:** minimum **10 USDC** (≈ Transak's 185 MXN payout minimum; re-checked against the
+- **Amounts:** minimum **50 USDC** (raised from 10 by the PM on 2026-11-14 after the staging run: Transak
+  charges a fixed ~111 MXN per sale, 30% of 20 USDC; Transak's own payout minimum is 185 MXN; re-checked against the
   quote). Maximum **200 USDC per user in a rolling 24 h** (PM decision, aims at Transak's light
   KYC, which covers USD 10–200 and doesn't require an ID or selfie in Mexico). Configurable.
   In-progress withdrawals count toward the limit; cancelled, expired and failed ones don't.
@@ -155,7 +156,7 @@ back to `cancelled`.
 End-to-end test on testnet (Transak staging, local app):
 1. A user with **100 USDC** (received from another user) taps **Withdraw → Mexico**.
 2. Types 20 USDC and sees the approximate pesos, the rate and Transak's fee, and "network fee: free".
-3. The app doesn't let them continue with more than their balance, less than 10 USDC, or more
+3. The app doesn't let them continue with more than their balance, less than 50 USDC, or more
    than 200 USDC in 24 h, each with its own message.
 4. The first time, the app asks for their details; invalid or missing fields are highlighted and
    block continuing. Those details are not saved in the app's database.

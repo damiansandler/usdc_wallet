@@ -20,7 +20,7 @@ Last updated: 2026-11-14. Read this when starting a new session.
 | **Send → USDC**: transfer to another registered user by email (treasury pays the gas, min. 1 / max. 500 USDC in 24 h) | ✅ published and tested with two real accounts on Amoy |
 | New users get their wallet created even if the code sign-in doesn't create it | ✅ |
 | Test faucet (0.01 USDC, max. 1/day) and treasury `/admin` | ✅ |
-| **Withdraw → Mexico** (spec 003): sell USDC for MXN to the user's own debit card via Transak's iframe; min 10 / max 200 USDC in 24 h; testnet bridge to TRNSK (ADR 0011) | ⚠️ built on `build/withdraw-mexico`; adapter tested against Transak staging (quote, widget URL), end-to-end not run yet |
+| **Withdraw → Mexico** (spec 003): sell USDC for MXN to the user's own debit card via Transak's iframe; min 50 / max 200 USDC in 24 h; testnet bridge to TRNSK (ADR 0011) | ⚠️ built on `build/withdraw-mexico`; adapter tested against Transak staging (quote, widget URL), end-to-end not run yet |
 | Send and Add funds flows wide on desktop (600px column, side menu visible) | ✅ |
 
 ## How we work

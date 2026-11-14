@@ -128,7 +128,7 @@ against the chain on every faucet/admin read.
    payout. States advance every time the cash-out is queried, under a per-cash-out lock.
 
 ### Withdraw → Mexico — [spec](specs/003-cash-out-mexico-transak/spec.md), [ADR 0010](docs/adr/0010-transak-for-withdrawals-to-mexico.md), [ADR 0011](docs/adr/0011-testnet-bridge-to-transak-test-token.md)
-1. Validate the amount (min 10, balance, 200 per 24 h), one withdrawal at a time (unique index),
+1. Validate the amount (min 50, balance, 200 per 24 h), one withdrawal at a time (unique index),
    the treasury's POL (and TRNSK on testnet), reserve → `created`. Create Transak's single-use
    widget session with the amount locked and the user's details (passed through, never stored).
 2. The user completes Transak's iframe (email code, KYC, card). The iframe tells the browser the

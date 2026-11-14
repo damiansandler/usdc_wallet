@@ -64,7 +64,7 @@ Only between registered users: wallet addresses and people without an account ar
 4. They sign in the app (no gas); the USDC goes to Transak, which pays pesos to their card.
 5. They see the progress and, at the end, the receipt.
 
-Only to a card in the user's own name: Transak doesn't pay third parties. Min 10 USDC, max 200 USDC per user in 24 h.
+Only to a card in the user's own name: Transak doesn't pay third parties. Min 50 USDC (Transak charges a fixed ~6 USD per sale), max 200 USDC per user in 24 h.
 
 ### Sending to Mexico (paying someone else, pending)
 To be defined with `/spec` (provider and local payment method to be confirmed).

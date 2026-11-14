@@ -28,7 +28,9 @@ a debit card in their own name, through Transak's widget. Specifically:
   data**; Transak keeps them.
 - **Card data never touches the app** (no PCI scope): the card is entered in Transak's own page.
 - The USDC destination and amount come from the Transak order read on the server.
-- Limits: min 10 USDC, max 200 USDC per user per rolling 24 h (aims at Transak's light KYC).
+- Limits: min **50** USDC, max 200 USDC per user per rolling 24 h (max aims at Transak's light KYC). The
+  minimum was 10 and was raised to 50 by the PM on 2026-11-14: Transak charges a fixed ~111 MXN (~6 USD) per
+  sale in staging, which is 30% of a 20 USDC withdrawal.
 - No fee of our own: the Transak partner fee is set to 0% (ADR 0008).
 
 ## Consequences
