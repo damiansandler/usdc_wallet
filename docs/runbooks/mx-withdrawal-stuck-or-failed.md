@@ -18,7 +18,7 @@ FROM mx_withdrawals WHERE id = '<id>';  -- or WHERE transak_order_id = '<order>'
 
 ## Cases
 **Stuck in `sending` with `bridge_tx_hash` null and `treasury_short` in the log (testnet).**
-The treasury lacks TRNSK or POL. Top up (TRNSK: buy "USDC on Polygon" in the Transak staging widget
+The treasury lacks TRNSK or POL (`/admin` shows the TRNSK balance and how many withdrawals it covers). Top up (TRNSK: buy "USDC on Polygon" in the Transak staging widget
 to the treasury address; POL: see [treasury-low-on-gas](treasury-low-on-gas.md)). The next read of
 the withdrawal sends the TRNSK.
 

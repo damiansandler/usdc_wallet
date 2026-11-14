@@ -20,6 +20,8 @@ type AdminData = {
   stats: { sends: number; users: number; last24h: string; total: string };
   /** Límites de envío de USDC entre usuarios (solo lectura; se cambian con variables de entorno). */
   transfers?: { minUsdc: string; maxPerDayUsdc: string } | { error: string };
+  /** TRNSK de la tesorería (puente de testnet de Withdraw → México). null si el puente está apagado. */
+  testToken?: { balance: string; minWithdrawalUsdc: string; withdrawalsLeft: number; low: boolean } | { error: string } | null;
   drips: {
     id: number;
     email: string | null;
@@ -197,6 +199,25 @@ function Dashboard() {
         </div>
         {treasury.balanceError && <p className="mt-2 text-xs text-rose-600">{treasury.balanceError}</p>}
 
+        {data.testToken && (
+          <div className="mt-3">
+            {'error' in data.testToken ? (
+              <p className="text-xs text-rose-600">{data.testToken.error}</p>
+            ) : (
+              <Stat
+                label="TRNSK (Transak test token)"
+                value={fmt(Number(data.testToken.balance), 2)}
+                sub={
+                  data.testToken.low
+                    ? `Not enough for a ${data.testToken.minWithdrawalUsdc} USDC withdrawal to Mexico — top up TRNSK`
+                    : `≈ ${data.testToken.withdrawalsLeft} withdrawals of ${data.testToken.minWithdrawalUsdc} USDC to Mexico left`
+                }
+                warn={data.testToken.low}
+              />
+            )}
+          </div>
+        )}
+
         <div className="mt-4 flex flex-wrap gap-2">
           <a
             href="https://faucet.circle.com"
@@ -214,6 +235,17 @@ function Dashboard() {
           >
             Top up POL ↗
           </a>
+          {data.testToken && (
+            <details className="w-full sm:w-auto">
+              <summary className="cursor-pointer text-xs font-bold px-3 py-2 rounded-xl bg-white border-2 border-slate-200 text-slate-900 hover:bg-slate-50 list-none">
+                Top up TRNSK
+              </summary>
+              <p className="mt-2 max-w-md text-xs text-slate-600">
+                In Transak staging (global-stg.transak.com) buy <b>USDC on Polygon</b> with a test card, to this treasury address. Staging delivers it as
+                TRNSK. Buy 100 USD at a time: large amounts get stuck in &quot;Processing&quot;.
+              </p>
+            </details>
+          )}
         </div>
       </section>
 

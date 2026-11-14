@@ -682,4 +682,21 @@ paths:
                         required: [error]
                         properties:
                           error: { type: string, example: TRANSFER_MIN_USDC must be a positive USDC amount with at most 2 decimals }
+                  testToken:
+                    description: |
+                      Testnet bridge only (Withdraw → Mexico, ADR 0011): the treasury's TRNSK balance and how many
+                      minimum withdrawals it covers. null when the bridge is off; `error` if it can't be read.
+                    oneOf:
+                      - type: 'null'
+                      - type: object
+                        required: [balance, minWithdrawalUsdc, withdrawalsLeft, low]
+                        properties:
+                          balance: { type: string, example: '98.01' }
+                          minWithdrawalUsdc: { type: string, example: '20' }
+                          withdrawalsLeft: { type: integer, example: 4 }
+                          low: { type: boolean, description: Not enough for one minimum withdrawal }
+                      - type: object
+                        required: [error]
+                        properties:
+                          error: { type: string }
         '403': { description: Not an admin }
