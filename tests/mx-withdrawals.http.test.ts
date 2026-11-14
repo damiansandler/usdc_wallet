@@ -66,6 +66,7 @@ const { POST: attach } = await import('@/app/api/mx-withdrawals/[id]/order/route
 const { POST: submit } = await import('@/app/api/mx-withdrawals/[id]/submit/route');
 const { POST: cancel } = await import('@/app/api/mx-withdrawals/[id]/cancel/route');
 const { GET: activity } = await import('@/app/api/activity/route');
+const { GET: receipt } = await import('@/app/api/mx-withdrawals/[id]/receipt/route');
 
 const DETAILS = { firstName: 'Juan', lastName: 'Pérez', mobile: '3312345678', dob: '1990-05-17', addressLine1: 'Av. Chapultepec 123', city: 'Guadalajara', state: 'Jalisco', postCode: '44160' };
 const post = (body: unknown, headers: Record<string, string> = {}) =>
@@ -138,6 +139,18 @@ describe('happy path over HTTP', () => {
     const act = await (await activity(get('?limit=10'))).json();
     const item = act.items.find((i: { id: string }) => i.id === `mx_${withdrawal.id}`);
     expect(item).toMatchObject({ type: 'transfer', amountUsdc: '20.00', status: 'processing', description: 'Withdrawal · Mexico' });
+
+    // AC9: comprobante PDF solo cuando está completado
+    expect((await receipt(get(), ctx(withdrawal.id))).status).toBe(409);
+    for (const [h, st] of txs) if (st === 'pending') txs.set(h, 'confirmed');
+    await getOne(get(), ctx(withdrawal.id)); // manda el TRNSK
+    for (const [h, st] of txs) if (st === 'pending') txs.set(h, 'confirmed');
+    Object.assign(order, { status: 'completed', cardLast4: '1519' });
+    const done = (await (await getOne(get(), ctx(withdrawal.id))).json()).withdrawal;
+    expect(done).toMatchObject({ status: 'completed', cardLast4: '1519', final: { receiveMxn: '287.15' } });
+    const pdf = await receipt(get(), ctx(withdrawal.id));
+    expect(pdf.status).toBe(200);
+    expect(pdf.headers.get('content-type')).toBe('application/pdf');
   });
 });
 

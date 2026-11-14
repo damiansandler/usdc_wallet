@@ -629,6 +629,17 @@ paths:
         '422': { description: 'Balance changed (insufficient_balance); nothing moved', content: { application/json: { schema: { $ref: '#/components/schemas/MxWithdrawalError' } } } }
         '503': { description: 'Balance unreadable or treasury unavailable; nothing broadcast', content: { application/json: { schema: { $ref: '#/components/schemas/MxWithdrawalError' } } } }
 
+  /api/mx-withdrawals/{id}/receipt:
+    get:
+      summary: PDF receipt of a completed withdrawal (owner only)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: PDF, content: { application/pdf: { schema: { type: string, format: binary } } } }
+        '403': { description: Admin account }
+        '404': { description: 'Doesn''t exist or isn''t the user''s' }
+        '409': { description: 'Not completed yet (invalid_state)', content: { application/json: { schema: { $ref: '#/components/schemas/MxWithdrawalError' } } } }
+
   /api/mx-withdrawals/{id}/cancel:
     post:
       summary: Cancels a withdrawal before any money moved (closed Transak, or chose not to sign)

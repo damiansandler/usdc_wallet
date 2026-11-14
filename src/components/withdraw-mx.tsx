@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSignTypedData } from '@privy-io/react-auth';
 import { ApiError, useApi } from '@/lib/api';
-import { inputCls, message, PrimaryButton, ProcessingOverlay, ReceiptRow, Spinner, StatusBadge, TxRow, withDomainType, type TypedData } from './cash-out';
+import { DownloadReceiptButton, inputCls, message, PrimaryButton, ProcessingOverlay, ReceiptRow, Spinner, StatusBadge, TxRow, withDomainType, type TypedData } from './cash-out';
 import { SheetFrame, UsdcLogo } from './sheet';
 
 /**
@@ -132,17 +132,19 @@ export function WithdrawMxSheet({ balance, onClose }: { balance: string | null; 
   }
 
   const attach = useCallback(
-    async (orderId: string) => {
-      if (!withdrawal) return;
+    async (orderId: string, w: Withdrawal | null = withdrawal): Promise<boolean> => {
+      if (!w) return false;
       setBusy('Checking your Transak order');
       setError(null);
       try {
-        const r = await api<{ withdrawal: Withdrawal; typedData: TypedData }>(`/api/mx-withdrawals/${withdrawal.id}/order`, { method: 'POST', body: JSON.stringify({ orderId }) });
+        const r = await api<{ withdrawal: Withdrawal; typedData: TypedData }>(`/api/mx-withdrawals/${w.id}/order`, { method: 'POST', body: JSON.stringify({ orderId }) });
         setWithdrawal(r.withdrawal);
         setTypedData(r.typedData);
         setStep('sign');
+        return true;
       } catch (e) {
         setError(message(e));
+        return false;
       } finally {
         setBusy(null);
       }
@@ -205,10 +207,15 @@ export function WithdrawMxSheet({ balance, onClose }: { balance: string | null; 
     return () => clearInterval(t);
   }, [api, step, withdrawal]);
 
-  function openActive() {
-    if (!limits?.active) return;
-    setWithdrawal(limits.active);
-    setAmount(limits.active.amountUsdc);
+  async function openActive() {
+    const a = limits?.active;
+    if (!a) return;
+    setWithdrawal(a);
+    setAmount(a.amountUsdc);
+    // Esperando firma: se pide de nuevo la misma autorización (la orden ya está verificada).
+    if (a.status === 'awaiting_signature' && a.transakOrderId) {
+      if (await attach(a.transakOrderId, a)) return;
+    }
     setStep('status');
   }
 
@@ -218,7 +225,8 @@ export function WithdrawMxSheet({ balance, onClose }: { balance: string | null; 
   const errorBox = error ? <p className="mt-4 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</p> : null;
 
   if (step === 'country') {
-    const blocked = !!limits?.active;
+    // Un retiro que quedó en "created" (Transak abierto sin confirmar) no bloquea: el servidor lo reemplaza.
+    const blocked = !!limits?.active && limits.active.status !== 'created';
     return (
       <SheetFrame title="Withdraw" subtitle="Move your USDC to your own card or account" onClose={onClose} overlay={overlay}>
         {blocked && (
@@ -339,7 +347,14 @@ export function WithdrawMxSheet({ balance, onClose }: { balance: string | null; 
   }
 
   if (step === 'details') {
-    const set = (k: keyof Details) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setDetails((d) => ({ ...d, [k]: e.target.value }));
+    const set = (k: keyof Details) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
+      setDetails((d) => ({ ...d, [k]: e.target.value }));
+      setFieldErrors((errs) => {
+        const rest = { ...errs };
+        delete rest[k];
+        return rest;
+      });
+    };
     const F = ({ k, label, cls = '', ...rest }: { k: keyof Details; label: string; cls?: string } & React.InputHTMLAttributes<HTMLInputElement>) => (
       <label className={`flex flex-col gap-1 ${cls}`}>
         <span className="text-xs font-semibold text-slate-600">{label}</span>
@@ -413,7 +428,7 @@ export function WithdrawMxSheet({ balance, onClose }: { balance: string | null; 
   if (step === 'transak' && widgetUrl) {
     return (
       <SheetFrame title="Withdraw to Mexico" subtitle="Complete the steps with Transak" onClose={() => cancel('closed')} overlay={overlay}>
-        <TransakFrame url={widgetUrl} onOrder={attach} onClose={() => cancel('closed')} />
+        <TransakFrame url={widgetUrl} onOrder={(id) => attach(id)} onClose={() => cancel('closed')} />
         <p className="mt-3 text-center text-xs text-slate-500">This is Transak&apos;s secure screen. Your card goes straight to Transak; USDC Wallet never sees it.</p>
         {errorBox}
       </SheetFrame>
@@ -467,7 +482,7 @@ export function WithdrawMxSheet({ balance, onClose }: { balance: string | null; 
 }
 
 /** Iframe de Transak: escucha sus eventos (orden creada / cerrar). Solo acepta mensajes del propio iframe. */
-function TransakFrame({ url, onOrder, onClose }: { url: string; onOrder: (orderId: string) => void; onClose: () => void }) {
+function TransakFrame({ url, onOrder, onClose }: { url: string; onOrder: (orderId: string) => Promise<boolean>; onClose: () => void }) {
   const ref = useRef<HTMLIFrameElement>(null);
   const sent = useRef(false);
   useEffect(() => {
@@ -481,7 +496,10 @@ function TransakFrame({ url, onOrder, onClose }: { url: string; onOrder: (orderI
         const orderId = (d.orderId ?? d.id ?? (d.status as Record<string, unknown> | undefined)?.id) as string | undefined;
         if (orderId && !sent.current) {
           sent.current = true;
-          onOrder(String(orderId));
+          // Si la orden no se pudo verificar, se acepta un nuevo aviso (o el cierre) del widget.
+          onOrder(String(orderId)).then((ok) => {
+            if (!ok) sent.current = false;
+          });
         }
       }
       if (data.event_id === 'TRANSAK_WIDGET_CLOSE' && !sent.current) onClose();
@@ -506,7 +524,15 @@ function StatusScreen({ withdrawal: w, now, onClose, onRetry }: { withdrawal: Wi
 
   if (w.status === 'cancelled' || w.status === 'created' || w.status === 'awaiting_signature') {
     const why =
-      w.cancelReason === 'closed' ? 'You closed Transak before confirming.' : w.cancelReason === 'not_signed' ? "You didn't sign the withdrawal." : 'The withdrawal expired.';
+      w.status !== 'cancelled'
+        ? 'This withdrawal is no longer active.'
+        : w.cancelReason === 'closed'
+          ? 'You closed Transak before confirming.'
+          : w.cancelReason === 'not_signed'
+            ? "You didn't sign the withdrawal."
+            : w.cancelReason === 'expired'
+              ? 'The withdrawal expired.'
+              : (w.failureReason ?? 'The withdrawal was cancelled.');
     return (
       <SheetFrame title="Withdraw to Mexico" onClose={onClose}>
         <div className="flex flex-col items-center text-center pt-6">
@@ -534,9 +560,11 @@ function StatusScreen({ withdrawal: w, now, onClose, onRetry }: { withdrawal: Wi
       <SheetFrame title="Withdraw to Mexico" onClose={onClose} footer={done}>
         <div className="flex flex-col items-center text-center pt-6">
           {refunded ? <div className="w-20 h-20 rounded-full bg-amber-500 text-white text-4xl flex items-center justify-center">↺</div> : <StatusBadge state="failed" />}
-          <p className="mt-5 text-2xl font-bold tracking-tight text-slate-900">{refunded ? 'Transak returned your USDC' : 'The withdrawal failed'}</p>
+          <p className="mt-5 text-2xl font-bold tracking-tight text-slate-900">{refunded ? 'Transak is returning your USDC' : 'The withdrawal failed'}</p>
           <p className="mt-2 max-w-md text-sm text-slate-500">
-            {refunded ? `Transak couldn't pay your card, so it returned the ${w.amountUsdc} USDC.` : (w.failureReason ?? 'Something went wrong.')}
+            {refunded
+              ? `Transak couldn't pay your card, so it is sending the ${w.amountUsdc} USDC back. If they don't reach your wallet, contact support with the order number.`
+              : (w.failureReason ?? 'Something went wrong.')}
           </p>
         </div>
         <div className="mt-6 rounded-2xl bg-white border border-slate-200 divide-y divide-slate-100">
@@ -551,7 +579,16 @@ function StatusScreen({ withdrawal: w, now, onClose, onRetry }: { withdrawal: Wi
   if (w.status === 'completed') {
     const f = w.final ?? w.quote;
     return (
-      <SheetFrame title="Withdraw to Mexico" onClose={onClose} footer={done}>
+      <SheetFrame
+        title="Withdraw to Mexico"
+        onClose={onClose}
+        footer={
+          <div className="flex flex-col gap-3">
+            <DownloadReceiptButton url={`/api/mx-withdrawals/${w.id}/receipt`} filename={`withdrawal-receipt-${w.id.slice(0, 8)}.pdf`} />
+            {done}
+          </div>
+        }
+      >
         <div className="flex flex-col items-center text-center pt-6">
           <StatusBadge state="done" />
           <p className="mt-5 text-2xl font-bold tracking-tight text-slate-900">Pesos sent to your card</p>
