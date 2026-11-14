@@ -518,6 +518,7 @@ paths:
                   remainingUsdc: { type: string }
         '400': { description: 'Invalid amount or below the minimum', content: { application/json: { schema: { $ref: '#/components/schemas/MxWithdrawalError' } } } }
         '403': { description: Admin account }
+        '409': { $ref: '#/components/responses/WalletNotReady' }
         '422': { description: 'More than the balance (insufficient_balance)', content: { application/json: { schema: { $ref: '#/components/schemas/MxWithdrawalError' } } } }
         '429': { description: 'Over the 24 h maximum (daily_limit)', content: { application/json: { schema: { $ref: '#/components/schemas/MxWithdrawalError' } } } }
         '503': { description: 'Transak unavailable (unavailable)', content: { application/json: { schema: { $ref: '#/components/schemas/MxWithdrawalError' } } } }
