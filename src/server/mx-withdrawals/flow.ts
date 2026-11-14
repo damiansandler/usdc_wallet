@@ -76,6 +76,12 @@ export type MxDeps = {
   authorizationTtlSeconds: number;
   /** Cuánto puede quedar un retiro en `created` (Transak abierto sin confirmar) antes de vencer. */
   createdTtlMs: number;
+  /**
+   * Solo testnet con el puente (PM, 2026-11-14): Transak staging no detecta depósitos de TRNSK. Si nuestro
+   * TRNSK ya está confirmado en la dirección de la orden y Transak sigue "esperando pago" pasado este
+   * tiempo, el retiro se da por completado con los montos de la cotización. Nunca aplica sin el puente.
+   */
+  testnetAssumePaidMs?: number | null;
   now: () => number;
 };
 
@@ -92,6 +98,9 @@ const MIN_VALIDITY_MS = 60 * 1000;
 // podría seguir en el mempool y minarse después, y Transak recibiría el doble).
 const BRIDGE_STUCK_MS = 10 * 60 * 1000;
 const DETERMINISTIC_REJECTION = /insufficient funds|intrinsic gas|exceeds block gas limit|execution reverted|invalid signature|invalid sender/i;
+
+/** Marca de un retiro completado por la regla de testnet (Transak staging no detectó el pago). */
+export const ASSUMED_PAID_TESTNET = 'assumed_paid_testnet';
 
 const UNAVAILABLE = 'Withdrawals are temporarily unavailable. Try again in a few minutes.';
 const SLOW = 'Your withdrawal is taking longer than usual. It is still on its way — no need to do anything.';
@@ -462,6 +471,35 @@ async function step(w: MxWithdrawal, deps: MxDeps): Promise<MxWithdrawal | null>
     case 'on_hold':
       return from === 'on_hold' ? w : ((await transition(w.id, from, { status: 'on_hold', notice: ON_HOLD, providerStatus: order.status }, now)) ?? reread());
     case 'awaiting_payment':
+      if (
+        order.status === 'awaiting_payment' &&
+        from === 'processing' &&
+        w.bridge &&
+        deps.bridge() &&
+        w.bridgeTxHash &&
+        deps.testnetAssumePaidMs &&
+        now - w.updatedAt >= deps.testnetAssumePaidMs
+      ) {
+        await logEvent('mx-withdrawals', { event: 'assumed_paid_testnet', withdrawal: w.id });
+        return (
+          (await transition(
+            w.id,
+            'processing',
+            {
+              status: 'completed',
+              finalRate: w.quoteRate,
+              finalFeeCents: w.quoteFeeCents,
+              finalReceiveCents: w.quoteReceiveCents,
+              cardLast4: order.cardLast4,
+              providerStatus: ASSUMED_PAID_TESTNET,
+              notice: null,
+              completedAt: now,
+            },
+            now,
+          )) ?? reread()
+        );
+      }
+    // falls through
     case 'payment_sent':
     case 'processing':
       return from === 'processing' ? w : ((await transition(w.id, from, { status: 'processing', notice: null, providerStatus: order.status }, now)) ?? reread());

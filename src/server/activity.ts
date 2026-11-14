@@ -14,7 +14,7 @@ import type { Purchase } from './purchases/store';
 import { transferActivityFor } from './transfers/activity';
 import { transferDeps } from './transfers/deps';
 import { mxWithdrawalDeps } from './mx-withdrawals/deps';
-import { listUserMxWithdrawals } from './mx-withdrawals/flow';
+import { ASSUMED_PAID_TESTNET, listUserMxWithdrawals } from './mx-withdrawals/flow';
 import type { MxWithdrawal } from './mx-withdrawals/store';
 
 /**
@@ -116,7 +116,7 @@ export async function activityFor(user: SessionUser, limit: number): Promise<Act
           type: 'transfer',
           amountUsdc: fmtUsdc(w.amount),
           status: mxStatus(w),
-          description: `Withdrawal · Mexico${w.cardLast4 ? ` · card •••• ${w.cardLast4}` : ''}${MX_NOTE[w.status] ?? ''}`,
+          description: `Withdrawal · Mexico${w.cardLast4 ? ` · card •••• ${w.cardLast4}` : ''}${MX_NOTE[w.status] ?? ''}${w.providerStatus === ASSUMED_PAID_TESTNET ? ' · testnet' : ''}`,
           txHash: w.depositTxHash,
           createdAt: w.createdAt,
         });

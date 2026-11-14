@@ -147,7 +147,7 @@ describe('happy path over HTTP', () => {
     for (const [h, st] of txs) if (st === 'pending') txs.set(h, 'confirmed');
     Object.assign(order, { status: 'completed', cardLast4: '1519' });
     const done = (await (await getOne(get(), ctx(withdrawal.id))).json()).withdrawal;
-    expect(done).toMatchObject({ status: 'completed', cardLast4: '1519', final: { receiveMxn: '287.15' } });
+    expect(done).toMatchObject({ status: 'completed', cardLast4: '1519', final: { receiveMxn: '287.15' }, testnetAssumed: false });
     const pdf = await receipt(get(), ctx(withdrawal.id));
     expect(pdf.status).toBe(200);
     expect(pdf.headers.get('content-type')).toBe('application/pdf');

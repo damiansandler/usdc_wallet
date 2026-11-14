@@ -177,6 +177,7 @@ components:
         failureReason: { type: [string, 'null'] }
         cancelReason: { type: [string, 'null'], enum: [closed, not_signed, expired, null] }
         notice: { type: [string, 'null'], description: 'Message to show while in progress (e.g. on hold)' }
+        testnetAssumed: { type: boolean, description: 'Testnet only: completed by the app because Transak staging never detected the TRNSK deposit' }
         createdAt: { type: integer }
         updatedAt: { type: integer }
         completedAt: { type: [integer, 'null'] }

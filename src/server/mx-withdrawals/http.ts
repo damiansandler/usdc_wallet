@@ -2,7 +2,7 @@ import 'server-only';
 import { isIP } from 'node:net';
 import { AuthError, requireUser } from '@/server/auth';
 import { handleError as baseHandleError } from '@/server/http';
-import { fmt, MxError, type MxUser } from './flow';
+import { ASSUMED_PAID_TESTNET, fmt, MxError, type MxUser } from './flow';
 import type { MxWithdrawal } from './store';
 
 /** Usuario logueado que puede retirar (no admin: la cuenta admin es la tesorería). */
@@ -41,6 +41,8 @@ export function toPublic(w: MxWithdrawal) {
     failureReason: w.failureReason,
     cancelReason: w.cancelReason,
     notice: w.notice,
+    // Completado por la regla de testnet (Transak staging no detectó el pago).
+    testnetAssumed: w.providerStatus === ASSUMED_PAID_TESTNET,
     createdAt: w.createdAt,
     updatedAt: w.updatedAt,
     completedAt: w.completedAt,

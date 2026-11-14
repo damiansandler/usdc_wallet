@@ -1,6 +1,6 @@
 import 'server-only';
 import { renderReceiptPdf, type ReceiptRow } from '@/server/receipt-pdf';
-import { fmt } from './flow';
+import { ASSUMED_PAID_TESTNET, fmt } from './flow';
 import type { MxWithdrawal } from './store';
 
 const mxn = (cents: bigint | null) => (cents === null ? '-' : `${(Number(cents) / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} MXN`);
@@ -30,7 +30,10 @@ export async function buildMxReceiptPdf(w: MxWithdrawal, opts: { now?: Date } = 
     headline: 'Pesos sent to your card',
     amount: received,
     amountCaption: 'paid by Transak to your debit card in Mexico',
-    note: 'Testnet: Transak staging. No real pesos were paid.',
+    note:
+      w.providerStatus === ASSUMED_PAID_TESTNET
+        ? "Testnet: Transak staging didn't confirm the payment; marked as sent by the app after 1 minute. No real pesos were paid."
+        : 'Testnet: Transak staging. No real pesos were paid.',
     detailsTitle: 'WITHDRAWAL DETAILS',
     rows,
     txTitle: 'ON-CHAIN TRANSFER',

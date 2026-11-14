@@ -32,6 +32,8 @@ export function mxWithdrawalDeps(): MxDeps {
     authorizationTtlSeconds: 15 * 60,
     // Tiempo para registrarse, verificar identidad y cargar la tarjeta en Transak.
     createdTtlMs: 60 * 60 * 1000,
+    // Solo con el puente de testnet: Transak staging no detecta el TRNSK (PM: 1 minuto).
+    testnetAssumePaidMs: 60 * 1000,
     now: Date.now,
   };
 }

@@ -33,3 +33,9 @@ deposit address and the treasury never holds the user's USDC.
 - **UNVERIFIED:** that Transak staging accepts a deposit sent from the treasury rather than the
   user's wallet. If it doesn't, revisit (option 2).
 - When moving to mainnet, the switch must be off; removing the bridge code is optional.
+- **Found in the first staging run (2026-11-14):** Transak staging accepts the order but never detects
+  the TRNSK deposit (the order stays `AWAITING_PAYMENT_FROM_USER`). With the bridge on, the app gives
+  Transak 1 minute after our TRNSK is confirmed and then marks the withdrawal completed with the quote's
+  amounts, labelled "testnet" on screen, in the PDF and in the activity (`testnetAssumed`, PM decision).
+  Without the bridge (production) this never applies. The Transak order stays open on Transak's side
+  and blocks the user's next sale until it is cancelled in Transak's site or expires.

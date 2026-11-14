@@ -136,6 +136,7 @@ function setup(opts: { balance?: bigint; bridge?: boolean } = {}) {
     limits: () => ({ min: USDC(10), maxPerDay: USDC(200) }),
     authorizationTtlSeconds: 900,
     createdTtlMs: 60 * 60 * 1000,
+    testnetAssumePaidMs: 60 * 1000,
     now: clock.now,
   };
   const sign = (auth: TransferAuthorization) =>
@@ -495,6 +496,33 @@ describe('AC7-8 / AC12: bridge, Transak and states', () => {
     await advanceMxWithdrawal(r.withdrawal.id, s.deps);
     return r;
   };
+
+  it('testnet: if Transak staging never detects our TRNSK, the withdrawal completes on its own after 1 minute', async () => {
+    const s = setup();
+    const { withdrawal } = await toProcessing(s); // TRNSK confirmado; la orden sigue esperando pago
+    s.clock.advance(59_000);
+    expect((await advanceMxWithdrawal(withdrawal.id, s.deps)).status).toBe('processing');
+    s.clock.advance(2_000);
+    const w = await advanceMxWithdrawal(withdrawal.id, s.deps);
+    expect(w).toMatchObject({ status: 'completed', providerStatus: 'assumed_paid_testnet', finalReceiveCents: w.quoteReceiveCents, finalFeeCents: w.quoteFeeCents, finalRate: w.quoteRate });
+    expect(w.completedAt).not.toBeNull();
+  });
+
+  it('the testnet rule never applies without the bridge (production) or when Transak did see the payment', async () => {
+    const prod = setup({ bridge: false });
+    const t = await prod.toSign('20');
+    const sent = await submitWithdrawal(prod.user, t.withdrawal.id, await prod.sign(t.typedData.message), prod.deps);
+    prod.chain.tx.set(sent.depositTxHash!, 'confirmed');
+    await advanceMxWithdrawal(sent.id, prod.deps);
+    prod.clock.advance(10 * 60 * 1000);
+    expect((await advanceMxWithdrawal(sent.id, prod.deps)).status).toBe('processing');
+
+    const seen = setup();
+    const r = await toProcessing(seen);
+    seen.orders.get(r.order.id)!.status = 'processing'; // Transak detectó el pago: manda Transak
+    seen.clock.advance(10 * 60 * 1000);
+    expect((await advanceMxWithdrawal(r.withdrawal.id, seen.deps)).status).toBe('processing');
+  });
 
   it('AC8-9: Transak completes → completed with the final amounts and card last 4', async () => {
     const s = setup();

@@ -25,6 +25,7 @@ type Withdrawal = {
   failureReason: string | null;
   cancelReason: 'closed' | 'not_signed' | 'expired' | null;
   notice: string | null;
+  testnetAssumed?: boolean;
   createdAt: number;
   updatedAt: number;
   completedAt: number | null;
@@ -598,6 +599,11 @@ function StatusScreen({ withdrawal: w, now, onClose, onRetry }: { withdrawal: Wi
           <p className="mt-1 text-sm text-slate-500">
             {mxn(f?.receiveMxn)} to {w.cardLast4 ? `card •••• ${w.cardLast4}` : 'your card'}
           </p>
+          {w.testnetAssumed && (
+            <p className="mt-3 rounded-xl bg-amber-50 border border-amber-200 px-3 py-2 text-xs text-amber-800">
+              Testnet: Transak staging didn&apos;t confirm the payment, so the app marked it as sent after 1 minute. No real pesos were paid.
+            </p>
+          )}
         </div>
         <div className="mt-8 rounded-2xl bg-white border border-slate-200 divide-y divide-slate-100">
           <ReceiptRow label="Withdrawn" value={`${w.amountUsdc} USDC`} />
