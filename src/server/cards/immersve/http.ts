@@ -15,8 +15,13 @@ export class ImmersveHttpError extends Error {
   constructor(
     public status: number,
     public code: string | null,
+    /**
+     * true si el pedido pudo haber llegado y no sabemos el resultado (timeout o corte a mitad de camino).
+     * Un pedido que mueve saldo con resultado incierto nunca se da por fallido ni se repite a ciegas.
+     */
+    public uncertain = false,
   ) {
-    super(status ? `Immersve responded ${status}${code ? ` ${code}` : ''}` : 'Immersve is unreachable');
+    super(status ? `Immersve responded ${status}${code ? ` ${code}` : ''}` : uncertain ? 'Immersve did not answer in time' : 'Immersve is unreachable');
   }
 }
 
@@ -79,7 +84,9 @@ export async function immersveRequest<T>(req: Req): Promise<T> {
       lastError = new ImmersveHttpError(res.status, code);
       if (!(res.status >= 500 || res.status === 429)) break;
     } catch (e) {
-      lastError = new ImmersveHttpError(0, null);
+      // Sin conexión (DNS, conexión rechazada): el pedido no salió. Timeout u otro corte: no sabemos.
+      const notSent = e instanceof TypeError && /fetch failed/i.test(e.message) && /ECONNREFUSED|ENOTFOUND|EAI_AGAIN/.test(String((e as { cause?: { code?: string } }).cause?.code ?? ''));
+      lastError = new ImmersveHttpError(0, null, !notSent);
       await logEvent('immersve', {
         call: req.name,
         method: req.method,
@@ -95,7 +102,17 @@ export async function immersveRequest<T>(req: Req): Promise<T> {
   throw lastError;
 }
 
-/** Saca la query (tokens del enlace de datos seguros) antes de registrar una URL. */
+/**
+ * Para el registro: de una ruta relativa se saca la query; de una URL absoluta (el enlace de datos
+ * seguros, que es un secreto en sí mismo) solo queda el origen.
+ */
 export function redactUrl(u: string): string {
+  if (/^https?:\/\//.test(u)) {
+    try {
+      return `${new URL(u).origin}/…`;
+    } catch {
+      return '…';
+    }
+  }
   return u.replace(/\?.*$/, '?…');
 }

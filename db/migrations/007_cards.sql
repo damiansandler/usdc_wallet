@@ -30,9 +30,11 @@ CREATE TABLE card_payments (
   wallet             TEXT        NOT NULL,
   merchant           TEXT        NOT NULL,
   amount             BIGINT      NOT NULL CHECK (amount > 0),  -- unidades USDC (6 decimales)
-  -- created: autorización armada, esperando firma. approved: Immersve aprobó, falta cobrar el USDC.
-  -- collecting: hash guardado y transmitido. collected / not_collected: decidido contra la red.
-  status             TEXT        NOT NULL CHECK (status IN ('created', 'declined', 'approved', 'collecting', 'collected', 'not_collected', 'expired')),
+  -- created: autorización armada, esperando firma. signed: firma verificada, se le pide a Immersve.
+  -- approved: Immersve aprobó, falta cobrar el USDC. collecting: hash guardado y transmitido.
+  -- collected / not_collected: decidido contra la red. declined: Immersve (o la tarjeta congelada) lo rechazó.
+  -- expired: venció sin firma, o Immersve no contestó y la autorización venció sin transmitirse.
+  status             TEXT        NOT NULL CHECK (status IN ('created', 'signed', 'declined', 'approved', 'collecting', 'collected', 'not_collected', 'expired')),
   idempotency_key    TEXT        NOT NULL,
   authorization_data JSONB       NOT NULL,
   expires_at         TIMESTAMPTZ NOT NULL,
@@ -40,8 +42,9 @@ CREATE TABLE card_payments (
   decline_reason     TEXT,
   provider_reference TEXT,
   tx_hash            TEXT,
-  -- Devolución: refunding = Immersve devolvió; falta (o está en camino) el USDC de la tesorería.
-  refund_status      TEXT        CHECK (refund_status IN ('refunding', 'refunded')),
+  -- Devolución: refund_requested = se le pidió a Immersve; refunding = Immersve devolvió y falta
+  -- (o está en camino) el USDC de la tesorería; refunded = el USDC volvió a la wallet.
+  refund_status      TEXT        CHECK (refund_status IN ('refund_requested', 'refunding', 'refunded')),
   refund_tx_hash     TEXT,
   refunded_at        TIMESTAMPTZ,
   created_at         TIMESTAMPTZ NOT NULL,
@@ -50,6 +53,6 @@ CREATE TABLE card_payments (
 );
 CREATE INDEX card_payments_user_time ON card_payments (user_id, created_at DESC);
 -- Un solo pago de prueba en curso por usuario.
-CREATE UNIQUE INDEX card_payments_one_in_progress ON card_payments (user_id) WHERE status IN ('created', 'approved');
+CREATE UNIQUE INDEX card_payments_one_in_progress ON card_payments (user_id) WHERE status IN ('created', 'signed', 'approved');
 CREATE UNIQUE INDEX card_payments_tx_hash ON card_payments (tx_hash) WHERE tx_hash IS NOT NULL;
 CREATE UNIQUE INDEX card_payments_refund_tx_hash ON card_payments (refund_tx_hash) WHERE refund_tx_hash IS NOT NULL;

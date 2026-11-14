@@ -28,9 +28,13 @@ describe('token sealing', () => {
 
   it('rejects a tampered value', () => {
     vi.stubEnv('CARD_TOKEN_ENCRYPTION_KEY', KEY);
-    const sealed = sealToken('x');
-    const tampered = sealed.slice(0, -2) + (sealed.endsWith('A') ? 'B' : 'A') + sealed.slice(-1);
-    expect(() => openToken(tampered)).toThrow();
+    const raw = Buffer.from(sealToken('some refresh token'), 'base64');
+    // Se da vuelta un bit del texto cifrado y, aparte, uno del tag: los dos tienen que fallar.
+    for (const at of [raw.length - 1, 20]) {
+      const copy = Buffer.from(raw);
+      copy[at] ^= 0x01;
+      expect(() => openToken(copy.toString('base64'))).toThrow();
+    }
   });
 
   it('requires a 32-byte key', () => {
@@ -52,12 +56,14 @@ describe('config', () => {
     vi.stubEnv('IMMERSVE_API_URL', 'https://private.example');
     vi.stubEnv('IMMERSVE_CLIENT_APP_ID', 'app1');
     vi.stubEnv('IMMERSVE_LOGIN_ORIGIN', 'https://wallet.example');
+    vi.stubEnv('IMMERSVE_LOGIN_NETWORK', 'base-sepolia');
     vi.stubEnv('IMMERSVE_CARD_PROGRAM_ID', 'prog1');
     vi.stubEnv('IMMERSVE_FUNDING_CHANNEL_ID', 'chan1');
     expect(config.immersve()).toEqual({
       apiUrl: 'https://private.example',
       clientAppId: 'app1',
       loginOrigin: 'https://wallet.example',
+      loginNetwork: 'base-sepolia',
       cardProgramId: 'prog1',
       fundingChannelId: 'chan1',
     });
@@ -151,18 +157,26 @@ describe('Immersve HTTP client', () => {
     expect(n).toBe(1); // sin `retry`, un solo intento
   });
 
-  it('turns network failures into an unreachable error', async () => {
+  it('tells "not sent" apart from "no answer in time" (unknown result)', async () => {
     vi.stubGlobal('fetch', async () => {
-      throw new TypeError('fetch failed');
+      throw Object.assign(new TypeError('fetch failed'), { cause: { code: 'ECONNREFUSED' } });
     });
-    const err = (await immersveRequest({ name: 'x', method: 'GET', path: '/p', retry: true }).catch((e: unknown) => e)) as ImmersveHttpError;
-    expect(err).toBeInstanceOf(ImmersveHttpError);
-    expect(err.status).toBe(0);
+    const notSent = (await immersveRequest({ name: 'x', method: 'GET', path: '/p' }).catch((e: unknown) => e)) as ImmersveHttpError;
+    expect(notSent).toBeInstanceOf(ImmersveHttpError);
+    expect(notSent.status).toBe(0);
+    expect(notSent.uncertain).toBe(false);
+
+    vi.stubGlobal('fetch', async () => {
+      throw new DOMException('The operation was aborted due to timeout', 'TimeoutError');
+    });
+    const timeout = (await immersveRequest({ name: 'x', method: 'POST', path: '/p', body: {} }).catch((e: unknown) => e)) as ImmersveHttpError;
+    expect(timeout.uncertain).toBe(true);
   });
 
-  it('redacts query strings (secure-details tokens) from logged URLs', () => {
-    expect(redactUrl('https://test-sec.immersve.com/api/cards/secure?tokenId=eyJsecret')).toBe('https://test-sec.immersve.com/api/cards/secure?…');
-    expect(redactUrl('/api/cards/c1')).toBe('/api/cards/c1');
+  it('logs only the origin of absolute URLs (the secure-details link is a secret) and no query', () => {
+    expect(redactUrl('https://test-sec.immersve.com/api/cards/secure?tokenId=eyJsecret')).toBe('https://test-sec.immersve.com/…');
+    expect(redactUrl('https://test-sec.immersve.com/secret-in-path/abc')).toBe('https://test-sec.immersve.com/…');
+    expect(redactUrl('/api/cards/c1?x=1')).toBe('/api/cards/c1?…');
   });
 });
 
@@ -198,6 +212,19 @@ describe('Immersve adapter', () => {
     const seen = fakeImmersve({ 'POST /api/simulator/authorize': () => [403, { errorCode: 'INSUFFICIENT_FUNDS' }] });
     expect(await immersveProvider.charge('t', 'purchase', 10_000_000n, card)).toEqual({ approved: false, reason: 'Insufficient funds' });
     expect(seen).toHaveLength(1);
+  });
+
+  it('treats other 403s as a service error, not as a decline', async () => {
+    fakeImmersve({ 'POST /api/simulator/authorize': () => [403, { errorCode: 'TOKEN_EXPIRED' }] });
+    await expect(immersveProvider.charge('t', 'purchase', 2_000_000n, card)).rejects.toMatchObject({ status: 403, code: 'TOKEN_EXPIRED' });
+  });
+
+  it('keeps an authorized payment approved when only the clearing step fails', async () => {
+    fakeImmersve({
+      'POST /api/simulator/authorize': () => [200, { requestMsg: 'req', responseMsg: 'res', transactionId: 7 }],
+      'POST /api/simulator/clear': () => [500, {}],
+    });
+    expect(await immersveProvider.charge('t', 'purchase', 2_000_000n, card)).toEqual({ approved: true, reference: '7' });
   });
 
   it('withdraws in two steps, executing exactly the payload Immersve returned', async () => {

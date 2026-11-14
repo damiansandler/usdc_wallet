@@ -64,6 +64,8 @@ export const config = {
     clientAppId: process.env.IMMERSVE_CLIENT_APP_ID?.trim() || 'd0b05d44204810fc61991a49e289dda3',
     // Origen permitido de la "client application" de Immersve; lo mandamos nosotros desde el servidor.
     loginOrigin: process.env.IMMERSVE_LOGIN_ORIGIN?.trim() || 'http://localhost:3000',
+    // Red de la wallet para el login (SIWE). El sandbox público es Polygon Amoy, igual que la app.
+    loginNetwork: process.env.IMMERSVE_LOGIN_NETWORK?.trim() || 'polygon-amoy',
     cardProgramId: process.env.IMMERSVE_CARD_PROGRAM_ID?.trim() || '7dfa2e3ed390493ab307fac622f05ae9',
     fundingChannelId: process.env.IMMERSVE_FUNDING_CHANNEL_ID?.trim() || '4cdc4310718674342d561647194e2446',
   }),

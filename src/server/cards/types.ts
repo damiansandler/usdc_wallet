@@ -42,9 +42,12 @@ export interface CardProvider {
   createFundingSource(token: string, accountId: string): Promise<string>;
   kycInfo(token: string, fundingSourceId: string): Promise<KycInfo>;
   setContact(token: string, accountId: string, contact: { email?: string; phone?: string }): Promise<void>;
-  setExpectedSpend(token: string, accountId: string, usd: number): Promise<void>;
+  /** Gasto mensual esperado en dólares enteros (requisito de Immersve). */
+  setExpectedSpend(token: string, accountId: string, usd: bigint): Promise<void>;
 
   createCard(token: string, fundingSourceId: string): Promise<string>;
+  /** Tarjetas que el titular ya tiene en el proveedor (para no crear una segunda tras un corte). */
+  listCards(token: string, accountId: string): Promise<string[]>;
   getCard(token: string, cardId: string): Promise<ProviderCard>;
   /** Enlace de un solo uso (~60 s) con los datos de la tarjeta, para que lo abra el navegador. */
   secureDetailsUrl(token: string, cardId: string): Promise<string>;
@@ -70,6 +73,8 @@ export class CardProviderError extends Error {
     public status: number,
     public code: string | null,
     message?: string,
+    /** true si el pedido pudo haberse procesado (timeout): el resultado es desconocido. */
+    public uncertain = false,
   ) {
     super(message ?? `Card provider error ${status}${code ? ` ${code}` : ''}`);
   }

@@ -1,6 +1,6 @@
 import 'server-only';
 import { config } from '@/server/config';
-import { CardProviderError, type CardProvider, type ChargeResult, type FullCardData, type ProviderCard } from '../types';
+import { CardProviderError, type CardProvider, type FullCardData, type ProviderCard } from '../types';
 import { immersveRequest, ImmersveHttpError } from './http';
 import { expiryLabel, kycFromPrerequisites, simulatorExpiry, unitsToCents } from './mapping';
 
@@ -13,24 +13,22 @@ async function call<T>(req: Parameters<typeof immersveRequest>[0]): Promise<T> {
   try {
     return await immersveRequest<T>(req);
   } catch (e) {
-    if (e instanceof ImmersveHttpError) throw new CardProviderError(e.status, e.code);
+    if (e instanceof ImmersveHttpError) throw new CardProviderError(e.status, e.code, undefined, e.uncertain);
     throw e;
   }
 }
 
-// La red de la wallet para el login. El sandbox público es de Polygon Amoy (igual que la app).
-const LOGIN_NETWORK = 'polygon-amoy';
 // Monto de referencia para pedir los requisitos (Immersve exige uno distinto de cero).
 const PREREQ_SPEND_CENTS = '500';
 
 export const immersveProvider: CardProvider = {
   async loginInit(walletAddress) {
-    const { clientAppId, loginOrigin } = config.immersve();
+    const { clientAppId, loginOrigin, loginNetwork } = config.immersve();
     const r = await call<{ id: string; signingChallenge: { message: string } }>({
       name: 'login-init',
       method: 'POST',
       path: '/auth/login-init',
-      body: { loginMethod: 'siwe', network: LOGIN_NETWORK, clientApplicationId: clientAppId, scopes: ['cardholder-partner'], address: walletAddress, url: loginOrigin, autoSignup: true },
+      body: { loginMethod: 'siwe', network: loginNetwork, clientApplicationId: clientAppId, scopes: ['cardholder-partner'], address: walletAddress, url: loginOrigin, autoSignup: true },
     });
     return { requestId: r.id, message: r.signingChallenge.message };
   },
@@ -94,12 +92,17 @@ export const immersveProvider: CardProvider = {
   },
 
   async setExpectedSpend(token, accountId, usd) {
-    await call({ name: 'expected-spend', method: 'POST', path: `/api/accounts/${accountId}/expected-spend-amount`, token, retry: true, body: { expectedSpendAmount: String(usd) } });
+    await call({ name: 'expected-spend', method: 'POST', path: `/api/accounts/${accountId}/expected-spend-amount`, token, retry: true, body: { expectedSpendAmount: usd.toString() } });
   },
 
   async createCard(token, fundingSourceId) {
     const r = await call<{ cardId: string }>({ name: 'create-card', method: 'POST', path: '/api/cards', token, body: { cardProgramId: config.immersve().cardProgramId, fundingSourceId } });
     return r.cardId;
+  },
+
+  async listCards(token, accountId) {
+    const r = await call<{ items?: { id: string; status?: string }[] }>({ name: 'list-cards', method: 'GET', path: `/api/accounts/${accountId}/cards`, token, retry: true });
+    return (r.items ?? []).filter((c) => c.status !== 'canceled' && c.status !== 'cancelled').map((c) => c.id);
   },
 
   async getCard(token, cardId) {
@@ -166,7 +169,8 @@ export const immersveProvider: CardProvider = {
       method: 'POST',
       path: `/api/funding-sources/${fundingSourceId}/withdraw`,
       token,
-      body: { amount: Number(units) },
+      // La API pide un número: los montos del sandbox están muy por debajo del límite seguro de JS.
+      body: { amount: safeNumber(units) },
     });
     if (!intent.execution?.payload) throw new CardProviderError(502, 'WITHDRAWAL_WITHOUT_EXECUTION');
     await call({ name: 'simulator-withdrawal', method: 'POST', path: '/api/simulator/execute-withdrawal', token, body: intent.execution.payload });
@@ -178,24 +182,39 @@ export const immersveProvider: CardProvider = {
     try {
       auth = await call({ name: `simulator-authorize-${kind}`, method: 'POST', path: '/api/simulator/authorize', token, body: base });
     } catch (e) {
-      // Un rechazo de la red de tarjetas llega como 403 con código (ej. INSUFFICIENT_FUNDS).
-      if (e instanceof CardProviderError && e.status === 403 && e.code && e.code !== 'FORBIDDEN') return declined(e.code);
+      // Un rechazo de la red de tarjetas llega como 403 con un código conocido. Cualquier otro 403
+      // (permisos, sesión) es un error del servicio, no un "Declined".
+      if (e instanceof CardProviderError && e.status === 403 && e.code && DECLINE_REASONS[e.code]) return { approved: false, reason: DECLINE_REASONS[e.code] };
       throw e;
     }
-    await call({
-      name: `simulator-clear-${kind}`,
-      method: 'POST',
-      path: '/api/simulator/clear',
-      token,
-      body: { ...base, authorizationRequestMsg: auth.requestMsg, authorizationResponseMsg: auth.responseMsg, clearingMode: 'final' },
-    });
-    return { approved: true, reference: auth.transactionId != null ? String(auth.transactionId) : null };
+    const reference = auth.transactionId != null ? String(auth.transactionId) : null;
+    try {
+      await call({
+        name: `simulator-clear-${kind}`,
+        method: 'POST',
+        path: '/api/simulator/clear',
+        token,
+        body: { ...base, authorizationRequestMsg: auth.requestMsg, authorizationResponseMsg: auth.responseMsg, clearingMode: 'final' },
+      });
+    } catch {
+      // El saldo ya se movió en la autorización (verificado en el sandbox); la liquidación es un paso
+      // contable del simulador. Si falla, el pago sigue aprobado y queda registrado en el log.
+    }
+    return { approved: true, reference };
   },
 };
 
-function declined(code: string): ChargeResult {
-  const reasons: Record<string, string> = { INSUFFICIENT_FUNDS: 'Insufficient funds', CARD_BLOCKED: 'Card frozen' };
-  return { approved: false, reason: reasons[code] ?? 'Declined by the card network' };
+// Códigos de rechazo de la red de tarjetas que devuelve el simulador (403 + código).
+const DECLINE_REASONS: Record<string, string> = {
+  INSUFFICIENT_FUNDS: 'Insufficient funds',
+  CARD_BLOCKED: 'Card frozen',
+  CARD_FROZEN: 'Card frozen',
+  PAYMENT_DECLINED: 'Declined by the card network',
+};
+
+function safeNumber(units: bigint): number {
+  if (units > BigInt(Number.MAX_SAFE_INTEGER)) throw new CardProviderError(400, 'AMOUNT_TOO_LARGE');
+  return Number(units);
 }
 
 function toCard(r: { id: string; panLast4: string; expiry: string; cardholderName?: string | null; isBlocked?: boolean; status: string }): ProviderCard {
