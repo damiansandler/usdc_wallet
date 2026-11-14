@@ -1,13 +1,15 @@
 # Business
 
-Last updated: 2026-11-13.
+Last updated: 2026-11-14.
 
 ## What the product is
 A **USDC wallet** that lets you **add funds by paying with a card** and **send** those
 digital dollars:
 - to **another user of the app**, by email (USDC);
 - to **Colombia** (pesos via Bre-B, done with the simulated provider);
-- to **Mexico** (pending).
+- to **Mexico** (paying someone else: pending).
+
+And **withdraw** your own USDC as Mexican pesos to your own debit card (Transak).
 
 Today it runs on testnet (Polygon Amoy): no real money.
 
@@ -55,7 +57,16 @@ the providers' costs (for example, Coinflow's card fees), which are shown before
 
 Only between registered users: wallet addresses and people without an account are not accepted.
 
-### Sending to Mexico (pending)
+### Withdrawing to Mexico (Withdraw → Mexico)
+1. The user taps Withdraw → Mexico, chooses the USDC amount and sees Transak's quote.
+2. The first time, they enter their details (name, phone, date of birth, address in Mexico); the app passes them to Transak and doesn't keep them.
+3. In Transak's own screen (inside the app) they confirm the email code, add their debit card and confirm the sale. The app never sees the card.
+4. They sign in the app (no gas); the USDC goes to Transak, which pays pesos to their card.
+5. They see the progress and, at the end, the receipt.
+
+Only to a card in the user's own name: Transak doesn't pay third parties. Min 10 USDC, max 200 USDC per user in 24 h.
+
+### Sending to Mexico (paying someone else, pending)
 To be defined with `/spec` (provider and local payment method to be confirmed).
 
 ## Business rules
@@ -87,7 +98,7 @@ To be defined with `/spec` (provider and local payment method to be confirmed).
 | **EIP-3009** | USDC feature that lets a user sign a transfer that someone else broadcasts (and pays the gas for) |
 
 ## What is still unclear
-- **Mexico:** which provider and which method (for example, SPEI) and what recipient details it requires.
+- **Mexico (third parties / SPEI):** no provider pays a third party in MXN or uses SPEI today (Transak and MoonPay pay only to the seller's card). MoonPay Enterprise plans SPEI for Q4 2026.
 - **Expansion to other countries:** which specific countries and what identity verification is needed.
 - **Coinflow in production:** whether it enables direct settlement into the user's wallet, whether it accepts the company depending on where it is incorporated, and the final price.
 - **Real Mural:** whether it accepts the recipient details we send for Bre-B and how it detects deposits (see the README).

@@ -18,6 +18,7 @@ Colombian pesos via Bre-B.
 | **Add funds** | Buy USDC with a card in Coinflow's hosted checkout; the USDC lands in your wallet. | [001](specs/001-add-funds/spec.md) |
 | **Send → USDC** | Send USDC to another registered user by typing their email. No fee. | [002](specs/002-send-usdc/spec.md) |
 | **Send → Cash** | Convert USDC to Colombian pesos and pay a Bre-B key (Mural, simulated). Mexico: soon. | [002](specs/002-send-usdc/spec.md) |
+| **Withdraw → Mexico** | Sell your own USDC for Mexican pesos to your own debit card, through Transak's iframe (staging). Testnet bridge to Transak's test token. | [003](specs/003-cash-out-mexico-transak/spec.md) |
 | **Activity** | *Last transactions* and `/transactions`: deposits and transfers made by the app. | — |
 | **Test faucet** | 0.01 USDC per request, up to 1 USDC per user every 24 h. | — |
 | **Admin `/admin`** | Treasury balances (USDC, POL), faucet settings and pause, transfer limits, recent faucet sends. | — |
