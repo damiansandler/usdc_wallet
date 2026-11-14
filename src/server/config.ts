@@ -55,6 +55,36 @@ export const config = {
     if (maxPerDay < min) throw new ConfigError('TRANSFER_MAX_USDC_PER_DAY must be at least TRANSFER_MIN_USDC');
     return { min, maxPerDay };
   },
+  /** Withdraw → México: mínimo por retiro y máximo por usuario en 24 h (apunta al KYC liviano de Transak). */
+  mxWithdrawals: () => {
+    const min = usdcEnv('WITHDRAW_MIN_USDC', '10');
+    const maxPerDay = usdcEnv('WITHDRAW_MAX_USDC_PER_DAY', '200');
+    if (maxPerDay < min) throw new ConfigError('WITHDRAW_MAX_USDC_PER_DAY must be at least WITHDRAW_MIN_USDC');
+    return { min, maxPerDay };
+  },
+  transak: () => {
+    const env = (process.env.TRANSAK_ENV || 'staging').trim() === 'production' ? 'production' : 'staging';
+    return {
+      env,
+      apiUrl: env === 'production' ? 'https://api.transak.com' : 'https://api-stg.transak.com',
+      gatewayUrl: env === 'production' ? 'https://api-gateway.transak.com' : 'https://api-gateway-stg.transak.com',
+      apiKey: required('TRANSAK_API_KEY'),
+      apiSecret: required('TRANSAK_API_SECRET'),
+      // Dominio desde el que se abre el iframe de Transak (tiene que estar autorizado en Transak).
+      referrerDomain: process.env.TRANSAK_REFERRER_DOMAIN?.trim() || 'localhost',
+    } as const;
+  },
+  /**
+   * Puente solo de testnet (ADR 0011): la tesorería recibe el USDC del usuario y le manda a Transak su
+   * token de prueba. Nunca con Transak de producción: ahí el USDC va directo a Transak.
+   */
+  transakTestnetBridge: () => {
+    const on = (process.env.TRANSAK_TESTNET_BRIDGE ?? '').trim().toLowerCase() === 'true';
+    if (on && (process.env.TRANSAK_ENV ?? '').trim() === 'production') {
+      throw new ConfigError('TRANSAK_TESTNET_BRIDGE can only be used with Transak staging');
+    }
+    return on;
+  },
   faucet: () => ({
     drip: parseUnits(process.env.FAUCET_DRIP_USDC || '0.01', USDC_DECIMALS),
     maxPerDay: parseUnits(process.env.FAUCET_MAX_USDC_PER_DAY || '1', USDC_DECIMALS),

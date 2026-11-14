@@ -1,15 +1,17 @@
 openapi: 3.1.0
 info:
   title: USDC Wallet API (Polygon Amoy)
-  version: 0.3.0
+  version: 0.4.0
   description: |
     API contract. It documents the **Add funds** endpoints (buying USDC with a card via
     Coinflow, `specs/001-add-funds/spec.md`) and **Send → USDC** (USDC transfers to another user by
-    email, `specs/002-send-usdc/spec.md`). The older endpoints (faucet, cash-outs) are described in README.md and
-    are still to be moved into this file; of `/api/admin` only what Send adds is documented.
+    email, `specs/002-send-usdc/spec.md`) and **Withdraw → Mexico** (USDC → MXN to the user's own card via
+    Transak, `specs/003-cash-out-mexico-transak/spec.md`). The older endpoints (faucet, Colombia cash-outs)
+    are described in README.md and are still to be moved into this file; of `/api/admin` only what Send adds
+    is documented.
 
     Every user route requires `Authorization: Bearer <Privy access token>`.
-    The admin (treasury) account gets `403` on every purchase and transfer route.
+    The admin (treasury) account gets `403` on every purchase, transfer and Mexico withdrawal route.
 servers:
   - url: http://localhost:3010
   - url: https://usdcwallet-testnet.up.railway.app
@@ -138,6 +140,87 @@ components:
         remainingUsdc: { type: string, description: Only on `daily_limit` }
         retryAt: { type: [integer, 'null'], description: Only on `daily_limit` (ms) }
         balanceUsdc: { type: string, description: Only on `insufficient_balance` when starting }
+    MxWithdrawalStatus:
+      type: string
+      description: |
+        created = amount reserved, Transak not confirmed yet · awaiting_signature = Transak order verified on
+        the server, waiting for the user's signature · sending = signed and broadcast (on testnet also the
+        TRNSK leg) · processing = USDC delivered, Transak converting/paying · on_hold = Transak reviewing the
+        payout · completed = pesos sent · refunded = Transak returned the crypto · failed · cancelled = no
+        money moved.
+      enum: [created, awaiting_signature, sending, processing, on_hold, completed, refunded, failed, cancelled]
+    MxQuote:
+      type: object
+      description: Transak quote. MXN amounts with 2 decimals (string). Estimate; the final amount is Transak's.
+      required: [amountUsdc, rateMxn, feeMxn, receiveMxn]
+      properties:
+        amountUsdc: { type: string, example: '50.00' }
+        rateMxn: { type: string, example: '18.54', description: MXN per USDC before fees }
+        feeMxn: { type: string, example: '111.03', description: Transak's fee (the app adds none) }
+        receiveMxn: { type: string, example: '815.80', description: What the card receives (approx.) }
+    MxWithdrawal:
+      type: object
+      description: |
+        A withdrawal as its owner sees it. No wallet addresses, no personal data, no card data
+        (only the last 4 digits if Transak reports them).
+      required: [id, status, amountUsdc, createdAt, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        status: { $ref: '#/components/schemas/MxWithdrawalStatus' }
+        amountUsdc: { type: string, example: '20.00' }
+        quote: { oneOf: [{ $ref: '#/components/schemas/MxQuote' }, { type: 'null' }], description: Estimate shown at the sign step }
+        final: { oneOf: [{ $ref: '#/components/schemas/MxQuote' }, { type: 'null' }], description: Transak's final amounts (when completed) }
+        transakOrderId: { type: [string, 'null'] }
+        cardLast4: { type: [string, 'null'] }
+        depositTxHash: { type: [string, 'null'], description: The user's USDC transfer }
+        bridgeTxHash: { type: [string, 'null'], description: Testnet only, the treasury's TRNSK transfer to Transak }
+        failureReason: { type: [string, 'null'] }
+        cancelReason: { type: [string, 'null'], enum: [closed, not_signed, expired, null] }
+        notice: { type: [string, 'null'], description: 'Message to show while in progress (e.g. on hold)' }
+        createdAt: { type: integer }
+        updatedAt: { type: integer }
+        completedAt: { type: [integer, 'null'] }
+    MxWithdrawalLimits:
+      type: object
+      required: [minUsdc, maxPerDayUsdc, usedUsdc, remainingUsdc, needsDetails, active]
+      properties:
+        minUsdc: { type: string, example: '10' }
+        maxPerDayUsdc: { type: string, example: '200' }
+        usedUsdc: { type: string, description: In progress or done in the last 24 h }
+        remainingUsdc: { type: string }
+        needsDetails: { type: boolean, description: 'true until the user has delivered USDC to Transak once (no personal data is stored; only this flag is derived)' }
+        active: { oneOf: [{ $ref: '#/components/schemas/MxWithdrawal' }, { type: 'null' }], description: The withdrawal in progress, if any }
+    MxDetails:
+      type: object
+      description: Passed to Transak as `userData`; never stored or logged by the app.
+      required: [firstName, lastName, mobile, dob, addressLine1, city, state, postCode]
+      properties:
+        firstName: { type: string, maxLength: 60 }
+        lastName: { type: string, maxLength: 60 }
+        mobile: { type: string, description: 10 digits (Mexico, without +52), example: '3312345678' }
+        dob: { type: string, format: date, description: 18 or older }
+        addressLine1: { type: string, maxLength: 120 }
+        addressLine2: { type: string, maxLength: 120, description: Neighborhood (colonia), optional }
+        city: { type: string, maxLength: 60 }
+        state: { type: string, description: One of the 32 Mexican states }
+        postCode: { type: string, pattern: '^[0-9]{5}$' }
+    MxWithdrawalError:
+      type: object
+      description: |
+        Error from the Mexico withdrawal routes. `unavailable` (503) = Transak or the treasury can't take
+        withdrawals right now; nothing moved. `invalid_details` carries `fields` (name → message).
+      required: [error, code]
+      properties:
+        error: { type: string }
+        code:
+          type: string
+          enum:
+            [invalid_request, invalid_amount, below_minimum, insufficient_balance, daily_limit, withdrawal_in_progress,
+             invalid_details, idempotency_conflict, not_found, invalid_state, order_mismatch, authorization_expired,
+             invalid_signature, balance_unavailable, unavailable]
+        remainingUsdc: { type: string, description: Only on `daily_limit` }
+        balanceUsdc: { type: string, description: Only on `insufficient_balance` }
+        fields: { type: object, additionalProperties: { type: string }, description: Only on `invalid_details` }
     RecentRecipient:
       oneOf:
         - type: object
@@ -408,6 +491,157 @@ paths:
         '409': { $ref: '#/components/responses/WalletNotReady' }
         '410': { description: 'The authorization expired or has less than 1 minute left (authorization_expired); the transfer becomes failed', content: { application/json: { schema: { $ref: '#/components/schemas/TransferError' } } } }
         '503': { description: 'The balance couldn''t be read (balance_unavailable); nothing was broadcast', content: { application/json: { schema: { $ref: '#/components/schemas/TransferError' } } } }
+
+  /api/mx-withdrawals/limits:
+    get:
+      summary: Withdraw → Mexico limits, whether the details form is needed, and the withdrawal in progress
+      responses:
+        '200': { description: Limits, content: { application/json: { schema: { $ref: '#/components/schemas/MxWithdrawalLimits' } } } }
+        '403': { description: Admin account }
+        '409': { $ref: '#/components/responses/WalletNotReady' }
+
+  /api/mx-withdrawals/quote:
+    get:
+      summary: Validates an amount and quotes it with Transak (USDC on Polygon → MXN to a card)
+      parameters:
+        - { name: amountUsdc, in: query, required: true, schema: { type: string, example: '50' } }
+      responses:
+        '200':
+          description: Quote
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [quote, remainingUsdc]
+                properties:
+                  quote: { $ref: '#/components/schemas/MxQuote' }
+                  remainingUsdc: { type: string }
+        '400': { description: 'Invalid amount or below the minimum', content: { application/json: { schema: { $ref: '#/components/schemas/MxWithdrawalError' } } } }
+        '403': { description: Admin account }
+        '422': { description: 'More than the balance (insufficient_balance)', content: { application/json: { schema: { $ref: '#/components/schemas/MxWithdrawalError' } } } }
+        '429': { description: 'Over the 24 h maximum (daily_limit)', content: { application/json: { schema: { $ref: '#/components/schemas/MxWithdrawalError' } } } }
+        '503': { description: 'Transak unavailable (unavailable)', content: { application/json: { schema: { $ref: '#/components/schemas/MxWithdrawalError' } } } }
+
+  /api/mx-withdrawals:
+    post:
+      summary: Starts a withdrawal and returns Transak's single-use widget URL
+      description: |
+        Validates the amount (minimum, balance, 24 h maximum), that no other withdrawal is in progress,
+        the details (when sent) and that the treasury can pay the gas (and, on testnet, has TRNSK). Reserves
+        the withdrawal and creates the Transak widget session with the amount locked and the details
+        pre-filled. The details are passed to Transak and never stored. A previous withdrawal still in
+        `created` (Transak never confirmed) is cancelled. The same `idempotencyKey` returns the same
+        withdrawal (with a new widget URL).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [amountUsdc, idempotencyKey]
+              properties:
+                amountUsdc: { type: string, example: '20' }
+                idempotencyKey: { type: string }
+                details: { $ref: '#/components/schemas/MxDetails' }
+      responses:
+        '201':
+          description: Withdrawal created
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [withdrawal, widgetUrl]
+                properties:
+                  withdrawal: { $ref: '#/components/schemas/MxWithdrawal' }
+                  widgetUrl: { type: string, description: 'Transak widget (iframe src), single use, valid 5 minutes' }
+        '400': { description: 'Invalid amount, below the minimum, invalid details (with fields), incomplete body', content: { application/json: { schema: { $ref: '#/components/schemas/MxWithdrawalError' } } } }
+        '403': { description: Admin account }
+        '409': { description: 'Another withdrawal in progress (withdrawal_in_progress), key reused with another amount, or wallet not ready', content: { application/json: { schema: { $ref: '#/components/schemas/MxWithdrawalError' } } } }
+        '422': { description: 'More than the balance (insufficient_balance)', content: { application/json: { schema: { $ref: '#/components/schemas/MxWithdrawalError' } } } }
+        '429': { description: 'Over the 24 h maximum (daily_limit)', content: { application/json: { schema: { $ref: '#/components/schemas/MxWithdrawalError' } } } }
+        '503': { description: 'Transak or the treasury unavailable (unavailable); nothing reserved', content: { application/json: { schema: { $ref: '#/components/schemas/MxWithdrawalError' } } } }
+
+  /api/mx-withdrawals/{id}:
+    get:
+      summary: One of the user's withdrawals, updated against the chain and Transak
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Withdrawal, content: { application/json: { schema: { type: object, properties: { withdrawal: { $ref: '#/components/schemas/MxWithdrawal' } } } } } }
+        '403': { description: Admin account }
+        '404': { description: 'Doesn''t exist or isn''t the user''s' }
+
+  /api/mx-withdrawals/{id}/order:
+    post:
+      summary: Attaches the Transak order the user confirmed and returns the authorization to sign
+      description: |
+        The browser sends only the Transak order id (from the widget's `TRANSAK_WALLET_REDIRECTION` or
+        `TRANSAK_ORDER_CREATED` event). The server reads the order from Transak and checks that it is a
+        SELL of exactly this amount of USDC on Polygon to MXN, for this withdrawal (`partnerOrderId`), awaiting
+        payment. The authorization's destination is Transak's deposit address from that order (on testnet
+        with the bridge, the treasury). Repeating it returns the same authorization.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [orderId], properties: { orderId: { type: string } } }
+      responses:
+        '200':
+          description: Order verified
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [withdrawal, typedData]
+                properties:
+                  withdrawal: { $ref: '#/components/schemas/MxWithdrawal' }
+                  typedData: { $ref: '#/components/schemas/TypedData' }
+        '400': { description: 'Missing orderId (invalid_request)', content: { application/json: { schema: { $ref: '#/components/schemas/MxWithdrawalError' } } } }
+        '403': { description: Admin account }
+        '404': { description: 'Doesn''t exist or isn''t the user''s' }
+        '409': { description: 'The withdrawal is no longer waiting for an order (invalid_state)', content: { application/json: { schema: { $ref: '#/components/schemas/MxWithdrawalError' } } } }
+        '422': { description: 'The order doesn''t match this withdrawal (order_mismatch); nothing to sign', content: { application/json: { schema: { $ref: '#/components/schemas/MxWithdrawalError' } } } }
+        '503': { description: 'Transak or the treasury unavailable (unavailable)', content: { application/json: { schema: { $ref: '#/components/schemas/MxWithdrawalError' } } } }
+
+  /api/mx-withdrawals/{id}/submit:
+    post:
+      summary: Receives the signature; the treasury broadcasts the user's USDC transfer (pays the gas)
+      description: |
+        Verifies the signature and the balance. The hash is stored before broadcasting. Repeating the request
+        doesn't broadcast twice. Never marked failed because of a delay.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [signature], properties: { signature: { type: string, pattern: '^0x[0-9a-fA-F]+$' } } }
+      responses:
+        '200': { description: Withdrawal updated, content: { application/json: { schema: { type: object, properties: { withdrawal: { $ref: '#/components/schemas/MxWithdrawal' } } } } } }
+        '400': { description: 'Missing or wrong signature', content: { application/json: { schema: { $ref: '#/components/schemas/MxWithdrawalError' } } } }
+        '403': { description: Admin account }
+        '404': { description: 'Doesn''t exist or isn''t the user''s' }
+        '409': { description: 'Not waiting for a signature (invalid_state)', content: { application/json: { schema: { $ref: '#/components/schemas/MxWithdrawalError' } } } }
+        '410': { description: 'Authorization expired (authorization_expired); the withdrawal is cancelled, nothing moved', content: { application/json: { schema: { $ref: '#/components/schemas/MxWithdrawalError' } } } }
+        '422': { description: 'Balance changed (insufficient_balance); nothing moved', content: { application/json: { schema: { $ref: '#/components/schemas/MxWithdrawalError' } } } }
+        '503': { description: 'Balance unreadable or treasury unavailable; nothing broadcast', content: { application/json: { schema: { $ref: '#/components/schemas/MxWithdrawalError' } } } }
+
+  /api/mx-withdrawals/{id}/cancel:
+    post:
+      summary: Cancels a withdrawal before any money moved (closed Transak, or chose not to sign)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        content:
+          application/json:
+            schema: { type: object, properties: { reason: { type: string, enum: [closed, not_signed] } } }
+      responses:
+        '200': { description: Cancelled (or already cancelled), content: { application/json: { schema: { type: object, properties: { withdrawal: { $ref: '#/components/schemas/MxWithdrawal' } } } } } }
+        '403': { description: Admin account }
+        '404': { description: 'Doesn''t exist or isn''t the user''s' }
+        '409': { description: 'Money already moved (invalid_state)', content: { application/json: { schema: { $ref: '#/components/schemas/MxWithdrawalError' } } } }
 
   /api/admin:
     get:

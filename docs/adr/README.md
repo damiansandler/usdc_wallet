@@ -16,3 +16,5 @@ when a decision changes, a new ADR supersedes it. Minor decisions taken during a
 | [0007](0007-privy-email-login-verified-on-the-server.md) | Privy email login, identity and roles decided on the server | accepted |
 | [0008](0008-limits-and-no-own-fees.md) | Per-user limits, and no fees of our own | accepted |
 | [0009](0009-never-fail-a-send-because-of-a-delay.md) | Never mark a send failed because of a delay | accepted |
+| [0010](0010-transak-for-withdrawals-to-mexico.md) | Withdrawals to Mexico go through Transak, to the user's own card | accepted |
+| [0011](0011-testnet-bridge-to-transak-test-token.md) | On testnet, the treasury bridges USDC to Transak's test token | accepted |

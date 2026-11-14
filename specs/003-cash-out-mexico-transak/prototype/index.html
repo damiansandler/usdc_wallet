@@ -1,0 +1,508 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Prototype · Withdraw to Mexico (Transak)</title>
+<!-- Prototipo descartable: datos falsos, sin backend. Tailwind por CDN solo para esta maqueta. -->
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet" />
+<style type="text/tailwindcss">
+  @theme {
+    --font-sans: Geist, -apple-system, BlinkMacSystemFont, sans-serif;
+    --font-mono: "JetBrains Mono", Menlo, monospace;
+    --color-usdc: #2775ca;
+    --shadow-glow-blue: 0 12px 30px -8px rgba(39,117,202,.10), 0 4px 6px -4px rgba(39,117,202,.04);
+  }
+  @keyframes pop-in { 0% { transform: scale(.4); opacity: 0 } 100% { transform: scale(1); opacity: 1 } }
+  @keyframes fade-up { 0% { transform: translateY(6px); opacity: 0 } 100% { transform: none; opacity: 1 } }
+  @keyframes spin { to { transform: rotate(360deg) } }
+  .pop { animation: pop-in .35s ease-out }
+  .fade { animation: fade-up .25s ease-out }
+  .spin { animation: spin .8s linear infinite }
+</style>
+</head>
+<body class="bg-slate-50 font-sans text-slate-900 antialiased">
+<div id="app"></div>
+<div id="proto" class="fixed bottom-4 right-4 z-[100] w-72 rounded-2xl bg-slate-900 text-slate-100 shadow-2xl text-xs"></div>
+
+<script>
+const USDC_LOGO = (c = 'w-10 h-10') => `<span class="${c} rounded-full bg-usdc flex items-center justify-center shrink-0"><svg viewBox="0 0 24 24" class="w-3/5 h-3/5" fill="none" stroke="white" stroke-width="2.2" stroke-linecap="round"><path d="M15 8.5c-.6-1-1.7-1.5-3-1.5-1.9 0-3 1-3 2.3 0 3 6 1.7 6 4.8 0 1.3-1.2 2.4-3 2.4-1.4 0-2.6-.6-3.1-1.6M12 5v2M12 17v2"/></svg></span>`;
+const SPINNER = (c = 'w-4 h-4') => `<span class="${c} inline-block rounded-full border-2 border-current border-t-transparent spin"></span>`;
+const ME = { email: 'juan.perez@example.com' };
+
+// Datos de cotización inventados a partir de las cotizaciones de staging (nov 2026): 1 USDC ≈ 18.54 MXN.
+const RATE = 18.54, MIN = 10, DAY_MAX = 200;
+const quote = (usdc) => {
+  const gross = usdc * RATE;
+  const fee = 71.98 + gross * 0.04213;
+  return { gross, fee, net: Math.max(0, gross - fee) };
+};
+const mxn = (v) => v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+// Escenarios del panel
+const S = {
+  balance: '100.00', usedToday: 0, firstTime: true, quoteError: false, pendingWithdrawal: false,
+  insufficientAtSign: false, result: 'completed', savedDetails: false,
+};
+let st = { screen: 'home', amount: '', quoteState: 'idle', tk: 'email', busy: false, step: 0, showErrors: false, editing: false };
+
+// Datos personales que pide la app y se pasan a Transak (userData) para que no los vuelva a pedir.
+const MX_STATES = ['Aguascalientes', 'Baja California', 'Baja California Sur', 'Campeche', 'Chiapas', 'Chihuahua', 'Ciudad de México', 'Coahuila', 'Colima', 'Durango', 'Estado de México', 'Guanajuato', 'Guerrero', 'Hidalgo', 'Jalisco', 'Michoacán', 'Morelos', 'Nayarit', 'Nuevo León', 'Oaxaca', 'Puebla', 'Querétaro', 'Quintana Roo', 'San Luis Potosí', 'Sinaloa', 'Sonora', 'Tabasco', 'Tamaulipas', 'Tlaxcala', 'Veracruz', 'Yucatán', 'Zacatecas'];
+const EMPTY = { firstName: '', lastName: '', phone: '', dob: '', street: '', neighborhood: '', city: '', state: '', postCode: '' };
+const SAMPLE = { firstName: 'Juan', lastName: 'Pérez López', phone: '33 1234 5678', dob: '1990-05-17', street: 'Av. Chapultepec 123, Int. 4', neighborhood: 'Americana', city: 'Guadalajara', state: 'Jalisco', postCode: '44160' };
+let D = { ...EMPTY };
+function detailErrors() {
+  const e = {};
+  if (!D.firstName.trim()) e.firstName = 'Required';
+  if (!D.lastName.trim()) e.lastName = 'Required';
+  if (!/^\d{10}$/.test(D.phone.replace(/\D/g, ''))) e.phone = '10 digits, e.g. 33 1234 5678';
+  if (!D.dob) e.dob = 'Required';
+  else {
+    const age = (Date.now() - new Date(D.dob)) / (365.25 * 864e5);
+    if (age < 18) e.dob = 'You must be 18 or older';
+  }
+  if (!D.street.trim()) e.street = 'Required';
+  if (!D.city.trim()) e.city = 'Required';
+  if (!D.state) e.state = 'Required';
+  if (!/^\d{5}$/.test(D.postCode)) e.postCode = '5 digits';
+  return e;
+}
+
+const go = (screen, patch = {}) => { st = { ...st, ...patch, screen }; render(); window.scrollTo(0, 0); };
+const amountNum = () => (/^\d+(\.\d{1,2})?$/.test(st.amount) ? Number(st.amount) : NaN);
+const remainingToday = () => Math.max(0, DAY_MAX - S.usedToday);
+function amountError() {
+  const a = amountNum();
+  if (!st.amount) return null;
+  if (Number.isNaN(a) || a <= 0) return 'Enter a valid amount.';
+  if (a > Number(S.balance)) return `You only have ${S.balance} USDC.`;
+  if (a < MIN) return `The minimum withdrawal is ${MIN} USDC.`;
+  if (a > remainingToday()) return `You can withdraw up to ${remainingToday().toFixed(2)} USDC more in the next 24 h (limit ${DAY_MAX} USDC).`;
+  return null;
+}
+
+// ---------------------------------------------------------------- layout
+function shell(inner, { sheet = false } = {}) {
+  return `
+  <div class="min-h-screen lg:pl-64">
+    <aside class="hidden lg:flex fixed inset-y-0 left-0 w-64 flex-col bg-white border-r border-slate-200/80 px-5 py-6">
+      <div class="flex items-center gap-2.5 px-2">
+        <span class="w-9 h-9 rounded-xl bg-slate-900 flex items-center justify-center text-emerald-400 font-black">⬡</span>
+        <span class="text-base font-bold tracking-tight">USDC Wallet</span>
+      </div>
+      <div class="mt-6 mb-4 h-px bg-slate-100"></div>
+      <nav class="flex flex-col gap-1 text-sm font-semibold">
+        <a onclick="go('home')" class="cursor-pointer px-3 py-2.5 rounded-xl ${sheet ? 'text-slate-500' : st.screen === 'home' ? 'bg-slate-100' : 'text-slate-500'}">Home</a>
+        <a onclick="go('transactions')" class="cursor-pointer px-3 py-2.5 rounded-xl ${st.screen === 'transactions' ? 'bg-slate-100' : 'text-slate-500'}">Transactions</a>
+      </nav>
+      <div class="mt-auto px-2 text-[11px] font-semibold text-slate-500"><span class="inline-block w-2 h-2 rounded-full bg-violet-500 mr-1.5"></span>Polygon Amoy</div>
+    </aside>
+    ${inner}
+  </div>`;
+}
+function sheetHeader(title, sub, back, { close = true } = {}) {
+  return `
+  <header class="flex items-center gap-4 px-5 lg:px-10 pt-6 pb-4">
+    ${back ? `<button onclick="${back}" aria-label="Back" class="w-11 h-11 rounded-full bg-white border border-slate-200 hover:bg-slate-100 flex items-center justify-center text-lg">←</button>` : '<span class="w-11"></span>'}
+    <div class="min-w-0">
+      <p class="text-2xl lg:text-3xl font-semibold tracking-tight">${title}</p>
+      ${sub ? `<p class="text-sm text-slate-500 mt-0.5">${sub}</p>` : ''}
+    </div>
+    ${close ? `<button onclick="go('home')" aria-label="Close" class="ml-auto w-10 h-10 rounded-full bg-white border border-slate-200 hover:bg-slate-100 flex items-center justify-center">✕</button>` : ''}
+  </header>`;
+}
+const col = (inner) => `<div class="mx-auto w-full max-w-[600px] px-5 pb-12">${inner}</div>`;
+const primary = (label, onclick, disabled = false) =>
+  `<button ${disabled ? 'disabled' : ''} onclick="${onclick}" class="w-full h-14 rounded-2xl text-base font-bold transition ${disabled ? 'bg-slate-200 text-slate-400 cursor-not-allowed' : 'bg-slate-900 text-white hover:bg-slate-800 active:scale-[.99]'}">${label}</button>`;
+const secondary = (label, onclick) =>
+  `<button onclick="${onclick}" class="w-full h-12 rounded-2xl text-sm font-semibold bg-white border border-slate-200 hover:bg-slate-100">${label}</button>`;
+const row = (k, v, strong = false) => `<div class="flex justify-between gap-4 py-2"><span class="text-slate-500">${k}</span><span class="${strong ? 'font-bold' : 'font-medium'} text-right tabular-nums">${v}</span></div>`;
+const banner = (tone, text) => {
+  const c = { red: 'bg-red-50 border-red-200 text-red-700', amber: 'bg-amber-50 border-amber-200 text-amber-800', blue: 'bg-blue-50 border-blue-200 text-blue-800', slate: 'bg-slate-100 border-slate-200 text-slate-700' }[tone];
+  return `<div class="fade rounded-2xl border px-4 py-3 text-sm ${c}">${text}</div>`;
+};
+
+// ---------------------------------------------------------------- screens
+const screens = {
+  home() {
+    return shell(`
+      <main class="mx-auto max-w-3xl px-5 lg:px-10 pt-8 flex flex-col gap-5">
+        <div class="flex justify-end"><span class="w-10 h-10 rounded-full bg-slate-900 text-white text-xs font-bold flex items-center justify-center">JP</span></div>
+        <section class="rounded-3xl bg-white border border-slate-200 shadow-glow-blue p-7">
+          <p class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Balance</p>
+          <p class="mt-2 text-5xl font-extrabold tracking-tighter tabular-nums">${S.balance} <span class="text-xl text-usdc">USDC</span></p>
+          <div class="mt-6 grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <button class="h-12 rounded-2xl bg-slate-100 font-semibold text-sm">Deposit</button>
+            <button class="h-12 rounded-2xl bg-slate-100 font-semibold text-sm">Send</button>
+            <button class="h-12 rounded-2xl bg-slate-100 font-semibold text-sm">Receive</button>
+            <button onclick="go('country')" class="h-12 rounded-2xl bg-slate-900 text-white font-semibold text-sm ring-4 ring-usdc/20">Withdraw</button>
+          </div>
+          <p class="mt-3 text-[11px] text-slate-400">Prototype: tap <b>Withdraw</b>.</p>
+        </section>
+        ${activityList()}
+      </main>`);
+  },
+
+  country() {
+    return shell(`
+      ${sheetHeader('Withdraw', 'Move your USDC to your own card or account', "go('home')")}
+      ${col(`
+        ${S.pendingWithdrawal ? `<div class="mb-4">${banner('amber', 'You already have a withdrawal in progress. <button onclick="go(\'progress\',{step:1})" class="underline font-semibold">See it</button> — you can start a new one when it finishes.')}</div>` : ''}
+        <p class="text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-2">Where to</p>
+        <button ${S.pendingWithdrawal ? 'disabled' : ''} onclick="go('amount',{amount:'',quoteState:'idle'})" class="w-full flex items-center gap-4 rounded-2xl bg-white border border-slate-200 px-5 py-4 text-left ${S.pendingWithdrawal ? 'opacity-50 cursor-not-allowed' : 'hover:border-usdc'}">
+          <span class="text-3xl">🇲🇽</span>
+          <span class="min-w-0"><span class="block font-semibold">Mexico</span><span class="block text-xs text-slate-500">Mexican pesos to a debit card in your name · via Transak</span></span>
+          <span class="ml-auto text-slate-400">→</span>
+        </button>
+        <div class="mt-3 flex items-center gap-4 rounded-2xl bg-white/60 border border-dashed border-slate-200 px-5 py-4 text-slate-400">
+          <span class="text-3xl grayscale">🌎</span>
+          <span><span class="block font-semibold">More countries</span><span class="block text-xs">Soon</span></span>
+        </div>
+      `)}`, { sheet: true });
+  },
+
+  amount() {
+    const err = amountError();
+    const a = amountNum();
+    const ready = st.amount && !err;
+    let quoteBox = '';
+    if (ready && st.quoteState === 'loading') quoteBox = `<div class="fade flex items-center gap-2 text-sm text-slate-500 py-4">${SPINNER()} Getting a quote from Transak…</div>`;
+    else if (ready && st.quoteState === 'error') quoteBox = banner('red', 'Withdrawals are temporarily unavailable. Try again in a few minutes. Nothing was moved.');
+    else if (ready && st.quoteState === 'ok') {
+      const q = quote(a);
+      quoteBox = `<div class="fade rounded-2xl bg-white border border-slate-200 px-5 py-3 text-sm divide-y divide-slate-100">
+        ${row('You withdraw', `${a.toFixed(2)} USDC`)}
+        ${row('Rate', `1 USDC ≈ ${RATE.toFixed(2)} MXN`)}
+        ${row('Transak fee', `${mxn(q.fee)} MXN`)}
+        ${row('Network fee', 'Free — the app pays it')}
+        ${row('You receive (approx.)', `${mxn(q.net)} MXN`, true)}
+      </div>
+      <p class="mt-2 text-xs text-slate-500">The final peso amount is set by Transak when it receives your USDC and may vary slightly.</p>`;
+    }
+    return shell(`
+      ${sheetHeader('Withdraw to Mexico', 'To a Mexican debit card in your name', "go('country')")}
+      ${col(`
+        <div class="rounded-3xl bg-white border border-slate-200 p-6">
+          <p class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Amount</p>
+          <div class="mt-2 flex items-baseline gap-2">
+            <input id="amt" inputmode="decimal" value="${st.amount}" placeholder="0.00"
+              oninput="st.amount=this.value.replace(',', '.'); st.quoteState = amountError()||!this.value ? 'idle' : 'loading'; render(); const i=document.getElementById('amt'); i.focus(); i.setSelectionRange(i.value.length,i.value.length); scheduleQuote()"
+              class="w-full text-5xl font-extrabold tracking-tighter tabular-nums bg-transparent focus:outline-none placeholder:text-slate-300" />
+            <span class="text-xl font-bold text-usdc">USDC</span>
+          </div>
+          <div class="mt-3 flex items-center justify-between text-xs text-slate-500">
+            <span>Available: <b class="text-slate-700">${S.balance} USDC</b></span>
+            <button onclick="st.amount='${Math.min(Number(S.balance), remainingToday()).toFixed(2)}'; st.quoteState='loading'; render(); scheduleQuote()" class="font-semibold text-usdc">Max</button>
+          </div>
+          ${err ? `<p class="mt-3 text-sm text-red-600 fade">${err}</p>` : ''}
+        </div>
+        <div class="mt-4">${quoteBox}</div>
+        <div class="mt-4">${banner('blue', '<b>How it works:</b> Transak, our payments partner, converts your USDC to pesos and pays them to <b>your own</b> Mexican debit card. The first time, Transak will ask you to verify your identity and add your card.')}</div>
+        <div class="mt-6">${primary('Continue', "openTransak()", !(ready && st.quoteState === 'ok'))}</div>
+        <p class="mt-3 text-center text-xs text-slate-400">Min ${MIN} USDC · max ${DAY_MAX} USDC per 24 h</p>
+      `)}`, { sheet: true });
+  },
+
+  transak() {
+    const a = amountNum();
+    const q = quote(a);
+    // Pantalla de Transak: es SU interfaz (iframe); acá solo una maqueta aproximada.
+    const steps = {
+      email: `<p class="font-semibold">Log in to Transak</p>
+        <p class="text-sm text-slate-500 mt-1">We sent a code to <b>${ME.email}</b></p>
+        <input placeholder="Enter 6-digit code" class="mt-4 w-full h-11 rounded-lg border border-slate-300 px-3 text-sm" value="000000" />
+        <button onclick="st.tk='kyc'; render()" class="mt-4 w-full h-11 rounded-lg bg-[#0364ff] text-white font-semibold text-sm">Verify</button>`,
+      kyc: `<p class="font-semibold">Your details</p>
+        <p class="text-sm text-slate-500 mt-1">Received from USDC Wallet — nothing to type.</p>
+        <div class="mt-4 space-y-2 text-sm">${[`${D.firstName} ${D.lastName}`, `+52 ${D.phone}`, `Born ${D.dob}`, `${D.street}, ${D.city}, ${D.state} ${D.postCode}`].map((x) => `<div class="flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2"><span class="text-emerald-600">✓</span>${x}</div>`).join('')}</div>
+        <p class="mt-3 text-xs text-slate-400">Light KYC: no ID or selfie for small amounts. Transak may still ask for them.</p>
+        <button onclick="st.tk='card'; render()" class="mt-4 w-full h-11 rounded-lg bg-[#0364ff] text-white font-semibold text-sm">Continue</button>`,
+      card: `<p class="font-semibold">Where should we send your pesos?</p>
+        <p class="text-sm text-slate-500 mt-1">Debit card in your name</p>
+        <p class="mt-2 text-[11px] rounded-md bg-emerald-50 text-emerald-700 px-2 py-1">This form is Transak's page (transak.com). USDC Wallet never sees your card.</p>
+        <div class="mt-4 w-full h-11 rounded-lg border border-slate-300 px-3 text-sm flex items-center text-slate-400">Card number</div>
+        <div class="mt-2 grid grid-cols-2 gap-2"><div class="h-11 rounded-lg border border-slate-300 px-3 text-sm flex items-center text-slate-400">MM/YY</div><div class="h-11 rounded-lg border border-slate-300 px-3 text-sm flex items-center text-slate-400">CVV</div></div>
+        <button onclick="st.tk='confirm'; render()" class="mt-4 w-full h-11 rounded-lg bg-[#0364ff] text-white font-semibold text-sm">Add card</button>`,
+      confirm: `<p class="font-semibold">Confirm your sale</p>
+        <div class="mt-3 rounded-lg bg-slate-50 px-3 py-2 text-sm divide-y divide-slate-200">
+          ${row('You sell', `${a.toFixed(2)} USDC (Polygon)`)}${row('Fees', `${mxn(q.fee)} MXN`)}${row('You get', `${mxn(q.net)} MXN`, true)}${row('Payout', 'Visa •••• 1519')}
+        </div>
+        <button onclick="go('sign',{busy:false})" class="mt-4 w-full h-11 rounded-lg bg-[#0364ff] text-white font-semibold text-sm">Confirm &amp; transfer crypto</button>`,
+    };
+    return shell(`
+      ${sheetHeader('Withdraw to Mexico', 'Complete the steps with Transak', "go('amount')", { close: false })}
+      ${col(`
+        <div class="rounded-3xl bg-white border border-slate-200 overflow-hidden">
+          <div class="flex items-center justify-between px-4 py-2.5 border-b border-slate-100 bg-slate-50 text-xs text-slate-500">
+            <span class="flex items-center gap-2 min-w-0"><span class="rounded-md bg-white border border-slate-200 px-2 py-0.5 font-mono text-[11px] truncate">🔒 https://global-stg.transak.com/…</span><span class="text-slate-400 hidden sm:inline">Transak's own page (iframe)</span></span>
+            <button onclick="go('cancelled',{why:'closed'})" class="font-semibold text-slate-600 hover:text-slate-900">Close ✕</button>
+          </div>
+          <div class="px-6 pt-3 text-[11px] text-amber-700 bg-amber-50 border-b border-amber-100 py-2">PROTOTYPE ONLY: drawing of Transak's screen. In the real app this whole box is loaded from transak.com; we don't build it and can't read what is typed in it.</div>
+          <div class="p-6 min-h-[340px]">${steps[st.tk]}</div>
+        </div>
+        <p class="mt-3 text-xs text-slate-500 text-center">${S.firstTime ? 'First time: email code, your details (already filled), add card, confirm.' : 'Returning user: Transak goes straight to confirm.'}</p>
+      `)}`, { sheet: true });
+  },
+
+  details() {
+    const errs = detailErrors();
+    const show = (k) => (st.showErrors && errs[k] ? `<p class="mt-1 text-xs text-red-600">${errs[k]}</p>` : '');
+    const field = (k, label, attrs = '', cls = '') => `<label class="block ${cls}"><span class="text-xs font-semibold text-slate-600">${label}</span>
+      <input ${attrs} value="${D[k].replace(/"/g, '&quot;')}" oninput="D.${k}=this.value" onblur="render()"
+        class="mt-1 w-full h-11 rounded-xl bg-white border ${st.showErrors && errs[k] ? 'border-red-400' : 'border-slate-200'} px-3 text-sm focus:outline-none focus:ring-2 focus:ring-usdc/30 focus:border-usdc" />${show(k)}</label>`;
+    return shell(`
+      ${sheetHeader('Your details', 'Needed by Transak to pay you · only the first time', "go('amount')")}
+      ${col(`
+        <div class="rounded-3xl bg-white border border-slate-200 p-6">
+          <p class="text-[11px] font-bold uppercase tracking-wider text-slate-500">About you</p>
+          <p class="mt-1 text-xs text-slate-500">Exactly as on your ID. The debit card must be in this name.</p>
+          <div class="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-3">
+            ${field('firstName', 'First name(s)', 'autocomplete="given-name"')}
+            ${field('lastName', 'Last name(s)', 'autocomplete="family-name"')}
+            <label class="block"><span class="text-xs font-semibold text-slate-600">Mobile phone</span>
+              <div class="mt-1 flex"><span class="h-11 px-3 rounded-l-xl border border-r-0 border-slate-200 bg-slate-50 text-sm flex items-center whitespace-nowrap shrink-0">🇲🇽 +52</span>
+              <input inputmode="tel" value="${D.phone}" oninput="D.phone=this.value" onblur="render()" placeholder="33 1234 5678"
+                class="w-full h-11 rounded-r-xl bg-white border ${st.showErrors && errs.phone ? 'border-red-400' : 'border-slate-200'} px-3 text-sm focus:outline-none focus:ring-2 focus:ring-usdc/30" /></div>${show('phone')}</label>
+            ${field('dob', 'Date of birth', 'type="date"')}
+            <label class="block sm:col-span-2"><span class="text-xs font-semibold text-slate-600">Email</span>
+              <div class="mt-1 h-11 rounded-xl bg-slate-50 border border-slate-200 px-3 text-sm flex items-center text-slate-500">${ME.email} <span class="ml-auto text-xs">from your account</span></div></label>
+          </div>
+          <p class="mt-6 text-[11px] font-bold uppercase tracking-wider text-slate-500">Home address in Mexico</p>
+          <div class="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-3">
+            ${field('street', 'Street and number', 'autocomplete="address-line1" placeholder="Av. Chapultepec 123, Int. 4"', 'sm:col-span-2')}
+            ${field('neighborhood', 'Neighborhood (colonia) — optional', 'placeholder="Americana"')}
+            ${field('city', 'City', 'placeholder="Guadalajara"')}
+            <label class="block"><span class="text-xs font-semibold text-slate-600">State</span>
+              <select onchange="D.state=this.value; render()" class="mt-1 w-full h-11 rounded-xl bg-white border ${st.showErrors && errs.state ? 'border-red-400' : 'border-slate-200'} px-3 text-sm">
+                <option value="">Choose…</option>${MX_STATES.map((s) => `<option ${D.state === s ? 'selected' : ''}>${s}</option>`).join('')}</select>${show('state')}</label>
+            ${field('postCode', 'Postal code', 'inputmode="numeric" maxlength="5" placeholder="44160"')}
+            <label class="block"><span class="text-xs font-semibold text-slate-600">Country</span>
+              <div class="mt-1 h-11 rounded-xl bg-slate-50 border border-slate-200 px-3 text-sm flex items-center text-slate-500">🇲🇽 Mexico</div></label>
+          </div>
+        </div>
+        <div class="mt-4">${banner('slate', '🔒 We send these details only to Transak, so you don\'t have to type them again there. For small amounts this is usually all Transak needs; for larger amounts it may also ask for an ID and a selfie.')}</div>
+        ${st.showErrors && Object.keys(errs).length ? `<div class="mt-4">${banner('red', 'Please fix the highlighted fields.')}</div>` : ''}
+        <div class="mt-6">${primary('Save and continue', 'saveDetails()')}</div>
+        <p class="mt-3 text-center text-xs text-slate-400">Prototype: <button class="underline" onclick="D={...SAMPLE}; render()">fill with sample data</button></p>
+      `)}`, { sheet: true });
+  },
+
+  sign() {
+    const a = amountNum();
+    const q = quote(a);
+    return shell(`
+      ${sheetHeader('Confirm withdrawal', 'Last step: sign to send your USDC', null, { close: false })}
+      ${col(`
+        <div class="rounded-3xl bg-white border border-slate-200 p-6 text-center">
+          ${USDC_LOGO('w-14 h-14 mx-auto')}
+          <p class="mt-4 text-4xl font-extrabold tracking-tighter tabular-nums">${a.toFixed(2)} <span class="text-lg text-usdc">USDC</span></p>
+          <p class="mt-1 text-sm text-slate-500">≈ ${mxn(q.net)} MXN to Visa •••• 1519</p>
+        </div>
+        <div class="mt-4 rounded-2xl bg-white border border-slate-200 px-5 py-3 text-sm divide-y divide-slate-100">
+          ${row('Transak order', '<span class="font-mono text-xs">TK-7f3a…c21</span>')}
+          ${row('Rate', `1 USDC ≈ ${RATE.toFixed(2)} MXN`)}
+          ${row('Transak fee', `${mxn(q.fee)} MXN`)}
+          ${row('Network fee', 'Free — the app pays it')}
+        </div>
+        ${st.signError ? `<div class="mt-4">${banner('red', st.signError)}</div>` : ''}
+        <div class="mt-6">${primary(st.busy ? `<span class="inline-flex items-center gap-2">${SPINNER()} Waiting for your signature…</span>` : 'Sign and withdraw', 'doSign()', st.busy)}</div>
+        <div class="mt-3">${secondary('Cancel', "go('cancelled',{why:'nosign'})")}</div>
+        <p class="mt-3 text-center text-xs text-slate-400">Signing is free. Your USDC only leaves your wallet after you sign.</p>
+      `)}`, { sheet: true });
+  },
+
+  progress() {
+    const r = S.result;
+    const steps = ['Sending your USDC', 'Transak is processing', 'Pesos sent to your card'];
+    const done = st.step; // cantidad de pasos terminados
+    let note = '';
+    if (r === 'slow' && done < 3) note = banner('amber', 'This is taking longer than usual. Your withdrawal is still on its way — no need to do anything.');
+    if (r === 'hold' && done >= 2) note = banner('amber', 'Transak is reviewing the payout to your card. This can take a while; we will update this screen.');
+    return shell(`
+      ${sheetHeader('Withdrawal in progress', `${amountNum().toFixed(2)} USDC → Mexico`, null)}
+      ${col(`
+        <div class="rounded-3xl bg-white border border-slate-200 p-6">
+          <ol class="space-y-5">
+            ${steps.map((s, i) => {
+              const state = i < done ? 'done' : i === done ? 'now' : 'todo';
+              const icon = state === 'done' ? '<span class="w-7 h-7 rounded-full bg-emerald-500 text-white flex items-center justify-center text-sm pop">✓</span>'
+                : state === 'now' ? `<span class="w-7 h-7 rounded-full bg-usdc/10 text-usdc flex items-center justify-center">${SPINNER()}</span>`
+                : '<span class="w-7 h-7 rounded-full border-2 border-slate-200"></span>';
+              return `<li class="flex items-center gap-3">${icon}<span class="${state === 'todo' ? 'text-slate-400' : 'font-semibold'}">${s}</span></li>`;
+            }).join('')}
+          </ol>
+        </div>
+        ${note ? `<div class="mt-4">${note}</div>` : ''}
+        <div class="mt-6">${secondary('Back to home', "go('home')")}</div>
+        <p class="mt-3 text-center text-xs text-slate-400">Prototype: <button class="underline" onclick="advance()">advance one step</button></p>
+      `)}`, { sheet: true });
+  },
+
+  done() {
+    const a = amountNum();
+    const q = quote(a);
+    return shell(`
+      ${sheetHeader('', null, null)}
+      ${col(`
+        <div class="text-center">
+          <span class="pop mx-auto w-20 h-20 rounded-full bg-emerald-500 text-white text-4xl flex items-center justify-center">✓</span>
+          <p class="mt-5 text-3xl font-bold tracking-tight">Pesos sent to your card</p>
+          <p class="mt-1 text-slate-500">${mxn(q.net - 0.37)} MXN to Visa •••• 1519</p>
+        </div>
+        <div class="mt-8">${receipt(a, q)}</div>
+        <div class="mt-6 grid grid-cols-2 gap-3">${secondary('Download receipt', '')}${primary('Done', "go('home')")}</div>
+      `)}`, { sheet: true });
+  },
+
+  failed() {
+    const refund = S.result === 'refunded';
+    return shell(`
+      ${sheetHeader('', null, null)}
+      ${col(`
+        <div class="text-center">
+          <span class="pop mx-auto w-20 h-20 rounded-full ${refund ? 'bg-amber-500' : 'bg-red-500'} text-white text-4xl flex items-center justify-center">${refund ? '↺' : '!'}</span>
+          <p class="mt-5 text-3xl font-bold tracking-tight">${refund ? 'Transak is returning your USDC' : 'The withdrawal failed'}</p>
+          <p class="mt-2 text-slate-500 max-w-md mx-auto">${refund
+            ? `Transak couldn't pay your card, so it is sending the ${amountNum().toFixed(2)} USDC back to your wallet. This can take a while.`
+            : `Transak couldn't complete the payout to your card. We received your ${amountNum().toFixed(2)} USDC; if they don't come back to your wallet, contact support with the order number.`}</p>
+        </div>
+        <div class="mt-6 rounded-2xl bg-white border border-slate-200 px-5 py-3 text-sm divide-y divide-slate-100">
+          ${row('Transak order', '<span class="font-mono text-xs">TK-7f3a…c21</span>')}
+          ${row('Status', refund ? 'Refund in progress' : 'Failed')}
+        </div>
+        <div class="mt-6">${primary('Back to home', "go('home')")}</div>
+      `)}`, { sheet: true });
+  },
+
+  cancelled() {
+    const msg = st.why === 'closed' ? 'You closed Transak before confirming.' : st.why === 'nosign' ? 'You didn\'t sign the withdrawal.' : 'The withdrawal expired.';
+    return shell(`
+      ${sheetHeader('', null, null)}
+      ${col(`
+        <div class="text-center">
+          <span class="pop mx-auto w-20 h-20 rounded-full bg-slate-200 text-slate-600 text-3xl flex items-center justify-center">✕</span>
+          <p class="mt-5 text-3xl font-bold tracking-tight">Withdrawal cancelled</p>
+          <p class="mt-2 text-slate-500">${msg} <b>No money was moved.</b></p>
+        </div>
+        <div class="mt-8 grid grid-cols-2 gap-3">${secondary('Back to home', "go('home')")}${primary('Try again', "go('amount',{quoteState:'ok'})")}</div>
+      `)}`, { sheet: true });
+  },
+
+  transactions() {
+    return shell(`
+      <main class="mx-auto max-w-3xl px-5 lg:px-10 pt-8 flex flex-col gap-5">
+        <p class="text-3xl font-semibold tracking-tight">Transactions</p>
+        ${activityList(true)}
+      </main>`);
+  },
+};
+
+function receipt(a, q) {
+  return `<div class="rounded-2xl bg-white border border-slate-200 px-5 py-3 text-sm divide-y divide-slate-100">
+    ${row('Withdrawn', `${a.toFixed(2)} USDC`)}
+    ${row('Received', `${mxn(q.net - 0.37)} MXN`, true)}
+    ${row('Rate', `1 USDC = ${(RATE - 0.01).toFixed(2)} MXN`)}
+    ${row('Transak fee', `${mxn(q.fee)} MXN`)}
+    ${row('Network fee', 'Free — paid by the app')}
+    ${row('Card', 'Visa •••• 1519')}
+    ${row('Transak order', '<span class="font-mono text-xs">TK-7f3a…c21</span>')}
+    ${row('Transaction', '<a class="text-usdc font-mono text-xs">0x8c1e…4b2a ↗</a>')}
+    ${row('Date', 'Nov 14, 2026, 4:12 PM')}
+  </div>`;
+}
+
+function activityList(all = false) {
+  const items = [
+    S.pendingWithdrawal ? { t: 'Withdrawal', d: 'Mexico · to Visa •••• 1519', a: '−20.00', s: 'In progress', tone: 'text-amber-600' } : null,
+    { t: 'Withdrawal', d: 'Mexico · to Visa •••• 1519', a: '−50.00', s: 'Sent', tone: 'text-emerald-600' },
+    { t: 'Withdrawal', d: 'Mexico · cancelled, no money moved', a: '0.00', s: 'Cancelled', tone: 'text-slate-400' },
+    { t: 'Transfer', d: 'Received from maria.gomez@example.com', a: '+100.00', s: 'Confirmed', tone: 'text-emerald-600' },
+  ].filter(Boolean);
+  return `<section class="rounded-3xl bg-white border border-slate-200 p-6">
+    <div class="flex items-center justify-between"><p class="font-semibold">${all ? 'All movements' : 'Last transactions'}</p>${all ? '' : '<button onclick="go(\'transactions\')" class="text-sm font-semibold text-usdc">View all</button>'}</div>
+    <ul class="mt-3 divide-y divide-slate-100">${items.map((i) => `
+      <li class="flex items-center gap-3 py-3">
+        <span class="w-10 h-10 rounded-full bg-slate-100 flex items-center justify-center">${i.t === 'Withdrawal' ? '🇲🇽' : '↓'}</span>
+        <span class="min-w-0"><span class="block text-sm font-semibold">${i.t}</span><span class="block text-xs text-slate-500 truncate">${i.d}</span></span>
+        <span class="ml-auto text-right"><span class="block text-sm font-bold tabular-nums">${i.a}</span><span class="block text-xs ${i.tone}">${i.s}</span></span>
+      </li>`).join('')}</ul>
+  </section>`;
+}
+
+// ---------------------------------------------------------------- acciones simuladas
+let qTimer;
+function scheduleQuote() {
+  clearTimeout(qTimer);
+  if (st.quoteState !== 'loading') return;
+  qTimer = setTimeout(() => { st.quoteState = S.quoteError ? 'error' : 'ok'; render(); }, 600);
+}
+// Primera vez: la app pide los datos; con datos guardados va directo a Transak.
+function openTransak() {
+  if (!S.savedDetails) return go('details', { showErrors: false });
+  go('transak', { tk: S.firstTime ? 'email' : 'confirm' });
+}
+function saveDetails() {
+  if (Object.keys(detailErrors()).length) { st.showErrors = true; render(); return; }
+  S.savedDetails = true;
+  go('transak', { tk: S.firstTime ? 'email' : 'confirm' });
+}
+function doSign() {
+  st.busy = true; st.signError = null; render();
+  setTimeout(() => {
+    st.busy = false;
+    if (S.insufficientAtSign) { st.signError = 'Insufficient balance: your balance changed since you started. Nothing was moved.'; render(); return; }
+    go('progress', { step: 0 });
+    setTimeout(advance, 1200);
+  }, 1000);
+}
+function advance() {
+  if (st.screen !== 'progress') return;
+  const r = S.result;
+  if (r === 'failed' && st.step >= 1) return go('failed');
+  if (r === 'refunded' && st.step >= 1) return go('failed');
+  if (r === 'hold' && st.step >= 2) { render(); return; }
+  if (st.step >= 2) return go('done');
+  st.step += 1; render();
+}
+
+// ---------------------------------------------------------------- panel del prototipo
+const JUMPS = [
+  ['home', '1 · Home (Withdraw button)'], ['country', '2 · Withdraw: choose country'], ['amount', '3 · Amount + quote'],
+  ['details', '4a · Your details (first time)'], ['transak', '4b · Transak screen'], ['sign', '5 · Sign'], ['progress', '6 · Progress'], ['done', '7 · Done + receipt'],
+  ['failed', '8 · Failed / refunded'], ['cancelled', '9 · Cancelled (no money moved)'], ['transactions', '10 · Transactions'],
+];
+let panelOpen = true;
+function jump(k) {
+  const patch = { amount: st.amount || '50', quoteState: 'ok', busy: false, signError: null };
+  if (k === 'transak') patch.tk = S.firstTime ? 'email' : 'confirm';
+  if (k === 'progress') patch.step = 1;
+  if (k === 'cancelled') patch.why = st.why || 'nosign';
+  go(k, patch);
+}
+function renderPanel() {
+  const el = document.getElementById('proto');
+  if (!panelOpen) { el.innerHTML = `<button onclick="panelOpen=true; renderPanel()" class="w-full px-4 py-2.5 text-left font-bold">▲ Prototype</button>`; return; }
+  const sel = (key, opts) => `<select onchange="S.${key}=this.value; render()" class="bg-slate-800 rounded px-1 py-0.5">${opts.map((o) => `<option ${S[key] === o ? 'selected' : ''}>${o}</option>`).join('')}</select>`;
+  const chk = (key) => `<input type="checkbox" ${S[key] ? 'checked' : ''} onchange="S.${key}=this.checked; render()" />`;
+  el.innerHTML = `
+    <div class="flex items-center justify-between px-4 pt-3"><span class="font-bold">Prototype · fake data</span><button onclick="panelOpen=false; renderPanel()" class="text-slate-400">▼</button></div>
+    <div class="px-2 py-2 max-h-[34vh] overflow-y-auto">${JUMPS.map(([k, l]) => `<button onclick="jump('${k}')" class="block w-full text-left px-2 py-1.5 rounded-lg ${st.screen === k ? 'bg-white/15 font-bold' : 'hover:bg-white/10'}">${l}</button>`).join('')}</div>
+    <div class="border-t border-white/10 px-4 py-3 flex flex-col gap-2">
+      <label class="flex items-center justify-between">Result ${sel('result', ['completed', 'slow', 'hold', 'failed', 'refunded'])}</label>
+      <label class="flex items-center justify-between">Balance ${sel('balance', ['100.00', '42.50', '5.00'])}</label>
+      <label class="flex items-center justify-between">Withdrawn today <select onchange="S.usedToday=Number(this.value); render()" class="bg-slate-800 rounded px-1 py-0.5">${[0, 180].map((v) => `<option ${S.usedToday === v ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
+      <label class="flex items-center justify-between">First time with Transak ${chk('firstTime')}</label>
+      <label class="flex items-center justify-between">Details already saved ${chk('savedDetails')}</label>
+      <label class="flex items-center justify-between">Transak unavailable ${chk('quoteError')}</label>
+      <label class="flex items-center justify-between">Withdrawal already in progress ${chk('pendingWithdrawal')}</label>
+      <label class="flex items-center justify-between">Balance changed before signing ${chk('insufficientAtSign')}</label>
+    </div>`;
+}
+
+function render() { document.getElementById('app').innerHTML = screens[st.screen](); renderPanel(); }
+render();
+</script>
+</body>
+</html>
