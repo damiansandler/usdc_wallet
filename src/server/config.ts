@@ -22,6 +22,13 @@ function usdcEnv(name: string, fallback: string): bigint {
   return value;
 }
 
+/** Entorno de Transak. Un valor desconocido es error: confundir producción con staging no puede pasar en silencio. */
+function transakEnv(): 'staging' | 'production' {
+  const raw = (process.env.TRANSAK_ENV ?? '').trim().toLowerCase() || 'staging';
+  if (raw !== 'staging' && raw !== 'production') throw new ConfigError('TRANSAK_ENV must be staging or production');
+  return raw;
+}
+
 export const config = {
   privyAppId: () => required('NEXT_PUBLIC_PRIVY_APP_ID'),
   privyAppSecret: () => required('PRIVY_APP_SECRET'),
@@ -63,7 +70,7 @@ export const config = {
     return { min, maxPerDay };
   },
   transak: () => {
-    const env = (process.env.TRANSAK_ENV || 'staging').trim() === 'production' ? 'production' : 'staging';
+    const env = transakEnv();
     return {
       env,
       apiUrl: env === 'production' ? 'https://api.transak.com' : 'https://api-stg.transak.com',
@@ -79,8 +86,10 @@ export const config = {
    * token de prueba. Nunca con Transak de producción: ahí el USDC va directo a Transak.
    */
   transakTestnetBridge: () => {
-    const on = (process.env.TRANSAK_TESTNET_BRIDGE ?? '').trim().toLowerCase() === 'true';
-    if (on && (process.env.TRANSAK_ENV ?? '').trim() === 'production') {
+    const raw = (process.env.TRANSAK_TESTNET_BRIDGE ?? '').trim().toLowerCase();
+    if (!['', 'false', '0', 'true', '1'].includes(raw)) throw new ConfigError('TRANSAK_TESTNET_BRIDGE must be true or false');
+    const on = raw === 'true' || raw === '1';
+    if (on && transakEnv() === 'production') {
       throw new ConfigError('TRANSAK_TESTNET_BRIDGE can only be used with Transak staging');
     }
     return on;

@@ -6,7 +6,7 @@ Names: domain `src/server/mx-withdrawals/`, table `mx_withdrawals`, API `/api/mx
 
 Legend: ✅ done · ⚠️ done with a caveat · ⏳ pending.
 
-## T1 · Contract and configuration ⏳
+## T1 · Contract and configuration ⚠️ (`.env.example` not editable by the build, see decisions.md)
 1. `openapi.yaml`: document `GET /api/mx-withdrawals/quote`, `GET /api/mx-withdrawals/limits`,
    `POST /api/mx-withdrawals`, `GET /api/mx-withdrawals/{id}`, `POST /api/mx-withdrawals/{id}/order`,
    `POST /api/mx-withdrawals/{id}/submit`, `POST /api/mx-withdrawals/{id}/cancel`.

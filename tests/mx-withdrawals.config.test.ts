@@ -77,9 +77,23 @@ describe('testnet bridge (ADR 0011)', () => {
     expect(config.transakTestnetBridge()).toBe(true);
   });
 
-  it('is refused with Transak production', () => {
+  it('is refused with Transak production (any casing)', () => {
     process.env.TRANSAK_TESTNET_BRIDGE = 'true';
     process.env.TRANSAK_ENV = 'production';
     expect(() => config.transakTestnetBridge()).toThrow(ConfigError);
+    process.env.TRANSAK_ENV = 'Production';
+    expect(() => config.transakTestnetBridge()).toThrow(ConfigError);
+  });
+
+  it('rejects unknown values instead of guessing', () => {
+    process.env.TRANSAK_TESTNET_BRIDGE = 'yes';
+    delete process.env.TRANSAK_ENV;
+    expect(() => config.transakTestnetBridge()).toThrow(ConfigError);
+    process.env.TRANSAK_TESTNET_BRIDGE = '1';
+    expect(config.transakTestnetBridge()).toBe(true);
+    process.env.TRANSAK_ENV = 'prod';
+    process.env.TRANSAK_API_KEY = 'key';
+    process.env.TRANSAK_API_SECRET = 'secret';
+    expect(() => config.transak()).toThrow(ConfigError);
   });
 });
