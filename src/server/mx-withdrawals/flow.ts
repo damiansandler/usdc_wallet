@@ -273,16 +273,22 @@ export async function attachOrder(user: MxUser, id: string, orderId: string, dep
     if (e instanceof MxProviderError && e.kind !== 'unavailable') throw mismatch();
     throw toMxError(e);
   }
-  const ok =
-    order.isSell &&
-    order.reference === w.id &&
-    order.cryptoUnits === w.amount &&
-    order.crypto === 'USDC' &&
-    order.network === 'polygon' &&
-    order.fiat === 'MXN' &&
-    order.status === 'awaiting_payment' &&
-    order.depositAddress !== null;
-  if (!ok) throw mismatch();
+  const checks = {
+    sell: order.isSell,
+    reference: order.reference === w.id,
+    amount: order.cryptoUnits === w.amount,
+    crypto: order.crypto === 'USDC',
+    network: order.network === 'polygon',
+    fiat: order.fiat === 'MXN',
+    status: order.status === 'awaiting_payment',
+    depositAddress: order.depositAddress !== null,
+  };
+  const failed = Object.entries(checks).filter(([, ok]) => !ok).map(([k]) => k);
+  if (failed.length) {
+    // Solo nombres de controles y valores no personales, para diagnosticar.
+    await logEvent('mx-withdrawals', { event: 'order_mismatch', withdrawal: w.id, failed, orderStatus: order.status, network: order.network, crypto: order.crypto, fiat: order.fiat, hasReference: order.reference !== null });
+    throw mismatch();
+  }
 
   await ensureTreasuryReady(w.amount, deps, w.bridge);
   const to = w.bridge ? deps.chain.treasuryAddress() : getAddress(order.depositAddress!);
