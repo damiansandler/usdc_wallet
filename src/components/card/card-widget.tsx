@@ -4,14 +4,14 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { ApiError, useApi } from '@/lib/api';
 import { UsdcLogo } from '../sheet';
-import { CardArt } from './card-art';
-import { firstName, formatMoney, type CardState } from './types';
+import { MastercardMark } from './card-art';
+import { formatMoney, type CardState } from './types';
 
 /**
- * Recuadro de la tarjeta en Home (mitad del ancho): "Get your card" si no tiene, o la tarjeta con el
- * nombre y "Available to spend" (= su saldo USDC, espejo de testnet).
+ * Recuadro de la tarjeta en Home (mitad del ancho): "Get your card" si no tiene, o la tarjeta misma
+ * con "Available to spend" (= su saldo USDC, espejo de testnet).
  */
-export function CardWidget({ email, refreshKey }: { email: string; refreshKey: number }) {
+export function CardWidget({ refreshKey }: { refreshKey: number }) {
   const api = useApi();
   const [state, setState] = useState<CardState | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -35,10 +35,7 @@ export function CardWidget({ email, refreshKey }: { email: string; refreshKey: n
   if (error && !state) {
     return (
       <section className={`${box} bg-white border-slate-200/80`}>
-        <div className="flex items-center justify-between">
-          <UsdcLogo className="w-10 h-10" />
-          <span className="text-sm text-slate-500">Card</span>
-        </div>
+        <UsdcLogo className="w-10 h-10" />
         <p className="text-sm font-medium text-rose-600">{error}</p>
       </section>
     );
@@ -48,22 +45,39 @@ export function CardWidget({ email, refreshKey }: { email: string; refreshKey: n
   }
 
   if (state.stage === 'active' && state.card) {
+    const card = state.card;
+    // El nombre que trae Immersve en el sandbox es un perfil inventado (test_…): se muestra el apodo.
     return (
-      <Link href="/card?details=1" className={`${box} bg-white border-slate-200/80 hover:border-usdc/40 transition-colors`}>
-        <div className="flex items-start justify-between">
-          <div className="w-16">
-            <CardArt card={state.card} size="sm" />
+      <Link
+        href="/card?details=1"
+        aria-label="Open your card"
+        className={`group relative overflow-hidden rounded-3xl p-6 flex flex-col justify-between min-h-[240px] text-white shadow-xl bg-gradient-to-br from-[#4f9be8] via-[#2775ca] to-[#16325c] transition-transform hover:-translate-y-0.5 ${
+          card.frozen ? 'grayscale-[.7]' : ''
+        }`}
+      >
+        <svg className="pointer-events-none absolute inset-0 w-full h-full opacity-[.12]" viewBox="0 0 200 126" preserveAspectRatio="xMaxYMin slice" aria-hidden>
+          <g fill="none" stroke="white" strokeWidth=".6">
+            {Array.from({ length: 9 }, (_, i) => (
+              <circle key={i} cx={150 + i * 2} cy={10 - i} r={18 + i * 9} />
+            ))}
+          </g>
+        </svg>
+        <div className="relative flex items-start justify-between">
+          <div className="flex items-center gap-2">
+            <span className="w-9 h-9 rounded-full bg-white/20 flex items-center justify-center font-bold">$</span>
+            <span className="text-sm font-semibold">Virtual card</span>
           </div>
-          <span className="text-lg font-semibold text-slate-900">{firstName(state.card.holderName, email)}</span>
+          <span className="rounded-full bg-white/20 px-2.5 py-1 text-[11px] font-semibold">{card.frozen ? 'Frozen' : card.nickname ?? 'Test'}</span>
         </div>
-        <div>
-          <p className="text-sm text-slate-500">Available to spend</p>
-          <p className="text-4xl font-semibold tracking-tight text-slate-900 tabular-nums">${formatMoney(state.availableUsdc)}</p>
-          <div className="mt-3 flex items-center justify-between">
-            <span className="inline-flex items-center gap-2 rounded-full bg-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-700">
-              {state.card.frozen ? 'Frozen' : state.mirror === 'pending' ? 'Syncing with your balance…' : 'Same as your USDC balance'}
-            </span>
-            <span className="text-slate-400 text-xl" aria-hidden>
+        <div className="relative">
+          <p className="text-sm text-white/75">Available to spend</p>
+          <p className="text-4xl font-semibold tracking-tight tabular-nums">${formatMoney(state.availableUsdc)}</p>
+        </div>
+        <div className="relative flex items-end justify-between">
+          <span className="font-mono text-sm tracking-widest text-white/90">•••• {card.last4}</span>
+          <div className="flex items-center gap-3">
+            <MastercardMark className="h-7" />
+            <span className="text-xl text-white/70 transition-transform group-hover:translate-x-0.5" aria-hidden>
               ›
             </span>
           </div>
@@ -76,10 +90,7 @@ export function CardWidget({ email, refreshKey }: { email: string; refreshKey: n
   const relogin = state.stage === 'login_required';
   return (
     <section className={`${box} bg-gradient-to-br from-[#eaf3fc] to-white border-usdc/20`}>
-      <div className="flex items-center justify-between">
-        <UsdcLogo className="w-10 h-10" />
-        <span className="text-sm text-slate-500">{firstName(null, email)}</span>
-      </div>
+      <UsdcLogo className="w-10 h-10" />
       <div className="mt-6">
         <p className="text-sm font-medium text-emerald-700">{approved ? "You've been approved" : relogin ? 'Card · sign in again' : 'New · Test card'}</p>
         <p className="text-2xl font-semibold tracking-tight text-slate-900">{relogin ? 'Open your card' : 'Get your card'}</p>

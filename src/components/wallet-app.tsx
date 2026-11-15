@@ -92,7 +92,7 @@ function EnsureWallet({ walletsReady, hasLinkedWallet, onLogout }: { walletsRead
 
 const NAV: { view: AppView; href: string; label: string; icon: (p: IconProps) => React.ReactNode }[] = [
   { view: 'home', href: '/', label: 'Home', icon: HomeIcon },
-  { view: 'card', href: '/card', label: 'Card', icon: CardIcon },
+  { view: 'card', href: '/card', label: 'Cards', icon: CardIcon },
   { view: 'transactions', href: '/transactions', label: 'Transactions', icon: ListIcon },
 ];
 
@@ -238,7 +238,7 @@ function AppShell({ view, address, email, onLogout }: { view: AppView; address: 
             />
             {canTransact ? (
               <div className="grid gap-5 lg:grid-cols-2">
-                <CardWidget email={email} refreshKey={activityKey} />
+                <CardWidget refreshKey={activityKey} />
                 <TransactionList title="Last transactions" limit={3} refreshKey={activityKey} viewAllHref="/transactions" />
               </div>
             ) : (
@@ -250,7 +250,6 @@ function AppShell({ view, address, email, onLogout }: { view: AppView; address: 
             <p className="text-sm text-slate-500">{isAdmin ? "The treasury account doesn't have a card." : faucetError ? 'Could not load your account. Try again.' : 'Loading…'}</p>
           ) : (
             <>
-              <h1 className="text-2xl font-semibold tracking-tight text-slate-900">Card</h1>
               <Suspense fallback={<div className="h-64 rounded-3xl bg-white animate-pulse" aria-busy />}>
                 <CardSection onMovement={afterMovement} />
               </Suspense>

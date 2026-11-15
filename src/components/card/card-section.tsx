@@ -39,17 +39,21 @@ export function CardSection({ onMovement }: { onMovement: () => void }) {
     void load();
   }, [load]);
 
+  const title = (text: string) => <h1 className="text-2xl font-semibold tracking-tight text-slate-900">{text}</h1>;
   if (error && !state) return <p className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</p>;
   if (!state) return <div className="h-64 rounded-3xl bg-white animate-pulse" aria-busy />;
   if (state.stage !== 'active' || !state.card) {
     return (
-      <GetCardFlow
-        initial={state}
-        onActive={(s) => {
-          setState(s);
-          void load();
-        }}
-      />
+      <>
+        {title('Add card')}
+        <GetCardFlow
+          initial={state}
+          onActive={(s) => {
+            setState(s);
+            void load();
+          }}
+        />
+      </>
     );
   }
 
@@ -61,6 +65,7 @@ export function CardSection({ onMovement }: { onMovement: () => void }) {
 
   return (
     <div className="space-y-6">
+      {title('Cards')}
       {error && <p className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</p>}
       <div className="flex justify-center py-2">
         <CardArt card={card} onClick={() => setDrawer(true)} />

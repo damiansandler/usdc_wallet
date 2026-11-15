@@ -270,7 +270,7 @@ export function GetCardFlow({ initial, onActive }: { initial: CardState; onActiv
       {step === 'pin' && (
         <div className={panel}>
           <Head title="Set your PIN" sub="You'll need it when a terminal asks for it." />
-          <PinPad value={pin} onChange={setPin} />
+          <PinPad value={pin} onChange={setPin} onSubmit={savePin} />
           <Err error={error} />
           <button type="button" onClick={savePin} disabled={busy || pin.length !== 4} className={primaryCls}>
             {busy ? 'Saving…' : 'Continue'}

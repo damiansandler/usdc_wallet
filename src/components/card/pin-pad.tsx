@@ -1,33 +1,39 @@
 'use client';
 
-/** Teclado de 4 dígitos para el PIN (nunca se muestra el número, solo puntos). */
-export function PinPad({ value, onChange }: { value: string; onChange: (v: string) => void }) {
-  const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', '⌫'];
+import { useRef } from 'react';
+
+/**
+ * PIN de 4 dígitos con el teclado del dispositivo (en el celular, el numérico). Un solo campo
+ * invisible recibe lo que se escribe; los 4 recuadros muestran puntos, nunca el número.
+ */
+export function PinPad({ value, onChange, onSubmit }: { value: string; onChange: (v: string) => void; onSubmit?: () => void }) {
+  const input = useRef<HTMLInputElement>(null);
   return (
-    <div className="space-y-4">
-      <div className="flex justify-center gap-3" aria-label={`${value.length} of 4 digits`}>
+    <div className="group relative mx-auto w-fit" onClick={() => input.current?.focus()}>
+      <input
+        ref={input}
+        autoFocus
+        type="password"
+        inputMode="numeric"
+        autoComplete="off"
+        maxLength={4}
+        aria-label="PIN (4 digits)"
+        value={value}
+        onChange={(e) => onChange(e.target.value.replace(/\D/g, '').slice(0, 4))}
+        onKeyDown={(e) => e.key === 'Enter' && value.length === 4 && onSubmit?.()}
+        className="absolute inset-0 h-full w-full cursor-text opacity-0"
+      />
+      <div className="flex justify-center gap-3" aria-hidden>
         {[0, 1, 2, 3].map((i) => (
-          <div key={i} className={`flex h-16 w-14 items-center justify-center rounded-2xl border-2 text-2xl ${i === value.length ? 'border-usdc' : 'border-slate-200'}`}>
+          <div
+            key={i}
+            className={`flex h-16 w-14 items-center justify-center rounded-2xl border-2 text-2xl text-slate-900 ${
+              i === Math.min(value.length, 3) ? 'border-slate-200 group-focus-within:border-usdc' : 'border-slate-200'
+            }`}
+          >
             {value[i] ? '•' : ''}
           </div>
         ))}
-      </div>
-      <div className="mx-auto grid max-w-xs grid-cols-3 gap-2">
-        {keys.map((k, i) =>
-          k === '' ? (
-            <span key={i} />
-          ) : (
-            <button
-              key={i}
-              type="button"
-              aria-label={k === '⌫' ? 'Delete' : k}
-              onClick={() => onChange(k === '⌫' ? value.slice(0, -1) : value.length < 4 ? value + k : value)}
-              className="rounded-xl bg-slate-100 py-3 text-lg font-semibold text-slate-900 hover:bg-slate-200"
-            >
-              {k}
-            </button>
-          ),
-        )}
       </div>
     </div>
   );
