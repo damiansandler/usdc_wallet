@@ -50,7 +50,7 @@ Criteria numbers refer to "Acceptance criteria" in `spec.md`. Provider facts: `d
 5. Card payments and refunds appear in `activityFor` (Home transactions). (10)
 - Tests: `tests/cards.payments.test.ts` (fake provider + fake chain, real signatures).
 
-## T4 — API routes and contract ⏳
+## T4 — API routes and contract ✅
 1. `openapi.yaml`: `/api/card`, `/api/card/login`, `/api/card/login/complete`, `/api/card/create`,
    `/api/card/details-token`, `/api/card/pin`, `/api/card/freeze`, `/api/card/billing-address`,
    `/api/card/payments`, `/api/card/payments/{id}`, `/api/card/payments/{id}/submit`,

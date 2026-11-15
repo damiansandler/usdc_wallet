@@ -96,6 +96,8 @@ export async function getCardState(user: CardUser, deps: CardDeps): Promise<Card
   const { token, account } = session;
 
   if (account.cardId) {
+    // Confirma que el proveedor responde: si Immersve no está, la tarjeta se muestra como no disponible.
+    await guard(() => deps.provider.getCard(token, account.cardId!));
     const mirror = await refreshMirror(user, deps);
     let availableUsdc: string | null = null;
     try {
