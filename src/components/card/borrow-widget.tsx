@@ -6,7 +6,7 @@
  */
 export function BorrowWidget() {
   return (
-    <section aria-label="Borrow (coming soon)" className="rounded-3xl border border-slate-200/80 bg-white p-6 flex flex-col justify-between min-h-[240px] cursor-default select-none">
+    <section aria-label="Borrow (coming soon)" className="rounded-3xl border border-slate-200/80 bg-white p-6 flex flex-col justify-between min-h-[196px] cursor-default select-none">
       <div className="flex items-start justify-between">
         <p className="text-xl font-semibold tracking-tight text-slate-900">Borrow at 1.27%</p>
         <svg className="h-6 w-6 text-emerald-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
@@ -16,7 +16,7 @@ export function BorrowWidget() {
       </div>
       <div>
         <p className="text-sm text-slate-500">Available to borrow</p>
-        <p className="text-4xl font-semibold tracking-tight text-slate-900 tabular-nums">$0.00</p>
+        <p className="text-3xl font-semibold tracking-tight text-slate-900 tabular-nums">$0.00</p>
       </div>
       <div>
         <div className="h-2 rounded-full bg-slate-100" />

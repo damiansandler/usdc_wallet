@@ -30,7 +30,7 @@ export function CardWidget({ refreshKey }: { refreshKey: number }) {
     };
   }, [api, refreshKey]);
 
-  const box = 'rounded-3xl border p-6 flex flex-col justify-between min-h-[240px]';
+  const box = 'rounded-3xl border p-6 flex flex-col justify-between min-h-[196px]';
 
   if (error && !state) {
     return (
@@ -51,7 +51,7 @@ export function CardWidget({ refreshKey }: { refreshKey: number }) {
       <Link
         href="/card?details=1"
         aria-label="Open your card"
-        className={`group relative overflow-hidden rounded-3xl p-6 flex flex-col justify-between min-h-[240px] text-white shadow-xl bg-gradient-to-br from-[#4f9be8] via-[#2775ca] to-[#16325c] transition-transform hover:-translate-y-0.5 ${
+        className={`group relative overflow-hidden rounded-3xl p-6 flex flex-col justify-between min-h-[196px] text-white shadow-xl bg-gradient-to-br from-[#4f9be8] via-[#2775ca] to-[#16325c] transition-transform hover:-translate-y-0.5 ${
           card.frozen ? 'grayscale-[.7]' : ''
         }`}
       >
@@ -71,7 +71,7 @@ export function CardWidget({ refreshKey }: { refreshKey: number }) {
         </div>
         <div className="relative">
           <p className="text-sm text-white/75">Available to spend</p>
-          <p className="text-4xl font-semibold tracking-tight tabular-nums">${formatMoney(state.availableUsdc)}</p>
+          <p className="text-3xl font-semibold tracking-tight tabular-nums">${formatMoney(state.availableUsdc)}</p>
         </div>
         <div className="relative flex items-end justify-between">
           <span className="font-mono text-sm tracking-widest text-white/90">•••• {card.last4}</span>

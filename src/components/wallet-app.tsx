@@ -223,7 +223,7 @@ function AppShell({ view, address, email, onLogout }: { view: AppView; address: 
       </header>
 
       {/* Contenido */}
-      <main className="mx-auto w-full max-w-3xl px-5 lg:px-10 pt-2 lg:pt-6 pb-28 lg:pb-12 flex flex-col gap-5">
+      <main className="mx-auto w-full max-w-5xl px-5 lg:px-10 pt-2 lg:pt-6 pb-28 lg:pb-12 flex flex-col gap-5">
         {view === 'home' ? (
           <>
             <BalanceCard
