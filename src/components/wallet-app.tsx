@@ -114,7 +114,8 @@ function AppShell({ view, address, email, onLogout }: { view: AppView; address: 
   const isAdmin = !!faucet?.isAdmin;
   const canTransact = !!faucet && !faucet.isAdmin;
   // La cuenta admin es la tesorería: no tiene tarjeta (la API también la rechaza).
-  const nav = NAV.filter((item) => item.view !== 'card' || !isAdmin);
+  // Hasta saber que no es admin (el estado del faucet lo dice), "Card" no se muestra.
+  const nav = NAV.filter((item) => item.view !== 'card' || canTransact);
 
   const loadFaucet = useCallback(
     () =>
@@ -245,8 +246,8 @@ function AppShell({ view, address, email, onLogout }: { view: AppView; address: 
             )}
           </>
         ) : view === 'card' ? (
-          isAdmin ? (
-            <p className="text-sm text-slate-500">The treasury account doesn&apos;t have a card.</p>
+          !canTransact ? (
+            <p className="text-sm text-slate-500">{isAdmin ? "The treasury account doesn't have a card." : faucetError ? 'Could not load your account. Try again.' : 'Loading…'}</p>
           ) : (
             <>
               <h1 className="text-2xl font-semibold tracking-tight text-slate-900">Card</h1>

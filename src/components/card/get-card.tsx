@@ -93,7 +93,12 @@ export function GetCardFlow({ initial, onActive }: { initial: CardState; onActiv
       setStep('type');
     });
 
-  const chooseVirtual = () => setStep(stepFor(state) === 'intro' ? 'verify' : stepFor(state));
+  // Al elegir la tarjeta se piden estado y enlace de verificación nuevos (el del login pudo haber vencido).
+  const chooseVirtual = () =>
+    run(async () => {
+      const s = await refresh();
+      setStep(stepFor(s) === 'intro' ? 'verify' : stepFor(s));
+    });
 
   // El enlace de Immersve vence a los 5 minutos: se pide uno nuevo cada vez que se muestra o se toca.
   useEffect(() => {
@@ -110,19 +115,14 @@ export function GetCardFlow({ initial, onActive }: { initial: CardState; onActiv
 
   useEffect(() => {
     if (step !== 'verify') return;
-    const t = setInterval(() => void refresh().catch(() => undefined), 4 * 60 * 1000);
+    // El enlace vence a los 5 minutos: se renueva cada 2 para que el botón y el QR siempre sirvan.
+    const t = setInterval(() => void refresh().catch(() => undefined), 2 * 60 * 1000);
     return () => clearInterval(t);
   }, [step, refresh]);
 
-  const openVerification = () =>
-    run(async () => {
-      // Se abre la pestaña antes de esperar al servidor para que el navegador no la bloquee.
-      const tab = window.open('', '_blank');
-      const s = await refresh();
-      if (s.kycUrl && tab) tab.location.href = s.kycUrl;
-      else tab?.close();
-      if (s.stage !== 'kyc_required' && s.stage !== 'kyc_rejected') setStep(stepFor(s));
-    });
+  // El botón es un enlace al último enlace de verificación (renovado cada 2 minutos), abierto con
+  // `noopener`; al tocarlo se pide otro para la próxima vez.
+  const afterOpen = () => void refresh().catch(() => undefined);
 
   // Mientras Immersve revisa, se consulta cada 3 segundos.
   useEffect(() => {
@@ -141,9 +141,9 @@ export function GetCardFlow({ initial, onActive }: { initial: CardState; onActiv
     return () => clearInterval(t);
   }, [step, refresh]);
 
-  const create = () =>
+  const create = (nick: string) =>
     run(async () => {
-      const r = await api<{ state: CardState }>('/api/card/create', { method: 'POST', body: JSON.stringify({ phone, nickname }) });
+      const r = await api<{ state: CardState }>('/api/card/create', { method: 'POST', body: JSON.stringify({ phone, nickname: nick }) });
       setState(r.state);
       setStep('pin');
     });
@@ -204,9 +204,15 @@ export function GetCardFlow({ initial, onActive }: { initial: CardState; onActiv
             <li>A quick face scan</li>
           </ol>
           <Err error={error} />
-          <button type="button" onClick={openVerification} disabled={busy} className={primaryCls}>
-            Verify identity ↗
-          </button>
+          {state.kycUrl ? (
+            <a href={state.kycUrl} target="_blank" rel="noopener noreferrer" onClick={afterOpen} className={primaryCls}>
+              Verify identity ↗
+            </a>
+          ) : (
+            <button type="button" onClick={() => run(async () => void (await refresh()))} disabled={busy} className={primaryCls}>
+              Get a verification link
+            </button>
+          )}
           {qr && qr.url === state.kycUrl && (
             <div className="flex flex-col items-center gap-2 rounded-2xl bg-slate-50 p-4">
               {/* eslint-disable-next-line @next/next/no-img-element -- QR generado en el navegador (data URL) */}
@@ -251,10 +257,10 @@ export function GetCardFlow({ initial, onActive }: { initial: CardState; onActiv
           <p className="text-[11px] text-slate-400">The name on the card comes from your verified ID and can&apos;t be changed.</p>
           <Err error={error} />
           <div className="flex gap-3">
-            <button type="button" onClick={() => { setNickname(''); void create(); }} disabled={busy} className={ghostCls}>
+            <button type="button" onClick={() => { setNickname(''); void create(''); }} disabled={busy} className={ghostCls}>
               Skip
             </button>
-            <button type="button" onClick={create} disabled={busy} className={primaryCls}>
+            <button type="button" onClick={() => void create(nickname)} disabled={busy} className={primaryCls}>
               {busy ? 'Creating…' : 'Create card'}
             </button>
           </div>

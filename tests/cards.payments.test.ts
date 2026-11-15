@@ -10,6 +10,7 @@ import { cardActivityFor } from '@/server/cards/activity';
 import { activityFor } from '@/server/activity';
 import type { CardDeps } from '@/server/cards/session';
 import { getPayment } from '@/server/cards/store';
+import { query } from '@/server/db';
 import { fakeChain, fakeProvider, newUser, TREASURY } from './cards.fakes';
 import { fakeClock } from './helpers';
 
@@ -113,7 +114,12 @@ describe('test payment (criterion 10)', () => {
     const b = await startPayment(s.user, { merchant: 'Test Store', amountUsdc: '2', idempotencyKey: 'same' }, s.deps);
     expect(b.payment.id).toBe(a.payment.id);
     await expect(startPayment(s.user, { merchant: 'Test Store', amountUsdc: '3', idempotencyKey: 'same' }, s.deps)).rejects.toMatchObject({ code: 'idempotency_conflict' });
-    await expect(startPayment(s.user, { merchant: 'Other', amountUsdc: '1', idempotencyKey: 'other' }, s.deps)).rejects.toMatchObject({ code: 'payment_in_progress', httpStatus: 409 });
+    // Otro pago reemplaza al que nunca se firmó (no movió nada)…
+    const other = await startPayment(s.user, { merchant: 'Other', amountUsdc: '1', idempotencyKey: 'other' }, s.deps);
+    expect((await getPayment(a.payment.id))?.status).toBe('expired');
+    // …pero mientras uno ya firmado sigue en curso, el siguiente espera.
+    await query(`UPDATE card_payments SET status = 'signed' WHERE id = $1`, [other.payment.id]);
+    await expect(startPayment(s.user, { merchant: 'Third', amountUsdc: '1', idempotencyKey: 'third' }, s.deps)).rejects.toMatchObject({ code: 'payment_in_progress', httpStatus: 409 });
   });
 
   it('validates store and amount (0.01 to 100.00, 2 decimals)', async () => {

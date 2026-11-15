@@ -127,7 +127,8 @@ export async function startPayment(user: CardUser, input: { merchant: string; am
     const existing = await findPaymentByKey(tx, user.id, key);
     if (existing) return sameRequest(existing, amount, merchant);
     const now = deps.now();
-    await expireStaleCreated(tx, user.id, now);
+    // Un pago anterior sin firmar se reemplaza (no movió nada); uno firmado o aprobado sigue bloqueando.
+    await expireStaleCreated(tx, user.id, now, { all: true });
     const authorization = newAuthorization({ from: user.walletAddress, to: deps.chain.treasuryAddress(), valueUnits: amount, ttlSeconds: deps.authorizationTtlSeconds, nowMs: now });
     const p: CardPayment = {
       id: randomUUID(),

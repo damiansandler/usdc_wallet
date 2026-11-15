@@ -35,10 +35,16 @@ export type CardPayment = {
 /** Datos completos de la tarjeta, leídos por el navegador directo de Immersve (nunca pasan por nuestro servidor). */
 export type SecureDetails = { pan: string; expiry: string; cvv: string; name: string | null };
 
+/**
+ * "1234.5" → "1,234.50". Trabaja con el texto (sin números de punto flotante) y trunca a 2 decimales:
+ * nunca muestra más saldo del que hay.
+ */
 export function formatMoney(value: string | null) {
   if (value === null) return '—';
-  const n = Number(value);
-  return n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const m = /^(-?)(\d+)(?:\.(\d*))?$/.exec(value.trim());
+  if (!m) return value;
+  const [, sign, whole, frac = ''] = m;
+  return `${sign}${BigInt(whole).toLocaleString('en-US')}.${(frac + '00').slice(0, 2)}`;
 }
 
 /** "YYYYMM…" o "YYYY-MM…" → "MM/YY". */

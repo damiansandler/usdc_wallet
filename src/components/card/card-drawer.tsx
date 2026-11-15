@@ -16,7 +16,10 @@ export function CardDrawer({ state, onClose, onChange }: { state: CardState; onC
   const api = useApi();
   const card = state.card!;
   const [details, setDetails] = useState<SecureDetails | null>(null);
-  const [left, setLeft] = useState(0);
+  // Hora límite (no un contador): aunque el navegador atrase los timers en segundo plano, se tapan a tiempo.
+  const [until, setUntil] = useState(0);
+  const [now, setNow] = useState(() => Date.now());
+  const left = Math.max(0, Math.ceil((until - now) / 1000));
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [address, setAddress] = useState<string | null | undefined>(undefined);
@@ -26,7 +29,7 @@ export function CardDrawer({ state, onClose, onChange }: { state: CardState; onC
 
   useEffect(() => {
     if (!details) return;
-    const t = setInterval(() => setLeft((s) => (s <= 1 ? 0 : s - 1)), 1000);
+    const t = setInterval(() => setNow(Date.now()), 500);
     return () => clearInterval(t);
   }, [details]);
   useEffect(() => {
@@ -55,7 +58,8 @@ export function CardDrawer({ state, onClose, onChange }: { state: CardState; onC
       if (!res.ok) throw new ApiError(res.status, 'Tap Show card details again.', {});
       const d = (await res.json()) as { pan: string; expiry: string; cvv2: string; embossedName?: string };
       setDetails({ pan: String(d.pan), expiry: expiryLabel(String(d.expiry)), cvv: String(d.cvv2), name: d.embossedName ?? null });
-      setLeft(REVEAL_SECONDS);
+      setNow(Date.now());
+      setUntil(Date.now() + REVEAL_SECONDS * 1000);
     });
 
   const update = (name: string, path: string, init: RequestInit, after?: () => void) =>

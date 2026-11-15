@@ -161,7 +161,7 @@ function TestPayment({ available, onDone }: { available: string | null; onDone: 
   const { signTypedData } = useSignTypedData();
   const [merchant, setMerchant] = useState('Test Store');
   const [amount, setAmount] = useState('2.00');
-  const [confirm, setConfirm] = useState<{ id: string; typedData: TypedData } | null>(null);
+  const [confirm, setConfirm] = useState<{ payment: CardPayment; typedData: TypedData } | null>(null);
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null);
   const [key, setKey] = useState(() => crypto.randomUUID());
@@ -171,7 +171,8 @@ function TestPayment({ available, onDone }: { available: string | null; onDone: 
     setResult(null);
     try {
       const r = await api<{ payment: CardPayment; typedData: TypedData }>('/api/card/payments', { method: 'POST', body: JSON.stringify({ merchant, amountUsdc: amount, idempotencyKey: key }) });
-      setConfirm({ id: r.payment.id, typedData: r.typedData });
+      // La hoja muestra lo que preparó el servidor (lo que se firma), no lo que se escribió.
+      setConfirm({ payment: r.payment, typedData: r.typedData });
     } catch (e) {
       setResult({ ok: false, text: e instanceof ApiError ? e.message : 'Could not start the payment.' });
     } finally {
@@ -184,21 +185,24 @@ function TestPayment({ available, onDone }: { available: string | null; onDone: 
     setBusy(true);
     try {
       const { signature } = await signTypedData(withDomainType(confirm.typedData), { uiOptions: { title: 'Confirm card payment', description: 'Test mode only. No gas.' } });
-      const r = await api<{ payment: CardPayment }>(`/api/card/payments/${confirm.id}/submit`, { method: 'POST', body: JSON.stringify({ signature }) });
+      const r = await api<{ payment: CardPayment }>(`/api/card/payments/${confirm.payment.id}/submit`, { method: 'POST', body: JSON.stringify({ signature }) });
       const p = r.payment;
       setResult(
         p.status === 'declined'
           ? { ok: false, text: `Declined at ${p.merchant}: ${p.declineReason ?? 'declined'}. No USDC moved.` }
-          : { ok: true, text: `Approved: ${formatMoney(p.amountUsdc)} at ${p.merchant}.` },
+          : p.status === 'not_collected' || p.status === 'expired'
+            ? { ok: false, text: `Not collected (test): the USDC could not be taken from your wallet.` }
+            : { ok: true, text: `Approved: ${formatMoney(p.amountUsdc)} at ${p.merchant}.` },
       );
       setConfirm(null);
+      // Pago terminado: el próximo es otro pedido.
       setKey(crypto.randomUUID());
       await onDone();
     } catch (e) {
       const cancelled = e instanceof Error && !(e instanceof ApiError) && /reject|denied|cancel/i.test(e.message);
       setResult({ ok: false, text: cancelled ? 'You cancelled the signature. Nothing was charged.' : e instanceof ApiError ? e.message : 'The payment could not be completed.' });
+      // Misma clave: volver a tocar "Pay with card" retoma el mismo pago (si no cambió el monto ni la tienda).
       setConfirm(null);
-      setKey(crypto.randomUUID());
     } finally {
       setBusy(false);
     }
@@ -214,8 +218,8 @@ function TestPayment({ available, onDone }: { available: string | null; onDone: 
         Available: ${formatMoney(available)}.
       </p>
       <div className="flex gap-2">
-        <input aria-label="Store" value={merchant} onChange={(e) => setMerchant(e.target.value)} maxLength={40} className="min-w-0 flex-1 rounded-2xl border border-slate-200 bg-white px-4 py-2.5 text-sm" />
-        <input aria-label="Amount (USDC)" value={amount} onChange={(e) => setAmount(e.target.value)} inputMode="decimal" className="w-24 rounded-2xl border border-slate-200 bg-white px-4 py-2.5 text-sm" />
+        <input aria-label="Store" value={merchant} onChange={(e) => { setMerchant(e.target.value); setKey(crypto.randomUUID()); }} maxLength={40} className="min-w-0 flex-1 rounded-2xl border border-slate-200 bg-white px-4 py-2.5 text-sm" />
+        <input aria-label="Amount (USDC)" value={amount} onChange={(e) => { setAmount(e.target.value); setKey(crypto.randomUUID()); }} inputMode="decimal" className="w-24 rounded-2xl border border-slate-200 bg-white px-4 py-2.5 text-sm" />
       </div>
       {result && <p className={`rounded-2xl border px-4 py-3 text-sm ${result.ok ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : 'border-rose-200 bg-rose-50 text-rose-700'}`}>{result.text}</p>}
       <button type="button" onClick={start} disabled={busy} className="rounded-2xl bg-slate-900 px-5 py-3 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-50">
@@ -227,8 +231,8 @@ function TestPayment({ available, onDone }: { available: string | null; onDone: 
           <div className="w-full max-w-sm space-y-4 rounded-3xl bg-white p-6">
             <h3 className="text-lg font-semibold">Confirm card payment</h3>
             <div className="space-y-1 rounded-2xl bg-slate-50 p-4 text-sm">
-              <div className="flex justify-between"><span className="text-slate-500">Store</span><span>{merchant}</span></div>
-              <div className="flex justify-between"><span className="text-slate-500">Amount</span><span className="font-semibold">{formatMoney(amount)} USDC</span></div>
+              <div className="flex justify-between"><span className="text-slate-500">Store</span><span>{confirm.payment.merchant}</span></div>
+              <div className="flex justify-between"><span className="text-slate-500">Amount</span><span className="font-semibold">{formatMoney(confirm.payment.amountUsdc)} USDC</span></div>
               <div className="flex justify-between"><span className="text-slate-500">Network fee</span><span>Free</span></div>
             </div>
             <p className="text-xs text-slate-500">You&apos;ll sign with your wallet. Test mode only: real card payments won&apos;t ask you to sign.</p>

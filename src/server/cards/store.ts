@@ -297,9 +297,15 @@ export async function transitionPayment(
   return row ? toPayment(row) : null;
 }
 
-/** Pagos sin firmar cuya autorización ya venció: dejan de ocupar el lugar de "pago en curso". */
-export async function expireStaleCreated(db: Pick<PoolClient, 'query'>, userId: string, now: number) {
-  await db.query(`UPDATE card_payments SET status = 'expired', updated_at = $2 WHERE user_id = $1 AND status = 'created' AND expires_at <= $2`, [userId, new Date(now)]);
+/**
+ * Pagos sin firmar que dejan de ocupar el lugar de "pago en curso": los vencidos y, al empezar otro
+ * pago, también los que el usuario abandonó (canceló la firma o cambió el monto). Nunca movieron nada.
+ */
+export async function expireStaleCreated(db: Pick<PoolClient, 'query'>, userId: string, now: number, opts: { all?: boolean } = {}) {
+  await db.query(
+    `UPDATE card_payments SET status = 'expired', updated_at = $2 WHERE user_id = $1 AND status = 'created' AND ($3 OR expires_at <= $2)`,
+    [userId, new Date(now), !!opts.all],
+  );
 }
 
 /** Pagos de prueba de varios usuarios para "Last transactions" (cobrados, en camino o devueltos). */
