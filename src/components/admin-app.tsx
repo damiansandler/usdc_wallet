@@ -251,7 +251,7 @@ function Dashboard() {
           >
             {settings.paused ? 'Resume faucet' : 'Pause faucet'}
           </button>
-          <p className="mt-2 text-[10px] text-slate-400">Amounts and limits are set in .env.local.</p>
+          <p className="mt-2 text-[10px] text-slate-500">Amounts and limits are set in .env.local.</p>
         </section>
 
         <section className="rounded-2xl bg-white border border-slate-200/90 p-4 shadow-sm">
@@ -279,7 +279,7 @@ function Dashboard() {
               <dd className="text-right font-mono font-semibold">{transfers.maxPerDayUsdc} USDC</dd>
             </dl>
           )}
-          <p className="mt-2 text-[10px] text-slate-400">Set with TRANSFER_MIN_USDC and TRANSFER_MAX_USDC_PER_DAY. Gas is paid by the treasury.</p>
+          <p className="mt-2 text-[10px] text-slate-500">Set with TRANSFER_MIN_USDC and TRANSFER_MAX_USDC_PER_DAY. Gas is paid by the treasury.</p>
         </section>
       )}
 
@@ -292,7 +292,7 @@ function Dashboard() {
           <div className="mt-2 overflow-x-auto">
             <table className="w-full text-xs">
               <thead>
-                <tr className="text-left text-[10px] uppercase tracking-wider text-slate-400">
+                <tr className="text-left text-[10px] uppercase tracking-wider text-slate-500">
                   <th className="py-2 font-semibold">When</th>
                   <th className="py-2 font-semibold">User</th>
                   <th className="py-2 font-semibold text-right">Amount</th>
@@ -306,7 +306,7 @@ function Dashboard() {
                     <td className="py-2 pr-3 whitespace-nowrap text-slate-500">{new Date(d.created_at).toLocaleString()}</td>
                     <td className="py-2 pr-3">
                       <div className="font-medium text-slate-900">{d.email ?? '—'}</div>
-                      <div className="font-mono text-[10px] text-slate-400">{short(d.address)}</div>
+                      <div className="font-mono text-[10px] text-slate-500">{short(d.address)}</div>
                     </td>
                     <td className="py-2 pr-3 text-right font-mono font-semibold whitespace-nowrap">{d.amount}</td>
                     <td className="py-2 pr-3" title={d.error ?? undefined}>
@@ -337,7 +337,7 @@ function Stat({ label, value, sub, warn }: { label: string; value: string; sub?:
     <div className={`rounded-xl border p-3 ${warn ? 'border-amber-300 bg-amber-50' : 'border-slate-200 bg-slate-50'}`}>
       <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">{label}</p>
       <p className="mt-1 text-xl font-extrabold tracking-tight text-slate-900 tabular-nums">{value}</p>
-      {sub && <p className={`text-[10px] font-medium ${warn ? 'text-amber-700' : 'text-slate-400'}`}>{sub}</p>}
+      {sub && <p className={`text-[10px] font-medium ${warn ? 'text-amber-700' : 'text-slate-500'}`}>{sub}</p>}
     </div>
   );
 }

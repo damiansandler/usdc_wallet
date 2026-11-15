@@ -1,0 +1,379 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Prototype · Virtual card (Immersve)</title>
+<!-- Prototipo descartable: datos falsos, sin backend. Tailwind por CDN solo para esta maqueta. -->
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet" />
+<style type="text/tailwindcss">
+  @theme {
+    --font-sans: Geist, -apple-system, BlinkMacSystemFont, sans-serif;
+    --font-mono: "JetBrains Mono", Menlo, monospace;
+    --color-usdc: #2775ca;
+  }
+  @keyframes fade-up { 0% { transform: translateY(6px); opacity: 0 } 100% { transform: none; opacity: 1 } }
+  @keyframes pop-in { 0% { transform: scale(.4); opacity: 0 } 100% { transform: scale(1); opacity: 1 } }
+  @keyframes spin { to { transform: rotate(360deg) } }
+  .fade { animation: fade-up .25s ease-out }
+  .pop { animation: pop-in .35s ease-out }
+  .spin { animation: spin .8s linear infinite }
+</style>
+</head>
+<body class="bg-slate-50 font-sans text-slate-900 antialiased">
+<div id="app"></div>
+<div id="proto" class="fixed bottom-4 right-4 z-[100] w-72 rounded-2xl bg-slate-900 text-slate-100 shadow-2xl text-xs"></div>
+
+<script>
+// ---------- utilidades ----------
+const SPINNER = (c = 'w-4 h-4') => `<span class="${c} inline-block rounded-full border-2 border-current border-t-transparent spin"></span>`;
+const MC = (c = 'h-8') => `<svg viewBox="0 0 48 30" class="${c}"><circle cx="17" cy="15" r="13" fill="#eb001b"/><circle cx="31" cy="15" r="13" fill="#f79e1b" fill-opacity=".9"/></svg>`;
+const CHIP = `<div class="w-10 h-7 rounded-md bg-gradient-to-br from-slate-200 to-slate-400 border border-white/40"></div>`;
+const fmt = (n) => n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const now = () => new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// Datos inventados con la forma de lo que devolvió el sandbox real (14 nov 2026)
+const CARD = { pan: '5288540000003768', last4: '3768', expiry: '10/31', cvv: '417', name: 'JUAN PEREZ' };
+const ADDRESS = '12 Queen Street, Auckland 1010, New Zealand';
+
+// Escenarios del panel
+const S = { sandboxDown: false, kycResult: 'approved', declineNext: false, rejectSignature: false };
+
+let st = {
+  screen: 'home',            // home | get-card | card
+  step: 'intro',             // intro | type | verify | checking | details | pin | done
+  hasCard: false, verified: false,
+  wallet: 42.5, card: 42.5, synced: true,
+  frozen: false, pinSet: false, nickname: '',
+  revealed: false, revealLeft: 0, copied: '',
+  busy: '', banner: null, modal: null,     // modal: kyc | sign | pin | edit | address
+  pin: '', nickDraft: '', buy: { merchant: 'Test Store', amount: '2.00' },
+  open: { address: false },
+  tx: [
+    { t: '09:12', label: 'Received from maria@example.com', amount: 50, kind: 'in' },
+    { t: '09:40', label: 'Sent to carlos@example.com', amount: -7.5, kind: 'out' },
+  ],
+  cardTx: [],
+};
+const INITIAL = JSON.stringify(st);
+let revealTimer = null;
+
+const set = (patch) => { Object.assign(st, patch); render(); };
+const banner = (kind, text) => { st.banner = { kind, text }; };
+
+// El espejo: el saldo de la tarjeta se iguala al USDC de la wallet cada vez que se mira
+async function syncMirror() {
+  if (!st.hasCard || st.card === st.wallet) return;
+  st.synced = false; render();
+  await wait(700);
+  st.card = st.wallet; st.synced = true; render();
+}
+
+async function guarded(key, fn) {
+  st.busy = key; st.banner = null; render();
+  await wait(800);
+  if (S.sandboxDown) banner('error', 'The card service (Immersve sandbox) is unavailable. Nothing was charged or moved. Try again later.');
+  else await fn();
+  st.busy = ''; render();
+}
+
+// ---------- acciones ----------
+const A = {
+  go: (screen, step) => { st.banner = null; st.screen = screen; if (step) st.step = step; render(); if (screen !== 'get-card') syncMirror(); },
+  start: () => guarded('start', async () => { st.step = 'type'; }),
+  chooseVirtual: () => { st.step = st.verified ? 'details' : 'verify'; render(); },
+  openKyc: () => set({ modal: 'kyc' }),
+  submitKyc: async () => {
+    st.modal = null; st.step = 'checking'; render();
+    await wait(1800);
+    if (S.kycResult === 'approved') { st.verified = true; st.step = 'details'; }
+    else if (S.kycResult === 'rejected') { st.step = 'verify'; banner('error', 'Immersve could not verify your identity. Try again with another document.'); }
+    render();
+  },
+  createCard: () => guarded('create', async () => {
+    st.nickname = st.nickDraft.trim(); st.hasCard = true; st.card = st.wallet; st.step = 'pin';
+    st.cardTx.unshift({ t: now(), label: 'Card created', amount: null });
+  }),
+  pinDigit: (d) => { if (st.pin.length < 4) st.pin += d; render(); },
+  pinBack: () => { st.pin = st.pin.slice(0, -1); render(); },
+  savePin: (thenStep) => guarded('pin', async () => {
+    if (st.pin.length !== 4) { banner('error', 'Enter 4 digits.'); return; }
+    if (/^(\d)\1{3}$/.test(st.pin) || st.pin === CARD.last4) { banner('error', "This PIN isn't allowed: avoid 1111-style PINs, your birth date and the card's last 4 digits."); st.pin = ''; return; }
+    st.pinSet = true; st.pin = ''; st.modal = null;
+    if (thenStep) st.step = thenStep; else banner('ok', 'PIN set.');
+  }),
+  reveal: () => guarded('reveal', async () => {
+    st.revealed = true; st.revealLeft = 60; clearInterval(revealTimer);
+    revealTimer = setInterval(() => { st.revealLeft--; if (st.revealLeft <= 0) { st.revealed = false; clearInterval(revealTimer); } render(); }, 1000);
+  }),
+  hide: () => { st.revealed = false; clearInterval(revealTimer); render(); },
+  copy: (what) => { st.copied = what; render(); setTimeout(() => { st.copied = ''; render(); }, 1200); },
+  freeze: () => guarded('freeze', async () => { st.frozen = !st.frozen; banner('ok', st.frozen ? 'Card frozen. Payments will be declined until you unfreeze it.' : 'Card unfrozen.'); }),
+  saveNick: () => { st.nickname = st.nickDraft.trim(); st.modal = null; banner('ok', 'Card updated.'); render(); },
+
+  // Compra simulada: primero firmás y el USDC sale de la wallet; después Immersve autoriza.
+  buy: () => {
+    const a = Number(st.buy.amount);
+    if (!(a > 0)) { banner('error', 'Enter an amount.'); render(); return; }
+    if (a > st.wallet) { banner('error', `Not enough USDC: available to spend ${fmt(st.wallet)}.`); render(); return; }
+    set({ modal: 'sign', banner: null });
+  },
+  confirmBuy: async () => {
+    const a = Number(st.buy.amount), m = st.buy.merchant || 'Test Store';
+    st.modal = null;
+    if (S.rejectSignature) { banner('error', 'You cancelled the signature. Nothing was charged.'); render(); return; }
+    await guarded('buy', async () => {
+      st.wallet -= a; st.tx.unshift({ t: now(), label: `Card · ${m}`, amount: -a, kind: 'out', pending: true });
+      render(); await wait(900);
+      st.tx[0].pending = false;
+      if (st.frozen || S.declineNext) {
+        S.declineNext = false; renderProto();
+        st.wallet += a; st.tx.unshift({ t: now(), label: `Returned · ${m} (declined)`, amount: a, kind: 'in' });
+        st.cardTx.unshift({ t: now(), label: m, amount: a, declined: true, note: st.frozen ? 'Declined: card frozen' : 'Declined by the card network' });
+        banner('error', `Declined at ${m}. Your ${fmt(a)} USDC came back to your wallet.`);
+      } else {
+        st.cardTx.unshift({ t: now(), label: m, amount: a, kind: 'purchase' });
+        banner('ok', `Approved: ${fmt(a)} at ${m}.`);
+      }
+      st.card = st.wallet;
+    });
+  },
+  refund: (i) => guarded('refund', async () => {
+    const p = st.cardTx[i]; p.refunded = true;
+    st.cardTx.unshift({ t: now(), label: `Refund · ${p.label}`, amount: p.amount, kind: 'refund' });
+    st.wallet += p.amount; st.card = st.wallet;
+    st.tx.unshift({ t: now(), label: `Card refund · ${p.label}`, amount: p.amount, kind: 'in' });
+    banner('ok', `Refunded ${fmt(p.amount)} to your wallet.`);
+  }),
+  // Simula que te llegó USDC por fuera (transferencia, Add funds): la tarjeta se iguala al mirar.
+  receive: (n) => { st.wallet += n; st.tx.unshift({ t: now(), label: 'Received from maria@example.com', amount: n, kind: 'in' }); render(); syncMirror(); },
+};
+
+// ---------- piezas ----------
+function btn(label, onclick, key = '', kind = 'primary', disabled = false, extra = '') {
+  const cls = { primary: 'bg-usdc text-white hover:bg-[#1f5fa6]', soft: 'bg-slate-100 text-slate-800 hover:bg-slate-200', ghost: 'border border-slate-200 text-slate-800 hover:bg-slate-50', danger: 'bg-red-50 text-red-700 hover:bg-red-100' }[kind];
+  return `<button ${disabled || st.busy ? 'disabled' : ''} onclick="${onclick}" class="inline-flex items-center justify-center gap-2 rounded-2xl px-5 py-3 text-sm font-semibold ${cls} disabled:opacity-50 disabled:cursor-not-allowed ${extra}">${st.busy && st.busy === key ? SPINNER() : ''}${label}</button>`;
+}
+function bannerHtml() {
+  if (!st.banner) return '';
+  const c = st.banner.kind === 'ok' ? 'bg-emerald-50 text-emerald-800 border-emerald-200' : 'bg-red-50 text-red-800 border-red-200';
+  return `<div class="fade rounded-2xl border px-4 py-3 text-sm ${c}">${st.banner.text}</div>`;
+}
+
+function cardArt({ size = 'lg', details = false, dim = false } = {}) {
+  const r = details && st.revealed;
+  const pan = r ? CARD.pan.replace(/(\d{4})(?=\d)/g, '$1 ') : `•••• •••• •••• ${CARD.last4}`;
+  const cp = (w) => r ? `<button onclick="A.copy('${w}')" class="ml-2 rounded-md bg-white/20 hover:bg-white/30 px-1.5 py-0.5 text-[10px] font-semibold">${st.copied === w ? 'Copied ✓' : 'Copy'}</button>` : '';
+  const w = size === 'lg' ? 'max-w-md' : 'max-w-xs';
+  const showData = st.hasCard && details !== null;
+  return `
+  <div class="relative w-full ${w} aspect-[1.586] rounded-3xl p-6 text-white shadow-xl overflow-hidden bg-gradient-to-br from-[#4f9be8] via-[#2775ca] to-[#16325c] ${dim || st.frozen ? 'grayscale-[.7] opacity-80' : ''}">
+    <svg class="absolute inset-0 w-full h-full opacity-[.12]" viewBox="0 0 200 126"><g fill="none" stroke="white" stroke-width=".6">${Array.from({ length: 9 }, (_, i) => `<circle cx="${150 + i * 2}" cy="${10 - i}" r="${18 + i * 9}"/>`).join('')}</g></svg>
+    <div class="relative flex justify-between items-start">
+      <div class="flex items-center gap-2"><span class="w-8 h-8 rounded-full bg-white/20 flex items-center justify-center font-bold">$</span><span class="text-sm font-semibold">USDC Wallet</span></div>
+      ${st.frozen ? '<span class="rounded-full bg-white/25 px-2 py-0.5 text-[10px] font-semibold">FROZEN</span>' : '<span class="rounded-full bg-white/15 px-2 py-0.5 text-[10px] font-semibold">TEST</span>'}
+    </div>
+    <div class="relative mt-4">${CHIP}</div>
+    ${showData ? `
+    <div class="relative mt-4 flex items-center font-mono ${size === 'lg' ? 'text-lg' : 'text-sm'} tracking-widest">${pan}${cp('pan')}</div>
+    <div class="relative mt-2 flex items-end justify-between">
+      <div class="flex gap-5 text-xs font-mono">
+        <span class="flex items-center">EXP ${r ? CARD.expiry : '••/••'}${cp('exp')}</span>
+        <span class="flex items-center">CVV ${r ? CARD.cvv : '•••'}${cp('cvv')}</span>
+      </div>${MC()}
+    </div>` : `<div class="absolute right-6 bottom-6">${MC()}</div>`}
+  </div>`;
+}
+
+function sidebar() {
+  const item = (label, screen, icon) => `<button onclick="A.go('${screen}')" class="w-full flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium ${st.screen === screen || (screen === 'card' && st.screen === 'get-card') ? 'bg-usdc/10 text-usdc' : 'text-slate-600 hover:bg-slate-100'}">${icon}${label}</button>`;
+  return `
+  <aside class="hidden md:flex w-60 shrink-0 flex-col gap-1 border-r border-slate-200 bg-white px-4 py-6 min-h-screen">
+    <div class="flex items-center gap-2 px-3 mb-6"><span class="w-8 h-8 rounded-full bg-usdc text-white font-bold flex items-center justify-center">$</span><span class="font-bold">USDC Wallet</span></div>
+    ${item('Home', 'home', '⌂')}
+    ${item('Card', st.hasCard ? 'card' : 'get-card', '▭')}
+    ${item('Transactions', 'home', '≡')}
+  </aside>`;
+}
+
+// ---------- pantallas ----------
+function home() {
+  const cardWidget = st.hasCard ? `
+    <button onclick="A.go('card')" class="text-left rounded-3xl bg-white border border-slate-200 p-6 hover:border-usdc/40 transition">
+      <div class="flex justify-between items-start">
+        <div class="flex items-center gap-3"><div class="w-14">${miniCard()}</div><div><p class="text-sm font-semibold">Virtual card ${st.nickname ? '· ' + st.nickname : ''}</p><p class="text-xs text-slate-500">•••• ${CARD.last4} ${st.frozen ? '· <span class="text-amber-700 font-semibold">Frozen</span>' : ''}</p></div></div>
+        <span class="text-slate-400">›</span>
+      </div>
+      <p class="mt-5 text-xs text-slate-500">Available to spend</p>
+      <p class="text-3xl font-bold">$${fmt(st.card)}</p>
+      <p class="mt-1 text-[11px] ${st.synced ? 'text-slate-400' : 'text-usdc'}">${st.synced ? 'Same as your USDC balance' : SPINNER('w-3 h-3') + ' Syncing with your balance…'}</p>
+    </button>` : `
+    <div class="rounded-3xl bg-gradient-to-br from-[#eaf3fc] to-white border border-usdc/20 p-6 flex flex-col justify-between">
+      <div class="flex justify-between"><span class="w-10 h-10 rounded-full bg-usdc text-white font-bold flex items-center justify-center">$</span><span class="text-sm text-slate-500">Juan</span></div>
+      <div class="mt-6"><p class="text-sm text-emerald-700 font-medium">${st.verified ? "You've been approved" : 'New · Test card'}</p>
+      <p class="text-2xl font-bold">Get your card</p>
+      <p class="text-sm text-slate-500 mt-1">Spend your USDC anywhere Mastercard is accepted.</p></div>
+      <div class="mt-5">${btn('Get your card', "A.go('get-card','intro')")}</div>
+    </div>`;
+  return `
+  <div class="space-y-5">
+    <div class="rounded-3xl bg-white border border-slate-200 p-8 flex flex-wrap items-center justify-between gap-6">
+      <div><p class="text-sm text-slate-500">Balance · USDC</p><p class="text-5xl font-bold">$${fmt(st.wallet)}</p></div>
+      <div class="flex gap-5">${['Deposit', 'Send', 'Receive', 'Withdraw'].map((l) => `<div class="text-center"><div class="w-14 h-14 rounded-full border border-slate-200 flex items-center justify-center text-usdc text-lg">${{ Deposit: '↓', Send: '↗', Receive: '⇣', Withdraw: '⇡' }[l]}</div><p class="mt-1 text-xs text-slate-600">${l}</p></div>`).join('')}</div>
+    </div>
+    <div class="grid md:grid-cols-2 gap-5">
+      ${cardWidget}
+      <div class="rounded-3xl bg-white border border-slate-200 p-6">
+        <p class="text-sm font-semibold mb-2">Last transactions</p>
+        ${st.tx.slice(0, 5).map((t) => `<div class="flex justify-between py-2 border-t border-slate-100 text-sm"><div><p>${t.label}</p><p class="text-xs text-slate-400">${t.t}${t.pending ? ' · Pending' : ''}</p></div><p class="font-semibold ${t.amount > 0 ? 'text-emerald-700' : ''}">${t.amount > 0 ? '+' : '−'}${fmt(Math.abs(t.amount))}</p></div>`).join('')}
+      </div>
+    </div>
+  </div>`;
+}
+function miniCard() { return `<div class="aspect-[1.586] rounded-md bg-gradient-to-br from-[#4f9be8] to-[#16325c] ${st.frozen ? 'grayscale' : ''}"></div>`; }
+
+function getCard() {
+  const steps = { intro, type, verify, checking, details, pin, done };
+  return `<div class="max-w-xl mx-auto">${(steps[st.step] || intro)()}</div>`;
+  function head(t, s) { return `<h1 class="text-3xl font-bold text-center">${t}</h1>${s ? `<p class="mt-2 text-center text-slate-500">${s}</p>` : ''}`; }
+  function intro() { return `<div class="space-y-8 text-center"><div class="flex justify-center">${cardArt({ details: null })}</div>${head('Ready to create your card?', 'A virtual Mastercard that spends your USDC balance. Test mode: fake money only.')}<div>${btn('Get your card', 'A.start()', 'start', 'primary', false, 'w-full')}</div></div>`; }
+  function type() {
+    return `<div class="space-y-6">${head('Add a new card')}
+      <div class="grid grid-cols-2 rounded-2xl bg-slate-100 p-1 text-sm font-semibold"><button class="rounded-xl bg-white shadow py-2.5">Virtual</button><button disabled class="py-2.5 text-slate-400">Physical · Soon</button></div>
+      <p class="text-center text-sm text-slate-500">1 virtual card per account</p>
+      <div class="flex justify-center">${cardArt({ details: null })}</div>
+      <div class="text-center"><p class="font-semibold">Virtual card</p><p class="text-sm text-slate-500">Use it online right away. Spends straight from your USDC balance.</p></div>
+      ${btn('Select virtual card', 'A.chooseVirtual()', '', 'primary', false, 'w-full')}
+      <p class="text-[11px] text-slate-400 text-center">Issued by Immersve (Mastercard principal member) — test environment.</p></div>`;
+  }
+  function verify() {
+    return `<div class="space-y-6 rounded-3xl bg-white border border-slate-200 p-8">${head('Verify your identity', "Required once by the card issuer. It happens in Immersve's own screen: this app never sees your document.")}
+      <ol class="text-sm text-slate-600 space-y-2 list-decimal pl-5"><li>Photo of an ID (front and back)</li><li>A quick face scan</li></ol>
+      <ul class="text-xs text-slate-500 list-disc pl-5 space-y-1"><li>Use your phone: it needs the camera.</li><li>Test mode: you can use Immersve's test documents.</li><li>The link is valid for 5 minutes. If it expires, tap the button again.</li></ul>
+      ${btn('Verify identity ↗', 'A.openKyc()', '', 'primary', false, 'w-full')}
+      ${btn('Cancel', "A.go('home')", '', 'ghost', false, 'w-full')}</div>`;
+  }
+  function checking() { return `<div class="rounded-3xl bg-white border border-slate-200 p-10 text-center space-y-4"><div class="text-usdc flex justify-center">${SPINNER('w-10 h-10')}</div>${head('Checking your identity…', 'Usually a few seconds. You can leave: we check again when you come back.')}</div>`; }
+  function details() {
+    return `<div class="space-y-6 rounded-3xl bg-white border border-slate-200 p-8">${head('Card details')}
+      <div><p class="text-xs text-slate-500">Name on card</p><p class="font-semibold">${CARD.name}</p><p class="text-[11px] text-slate-400">Taken from your verified ID. It can't be changed.</p></div>
+      <label class="block"><span class="text-xs text-slate-500">Card nickname (optional)</span><input value="${st.nickDraft}" oninput="st.nickDraft=this.value" placeholder="e.g. Online shopping" maxlength="20" class="mt-1 w-full rounded-2xl border border-slate-200 px-4 py-3 text-sm"/></label>
+      <div class="flex gap-3">${btn('Skip', "st.nickDraft='';A.createCard()", '', 'ghost', false, 'flex-1')}${btn('Create card', 'A.createCard()', 'create', 'primary', false, 'flex-1')}</div></div>`;
+  }
+  function pin() {
+    return `<div class="space-y-6 rounded-3xl bg-white border border-slate-200 p-8">${head('Set your PIN', "You'll need it when a terminal asks for it.")}${pinPad("A.savePin('done')")}${btn('Do this later', "st.pin='';st.step='done';render()", '', 'ghost', false, 'w-full')}</div>`;
+  }
+  function done() { return `<div class="rounded-3xl bg-white border border-slate-200 p-10 text-center space-y-6"><div class="pop mx-auto w-20 h-20 rounded-full border-4 border-emerald-500 text-emerald-600 text-3xl flex items-center justify-center">✓</div>${head('Your card is ready', `It spends your USDC balance: $${fmt(st.wallet)} available.`)}${btn('View your card', "A.go('card')", '', 'primary', false, 'w-full')}</div>`; }
+}
+
+function pinPad(onSave) {
+  return `<div class="flex justify-center gap-3">${[0, 1, 2, 3].map((i) => `<div class="w-14 h-16 rounded-2xl border-2 ${i === st.pin.length ? 'border-usdc' : 'border-slate-200'} flex items-center justify-center text-2xl">${st.pin[i] ? '•' : ''}</div>`).join('')}</div>
+  <div class="grid grid-cols-3 gap-2 max-w-xs mx-auto">${[1, 2, 3, 4, 5, 6, 7, 8, 9, '', 0, '⌫'].map((d) => d === '' ? '<span></span>' : `<button onclick="${d === '⌫' ? 'A.pinBack()' : `A.pinDigit('${d}')`}" class="rounded-xl bg-slate-100 hover:bg-slate-200 py-3 text-lg font-semibold">${d}</button>`).join('')}</div>
+  ${btn('Continue', onSave, 'pin', 'primary', st.pin.length !== 4, 'w-full')}`;
+}
+
+function cardPage() {
+  const rows = st.cardTx.map((t, i) => `
+    <div class="flex justify-between items-center py-2.5 border-t border-slate-100 text-sm">
+      <div><p class="${t.declined ? 'text-red-700' : ''}">${t.label}${t.refunded ? ' <span class="text-xs text-slate-400">(refunded)</span>' : ''}</p><p class="text-xs text-slate-400">${t.t}${t.note ? ' · ' + t.note : ''}</p></div>
+      <div class="flex items-center gap-3">${t.kind === 'purchase' && !t.refunded ? `<button onclick="A.refund(${i})" class="text-xs text-usdc font-semibold">Simulate refund</button>` : ''}
+      <p class="font-semibold ${t.declined ? 'text-red-700 line-through' : t.kind === 'refund' ? 'text-emerald-700' : ''}">${t.amount == null ? '' : (t.kind === 'refund' ? '+' : '−') + fmt(t.amount)}</p></div>
+    </div>`).join('');
+  return `
+  <div class="grid lg:grid-cols-[1fr_380px] gap-6 items-start">
+    <div class="space-y-6">
+      <div class="flex justify-center py-4">${cardArt({ details: true })}</div>
+      <div class="rounded-3xl bg-white border border-slate-200 p-6">
+        <div class="flex justify-between items-center mb-3"><p class="text-lg font-bold">Your cards</p><button disabled title="1 virtual card per account" class="rounded-2xl border border-slate-200 px-4 py-2 text-sm text-slate-400">Add card +</button></div>
+        <div class="grid grid-cols-3 text-xs text-slate-500 pb-2"><span>Card holder</span><span>Card</span><span class="text-right">Status</span></div>
+        <div class="grid grid-cols-3 items-center text-sm border-t border-slate-100 py-3"><span>${CARD.name}</span><span>••${CARD.last4} ${st.nickname} <span class="ml-1 rounded-full bg-slate-100 px-2 py-0.5 text-[10px]">Virtual</span></span><span class="text-right"><span class="rounded-full px-2 py-0.5 text-[11px] font-semibold ${st.frozen ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800'}">${st.frozen ? 'Frozen' : 'Active'}</span></span></div>
+      </div>
+      <div class="rounded-3xl bg-white border border-slate-200 p-6">
+        <p class="text-lg font-bold">Card transactions</p>
+        ${rows || '<p class="text-sm text-slate-400 mt-2">No payments yet.</p>'}
+      </div>
+      <div class="rounded-3xl border-2 border-dashed border-amber-300 bg-amber-50/50 p-6 space-y-3">
+        <p class="text-sm font-semibold">Test a payment <span class="font-normal text-amber-800">· sandbox only</span></p>
+        <p class="text-xs text-slate-600">Pretends you paid at a store with this card. You sign (no gas) and the USDC leaves your wallet, so your balance and the card always match.</p>
+        <div class="flex gap-2"><input value="${st.buy.merchant}" oninput="st.buy.merchant=this.value" class="flex-1 rounded-2xl border border-slate-200 px-4 py-2.5 text-sm bg-white"/><input value="${st.buy.amount}" oninput="st.buy.amount=this.value" class="w-24 rounded-2xl border border-slate-200 px-4 py-2.5 text-sm bg-white"/></div>
+        ${btn('Pay with card', 'A.buy()', 'buy')}
+      </div>
+    </div>
+    <div class="rounded-3xl bg-white border border-slate-200 p-6 space-y-4 lg:sticky lg:top-6">
+      <div class="flex justify-between"><p class="font-semibold">Card details</p><span class="rounded-full border border-slate-200 px-2 py-0.5 text-[10px] font-semibold">VIRTUAL</span></div>
+      <div><p class="text-xs text-slate-500">Available to spend</p><p class="text-3xl font-bold">$${fmt(st.card)}</p><p class="text-[11px] ${st.synced ? 'text-slate-400' : 'text-usdc'}">${st.synced ? 'Same as your USDC balance' : SPINNER('w-3 h-3') + ' Syncing…'}</p></div>
+      ${st.revealed ? btn(`🙈 Hide details (${st.revealLeft}s)`, 'A.hide()', '', 'ghost', false, 'w-full') : btn('👁 Show card details', 'A.reveal()', 'reveal', 'ghost', false, 'w-full')}
+      <p class="text-[11px] text-slate-400 -mt-2">Details come straight from Immersve to this browser and hide after 60 s.</p>
+      ${st.pinSet ? '' : `<div class="rounded-2xl border border-slate-200 p-4"><p class="font-semibold text-sm">🔑 Set a PIN for your card</p><p class="text-xs text-slate-500 mt-1">You'll need it when a terminal asks for it.</p>${btn('Set PIN', "st.pin='';st.modal='pin';render()", '', 'primary', false, 'w-full mt-3')}</div>`}
+      <button disabled class="w-full rounded-2xl border border-slate-200 py-3 text-sm text-slate-400">Add to Apple / Google Wallet · not in test mode</button>
+      <div class="border-t border-slate-100 pt-3">
+        <p class="font-semibold text-sm">${CARD.name}</p>
+        <button onclick="st.open.address=!st.open.address;render()" class="w-full flex justify-between py-3 text-sm border-b border-slate-100"><span>Billing address</span><span>${st.open.address ? '⌃' : '⌄'}</span></button>
+        ${st.open.address ? `<p class="text-sm text-slate-600 py-2">${ADDRESS}</p><p class="text-[11px] text-slate-400">From your verified ID. Use it when a store asks for a billing address.</p>` : ''}
+      </div>
+      ${btn(st.frozen ? 'Unfreeze card' : 'Freeze card', 'A.freeze()', 'freeze', st.frozen ? 'primary' : 'soft', false, 'w-full')}
+      ${btn('Edit card', "st.nickDraft=st.nickname;st.modal='edit';render()", '', 'soft', false, 'w-full')}
+      ${st.pinSet ? btn('Change PIN', "st.pin='';st.modal='pin';render()", '', 'soft', false, 'w-full') : ''}
+    </div>
+  </div>`;
+}
+
+function modal() {
+  if (!st.modal) return '';
+  const box = (inner) => `<div class="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4"><div class="fade w-full max-w-sm rounded-3xl bg-white p-6 space-y-4">${inner}</div></div>`;
+  if (st.modal === 'kyc') return box(`
+    <p class="text-[10px] font-semibold text-slate-400">verify.test.immersve.com — Immersve's screen (simulated)</p>
+    <h3 class="text-lg font-bold">Identity check</h3>
+    ${['Choose region · Latin America', 'Upload ID (front and back)', 'Face scan'].map((s, i) => `<div class="rounded-xl border border-slate-200 p-3 text-sm">${i + 1}. ${s}</div>`).join('')}
+    <div class="flex gap-2"><button onclick="A.submitKyc()" class="flex-1 rounded-xl bg-slate-900 text-white py-2.5 text-sm font-semibold">Submit</button><button onclick="st.modal=null;render()" class="rounded-xl bg-slate-100 px-4 text-sm">Close</button></div>`);
+  if (st.modal === 'sign') return box(`
+    <h3 class="text-lg font-bold">Confirm card payment</h3>
+    <div class="rounded-2xl bg-slate-50 p-4 text-sm space-y-1"><div class="flex justify-between"><span class="text-slate-500">Store</span><span>${st.buy.merchant}</span></div><div class="flex justify-between"><span class="text-slate-500">Amount</span><span class="font-semibold">${fmt(Number(st.buy.amount))} USDC</span></div><div class="flex justify-between"><span class="text-slate-500">Network fee</span><span>Free</span></div></div>
+    <p class="text-xs text-slate-500">You'll sign with your wallet. Test mode only: real card payments won't ask you to sign.</p>
+    <div class="flex gap-2"><button onclick="A.confirmBuy()" class="flex-1 rounded-xl bg-usdc text-white py-2.5 text-sm font-semibold">Sign and pay</button><button onclick="st.modal=null;render()" class="rounded-xl bg-slate-100 px-4 text-sm">Cancel</button></div>`);
+  if (st.modal === 'pin') return box(`<h3 class="text-lg font-bold text-center">${st.pinSet ? 'Change' : 'Set'} your PIN</h3>${pinPad('A.savePin()')}<button onclick="st.modal=null;st.pin='';render()" class="w-full text-sm text-slate-500">Cancel</button>`);
+  if (st.modal === 'edit') return box(`<h3 class="text-lg font-bold">Edit card</h3><label class="block"><span class="text-xs text-slate-500">Card nickname</span><input value="${st.nickDraft}" oninput="st.nickDraft=this.value" maxlength="20" class="mt-1 w-full rounded-2xl border border-slate-200 px-4 py-3 text-sm"/></label><div class="flex gap-2"><button onclick="A.saveNick()" class="flex-1 rounded-xl bg-usdc text-white py-2.5 text-sm font-semibold">Save</button><button onclick="st.modal=null;render()" class="rounded-xl bg-slate-100 px-4 text-sm">Cancel</button></div>`);
+  return '';
+}
+
+function render() {
+  const title = { home: 'Home', 'get-card': 'Add card', card: 'Card' }[st.screen];
+  const content = st.screen === 'home' ? home() : st.screen === 'get-card' ? getCard() : cardPage();
+  document.getElementById('app').innerHTML = `
+  <div class="flex">
+    ${sidebar()}
+    <main class="flex-1 px-4 md:px-10 py-8 space-y-5 max-w-6xl">
+      <div class="flex items-center justify-between"><h1 class="text-2xl font-bold">${title}</h1><span class="rounded-full bg-amber-100 text-amber-800 px-3 py-1 text-xs font-semibold">Testnet</span></div>
+      ${bannerHtml()}
+      ${content}
+    </main>
+  </div>${modal()}`;
+  renderProto();
+}
+
+function renderProto() {
+  const sel = (k, opts) => `<select onchange="S.${k}=this.value" class="w-full rounded bg-slate-800 px-2 py-1">${opts.map((o) => `<option ${S[k] === o ? 'selected' : ''}>${o}</option>`).join('')}</select>`;
+  const chk = (k, label) => `<label class="flex items-center gap-2"><input type="checkbox" ${S[k] ? 'checked' : ''} onchange="S.${k}=this.checked"> ${label}</label>`;
+  document.getElementById('proto').innerHTML = `
+  <div class="p-3 space-y-2">
+    <p class="font-semibold text-slate-300">Prototype controls</p>
+    ${chk('sandboxDown', 'Immersve sandbox down')}
+    ${chk('declineNext', 'Decline next payment')}
+    ${chk('rejectSignature', 'User cancels signature')}
+    <div><p class="text-slate-400 mb-1">Identity check result</p>${sel('kycResult', ['approved', 'rejected', 'still pending'])}</div>
+    <button onclick="A.receive(20)" class="w-full rounded bg-slate-700 hover:bg-slate-600 py-1">Receive 20 USDC from someone</button>
+    <p class="text-slate-400">Jump to:</p>
+    <div class="flex flex-wrap gap-1">
+      ${[['home', '', 'Home'], ['get-card', 'intro', 'Get card'], ['get-card', 'verify', 'Verify'], ['get-card', 'checking', 'Checking'], ['get-card', 'details', 'Details'], ['get-card', 'pin', 'PIN'], ['get-card', 'done', 'Ready']].map(([s, p, l]) => `<button onclick="A.go('${s}','${p}')" class="rounded bg-slate-700 hover:bg-slate-600 px-2 py-1">${l}</button>`).join('')}
+      <button onclick="st.hasCard=true;st.verified=true;A.go('card')" class="rounded bg-slate-700 hover:bg-slate-600 px-2 py-1">Card</button>
+    </div>
+    <button onclick="clearInterval(revealTimer);st=JSON.parse(INITIAL);render()" class="w-full rounded bg-slate-700 hover:bg-slate-600 py-1">Reset</button>
+  </div>`;
+}
+render();
+</script>
+</body>
+</html>

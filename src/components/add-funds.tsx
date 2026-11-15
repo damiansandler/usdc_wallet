@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { ApiError, useApi } from '@/lib/api';
+import { useDialog } from '@/lib/use-dialog';
 import {
   DownloadReceiptButton,
   iconBtnCls,
@@ -171,10 +172,11 @@ export function AddFundsSheet({ onClose }: { onClose: () => void }) {
   };
 
   const back = () => (step === 'pay' ? setStep('amount') : onClose());
+  const dialogRef = useDialog<HTMLDivElement>(onClose, !busy);
   const subtitle = { amount: 'Pay with card', pay: 'Secure checkout · Coinflow', status: 'Purchase status' }[step];
 
   return (
-    <div className="fixed inset-0 lg:left-64 z-50 flex justify-center bg-slate-100 lg:bg-slate-50" role="dialog" aria-modal aria-label="Add funds">
+    <div ref={dialogRef} tabIndex={-1} className="fixed inset-0 lg:left-64 z-50 flex justify-center bg-slate-100 lg:bg-slate-50 outline-none" role="dialog" aria-modal aria-label="Add funds">
       <div className="relative w-full max-w-md lg:max-w-none h-full flex flex-col bg-slate-50 border-x border-slate-200/80 shadow-xl lg:border-0 lg:shadow-none lg:overflow-y-auto">
         <header className="flex items-center justify-between gap-3 px-5 pt-safe pb-3 bg-slate-50/90 backdrop-blur border-b border-slate-200/70 lg:justify-start lg:gap-5 lg:px-10 lg:pt-8 lg:pb-6 lg:border-0 lg:bg-transparent lg:backdrop-blur-none">
           {step === 'status' ? (
@@ -199,7 +201,7 @@ export function AddFundsSheet({ onClose }: { onClose: () => void }) {
               {/* Un solo panel: monto + atajos arriba y el resumen de fees abajo, separados por una línea. */}
               <section className="rounded-[28px] bg-white border border-slate-200/80 shadow-glow-blue overflow-hidden">
                 <div className="px-5 pt-8 pb-6 text-center bg-gradient-to-b from-blue-50/60 to-white">
-                  <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-slate-400">You receive</p>
+                  <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-slate-500">You receive</p>
                   <div className="mt-3 flex items-baseline justify-center gap-2">
                     <input
                       autoFocus
@@ -216,7 +218,7 @@ export function AddFundsSheet({ onClose }: { onClose: () => void }) {
                     />
                     <span className="text-2xl font-extrabold text-usdc">USDC</span>
                   </div>
-                  <p className={`mt-2 h-4 text-[11px] font-medium ${amountError ? 'text-rose-600' : 'text-slate-400'}`}>
+                  <p className={`mt-2 h-4 text-[11px] font-medium ${amountError ? 'text-rose-600' : 'text-slate-500'}`}>
                     {amountError ?? (remaining === null ? '' : `Min ${MIN} · up to ${formatPlain(remaining)} USDC today`)}
                   </p>
 
@@ -247,7 +249,7 @@ export function AddFundsSheet({ onClose }: { onClose: () => void }) {
                   {amountValid && !overLimit ? (
                     <FeesSummary quote={quoteReady ? quote : null} loading={quoting} error={currentQuoteError} />
                   ) : (
-                    <p className="py-5 text-center text-xs text-slate-400">Enter an amount to see the fees</p>
+                    <p className="py-5 text-center text-xs text-slate-500">Enter an amount to see the fees</p>
                   )}
                 </div>
               </section>
@@ -278,7 +280,7 @@ export function AddFundsSheet({ onClose }: { onClose: () => void }) {
               <PrimaryButton onClick={startPayment} disabled={!quoteReady || quoting || overLimit || !!busy}>
                 {quoteReady ? `Pay $${quote!.totalUsd}` : 'Continue'}
               </PrimaryButton>
-              <div className="flex items-center justify-center gap-1.5 pb-1 text-[11px] font-medium text-slate-400">
+              <div className="flex items-center justify-center gap-1.5 pb-1 text-[11px] font-medium text-slate-500">
                 <LockIcon className="w-3 h-3" />
                 <span>Secure card payment by Coinflow</span>
                 <InfoTip label="Test cards">
@@ -346,7 +348,7 @@ function FeesSummary({ quote, loading, error }: { quote: Quote | null; loading: 
       >
         <span className="text-sm text-slate-500 flex items-center gap-1.5">
           Fees
-          <svg viewBox="0 0 24 24" className={`w-3.5 h-3.5 text-slate-400 transition-transform ${open ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+          <svg viewBox="0 0 24 24" className={`w-3.5 h-3.5 text-slate-500 transition-transform ${open ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
             <path d="M6 9l6 6 6-6" />
           </svg>
         </span>
@@ -381,7 +383,7 @@ function InfoTip({ label, children }: { label: string; children: React.ReactNode
         aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
         onBlur={() => setOpen(false)}
-        className="w-4 h-4 rounded-full border border-slate-300 text-slate-400 hover:text-slate-700 hover:border-slate-400 text-[10px] font-bold leading-none inline-flex items-center justify-center"
+        className="w-4 h-4 rounded-full border border-slate-300 text-slate-500 hover:text-slate-700 hover:border-slate-400 text-[10px] font-bold leading-none inline-flex items-center justify-center"
       >
         i
       </button>
@@ -458,7 +460,7 @@ function PurchaseProgress({ p }: { p: Purchase }) {
           <p className="mt-5 text-[11px] font-bold uppercase tracking-[0.14em] text-slate-500">{copy.eyebrow}</p>
           <p className="mt-1 text-5xl font-extrabold tracking-tighter text-slate-900 tabular-nums animate-[fade-up_0.5s_ease-out]">
             {p.amountUsdc}
-            <span className="ml-1.5 text-xl font-bold text-slate-400">USDC</span>
+            <span className="ml-1.5 text-xl font-bold text-slate-500">USDC</span>
           </p>
           <p className="mt-2 text-sm text-slate-600">{copy.caption}</p>
 
@@ -530,7 +532,7 @@ function PurchaseProgress({ p }: { p: Purchase }) {
                     >
                       {stepDone ? '✓' : active ? <span className="w-2 h-2 rounded-full bg-blue-500 animate-pulse" /> : null}
                     </span>
-                    <span className={`text-xs ${stepDone ? 'font-semibold text-slate-900' : active ? 'font-semibold text-blue-700' : 'text-slate-400'}`}>
+                    <span className={`text-xs ${stepDone ? 'font-semibold text-slate-900' : active ? 'font-semibold text-blue-700' : 'text-slate-500'}`}>
                       {active ? `${s.activeLabel}…` : s.label}
                     </span>
                   </li>

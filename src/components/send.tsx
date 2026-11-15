@@ -54,7 +54,7 @@ export function SendSheet({ balance, onClose }: { balance: string | null; onClos
                 <span className="block text-sm font-bold text-slate-900">Colombia</span>
                 <span className="block text-xs text-slate-500">COP · Bre-B key · arrives in minutes</span>
               </span>
-              <span className="ml-auto text-slate-400">→</span>
+              <span className="ml-auto text-slate-500">→</span>
             </button>
           </li>
           <li>
@@ -98,7 +98,7 @@ function SendHub({ onClose, go }: { onClose: () => void; go: (s: Screen) => void
   return (
     <SheetFrame title="Send" onBack={onClose} onClose={onClose}>
       <div className="relative">
-        <svg viewBox="0 0 24 24" className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" aria-hidden>
+        <svg viewBox="0 0 24 24" className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-500" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" aria-hidden>
           <circle cx="11" cy="11" r="7" />
           <path d="M20 20l-3.5-3.5" />
         </svg>
@@ -107,7 +107,7 @@ function SendHub({ onClose, go }: { onClose: () => void; go: (s: Screen) => void
           onChange={(e) => setSearch(e.target.value)}
           placeholder="Search a contact or enter an email"
           aria-label="Search a contact or enter an email"
-          className="w-full h-12 rounded-full bg-white border border-slate-200 pl-11 pr-4 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-usdc focus:ring-3 focus:ring-usdc/15"
+          className="w-full h-12 rounded-full bg-white border border-slate-200 pl-11 pr-4 text-sm text-slate-900 placeholder:text-slate-500 focus:outline-none focus:border-usdc focus:ring-3 focus:ring-usdc/15"
         />
       </div>
       {q.includes('@') && (
@@ -121,7 +121,7 @@ function SendHub({ onClose, go }: { onClose: () => void; go: (s: Screen) => void
             <span className="block text-sm font-semibold text-slate-900 truncate">Send USDC to {search.trim()}</span>
             <span className="block text-xs text-slate-500">Look up a USDC Wallet account by email</span>
           </span>
-          <span className="ml-auto text-slate-400">→</span>
+          <span className="ml-auto text-slate-500">→</span>
         </button>
       )}
 
@@ -156,7 +156,7 @@ function SendHub({ onClose, go }: { onClose: () => void; go: (s: Screen) => void
       {recentsError && !recents ? (
         <p className="py-6 text-center text-xs text-rose-600">Could not load recent recipients.</p>
       ) : !recents ? (
-        <p className="py-6 text-center text-xs text-slate-400">Loading…</p>
+        <p className="py-6 text-center text-xs text-slate-500">Loading…</p>
       ) : filtered.length === 0 ? (
         <div className="py-10 text-center">
           <p className="text-sm font-semibold text-slate-900">{recents.length === 0 ? 'No recent recipients yet' : 'No matches'}</p>
@@ -184,7 +184,7 @@ function SendHub({ onClose, go }: { onClose: () => void; go: (s: Screen) => void
                     {r.kind === 'usdc' ? `USDC · sent ${r.lastAmountUsdc}` : `Cash · Colombia · ${r.keyValue}`} · {timeAgo(r.lastAt)}
                   </span>
                 </span>
-                <span className="ml-auto text-slate-400">→</span>
+                <span className="ml-auto text-slate-500">→</span>
               </button>
             </li>
           ))}

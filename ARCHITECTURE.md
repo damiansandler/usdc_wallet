@@ -12,6 +12,8 @@ see the ADRs in [docs/adr/](docs/adr/). For setup, see the [README](README.md).
  Privy SDK: email login, embedded wallet  ──►  verifies the Privy token on every call ──►  Privy
  signs EIP-712 authorizations (no gas)         builds authorizations, decides destinations
  Coinflow checkout (iframe)               ──►  purchases flow + webhook               ◄──►  Coinflow
+ Card: wallet login, card details (direct ──►  card flow, mirror, test payments      ◄──►  Immersve (public sandbox)
+ from Immersve to the browser)
                                                cash-out flow (simulated Mural)        ◄──►  Mural (simulated)
                                                treasury: signs & broadcasts, pays gas ──►  Polygon Amoy (RPC fallback)
                                                Postgres: state, locks, idempotency
@@ -133,6 +135,24 @@ against the chain on every faucet/admin read.
    treasury broadcasts → `pending`.
 4. Reconciled on read: `confirmed`, or `failed` only on certainty.
 
+### Virtual card (testnet) — [spec](specs/004-virtual-card-immersve/spec.md), [ADR 0012](docs/adr/0012-immersve-card-via-wallet-login-public-sandbox.md), [ADR 0013](docs/adr/0013-testnet-card-mirrors-wallet-balance.md)
+1. **Login:** the server starts Immersve's SIWE login with the user's Privy wallet; the browser signs
+   the message (no gas); the server checks the signature recovers to that wallet and stores the
+   Immersve tokens **encrypted** (`card_accounts`). Access tokens (~20 min) are renewed with the
+   single-use refresh token under a per-user lock.
+2. **KYC:** Immersve's own screen (link valid 5 min, fresh on every read, QR in the UI). Email and
+   expected spend are sent by the server; the phone is typed by the user when creating the card.
+3. **Card:** one per user (lock `card:<user>`, an existing card at Immersve is adopted). PIN, freeze
+   and nickname. Card details: the server returns a one-time link and **the browser** reads the
+   number/CVV from Immersve, so our server never sees them.
+4. **Mirror (testnet only, `CARD_MIRROR_ENABLED`):** on every card read the card balance at Immersve
+   (simulated funding) is set to the wallet's USDC minus payments approved but not collected, plus
+   refunds on their way.
+5. **Test payment:** the user signs an EIP-3009 authorization to the treasury → Immersve's simulator
+   authorizes it (the server reads the full card in memory for this sandbox-only call) → only if
+   approved, the treasury broadcasts (hash stored first) → `collected` against the chain. Declined =
+   nothing broadcast. Refund: Immersve credits the card, the treasury sends the USDC back once.
+
 ## State and consistency
 - **Reconciliation on read, no cron:** pending operations are checked against the chain or the
   provider whenever someone queries them (activity, status, admin). Railway has no cron in the
@@ -160,6 +180,7 @@ src/server/         server only
   withdrawals/      cash-out flow, EIP-3009 helpers, PDF receipt
   offramp/          Mural adapter and simulator
   transfers/        USDC transfers between users
+  cards/            virtual card: login/session, onboarding, mirror and test payments (+ immersve/ adapter)
 db/migrations/      schema
 tests/              Vitest (fake providers and chain; tests/live/ only with LIVE=1)
 specs/              one folder per feature: spec, tasks, build decisions, prototype

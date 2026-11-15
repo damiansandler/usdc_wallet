@@ -18,6 +18,7 @@ Colombian pesos via Bre-B.
 | **Add funds** | Buy USDC with a card in Coinflow's hosted checkout; the USDC lands in your wallet. | [001](specs/001-add-funds/spec.md) |
 | **Send → USDC** | Send USDC to another registered user by typing their email. No fee. | [002](specs/002-send-usdc/spec.md) |
 | **Send → Cash** | Convert USDC to Colombian pesos and pay a Bre-B key (Mural, simulated). Mexico: soon. | [002](specs/002-send-usdc/spec.md) |
+| **Virtual card** | A test Mastercard from Immersve's public sandbox that spends the USDC balance (testnet mirror): ID check, PIN, freeze, card details with Copy, test payments and refunds. | [004](specs/004-virtual-card-immersve/spec.md) |
 | **Activity** | *Last transactions* and `/transactions`: deposits and transfers made by the app. | — |
 | **Test faucet** | 0.01 USDC per request, up to 1 USDC per user every 24 h. | — |
 | **Admin `/admin`** | Treasury balances (USDC, POL), faucet settings and pause, transfer limits, recent faucet sends. | — |
@@ -48,6 +49,7 @@ Why it was built this way: **[docs/adr/](docs/adr/)**.
 | **Privy** | Email login, embedded wallets, user lookup by email | Development app | [privy.md](docs/providers/privy.md) |
 | **Coinflow** | Card → USDC (onramp), settles into the treasury | Sandbox, tested end to end | [coinflow.md](docs/providers/coinflow.md) |
 | **Mural Pay** | USDC → COP via Bre-B (offramp) | **Simulated** (no sandbox access yet) | [mural.md](docs/providers/mural.md) |
+| **Immersve** | Virtual card issuing (wallet login, ID check, card, payment simulator) | **Public sandbox** (shared; API keys disabled) | [immersve.md](docs/providers/immersve.md) |
 | **Polygon Amoy** | Balances and transactions (Circle USDC) | Public RPCs with fallback | [polygon-rpc.md](docs/providers/polygon-rpc.md) |
 | **Railway** | Hosting and Postgres | `main` deploys automatically | [Deploy](#deploy) |
 
@@ -87,6 +89,9 @@ so no secret has that prefix.
 | `COINFLOW_API_KEY` · `COINFLOW_WEBHOOK_KEY` | **Yes** | Coinflow API key and webhook validation key |
 | `OFFRAMP_PROVIDER` | No | `simulated` (default); `mural` isn't implemented yet |
 | `PENDING_IS_SUCCESS` | No | Testnet only: show a `pending` fiat payment as *Sent (sandbox)* (default `true`) |
+| `CARD_TOKEN_ENCRYPTION_KEY` | **Yes** | 32 bytes (64 hex chars or base64) to encrypt users' Immersve session tokens. Required for the card |
+| `CARD_MIRROR_ENABLED` | No | Testnet only: `true` keeps the card balance equal to the wallet and enables test payments (ADR 0013). Must be off in production |
+| `IMMERSVE_API_URL` · `IMMERSVE_CLIENT_APP_ID` · `IMMERSVE_LOGIN_ORIGIN` · `IMMERSVE_LOGIN_NETWORK` · `IMMERSVE_CARD_PROGRAM_ID` · `IMMERSVE_FUNDING_CHANNEL_ID` | No | Immersve; default to the public sandbox. A private sandbox only changes these |
 | `SIM_*`, `SIM_DEPOSIT_ADDRESS`, `MURAL_BLOCKCHAIN` | No | Mural simulator settings (see [mural.md](docs/providers/mural.md)) |
 
 ## API
@@ -108,6 +113,7 @@ until they move there.
 | `GET` | `/api/withdrawals/[id]/receipt` | Owner | PDF receipt (completed only) |
 | — | `/api/purchases/*`, `/api/webhooks/coinflow` | — | Add funds — see `openapi.yaml` |
 | — | `/api/transfers/*`, `/api/send/recents` | — | Send → USDC — see `openapi.yaml` |
+| — | `/api/card/*` | Non-admin | Virtual card — see `openapi.yaml` |
 
 ## Tests
 

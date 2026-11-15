@@ -22,7 +22,7 @@ export function SignInScreen() {
             <EmailForm />
           </div>
         </div>
-        <footer className="relative pb-safe flex items-center justify-center gap-3 text-[11px] text-slate-400">
+        <footer className="relative pb-safe flex items-center justify-center gap-3 text-[11px] text-slate-500">
           <span className="inline-flex items-center gap-1.5">
             <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
             Polygon Amoy testnet
@@ -245,7 +245,7 @@ function EmailForm() {
             setEmail(e.target.value);
             setError(null);
           }}
-          className="w-full h-14 rounded-2xl bg-slate-50 border border-slate-200 px-4 text-base text-slate-900 placeholder:text-slate-400 focus:outline-none focus:bg-white focus:border-usdc focus:ring-4 focus:ring-usdc/15 transition"
+          className="w-full h-14 rounded-2xl bg-slate-50 border border-slate-200 px-4 text-base text-slate-900 placeholder:text-slate-500 focus:outline-none focus:bg-white focus:border-usdc focus:ring-4 focus:ring-usdc/15 transition"
         />
         <PrimaryButton disabled={!emailOk || sending} loading={sending}>
           {sending ? 'Sending code…' : 'Continue'}
@@ -254,7 +254,7 @@ function EmailForm() {
 
       {error && <ErrorNote>{error}</ErrorNote>}
 
-      <p className="mt-8 text-xs leading-relaxed text-slate-400">
+      <p className="mt-8 text-xs leading-relaxed text-slate-500">
         We&apos;ll email you a one-time code. No passwords. This is a testnet app: balances have no real value.
       </p>
     </div>
@@ -266,7 +266,7 @@ function PrimaryButton({ disabled, loading, children }: { disabled: boolean; loa
     <button
       type="submit"
       disabled={disabled}
-      className="w-full h-14 rounded-2xl bg-slate-900 hover:bg-slate-800 text-white text-base font-bold inline-flex items-center justify-center gap-2 shadow-lg shadow-slate-900/10 transition-all active:scale-[0.98] disabled:bg-slate-200 disabled:text-slate-400 disabled:shadow-none disabled:cursor-not-allowed"
+      className="w-full h-14 rounded-2xl bg-slate-900 hover:bg-slate-800 text-white text-base font-bold inline-flex items-center justify-center gap-2 shadow-lg shadow-slate-900/10 transition-all active:scale-[0.98] disabled:bg-slate-200 disabled:text-slate-500 disabled:shadow-none disabled:cursor-not-allowed"
     >
       {loading && (
         <svg className="w-4 h-4 animate-spin" viewBox="0 0 24 24" fill="none" aria-hidden>

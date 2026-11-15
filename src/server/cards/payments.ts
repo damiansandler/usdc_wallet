@@ -1,0 +1,423 @@
+import 'server-only';
+import { randomUUID } from 'node:crypto';
+import { formatUnits, type Hash, type Hex } from 'viem';
+import { USDC_DECIMALS } from '@/lib/usdc';
+import { withAdvisoryLock, withAdvisoryTryLock, withTransaction } from '@/server/db';
+import { logEvent } from '@/server/logs';
+import { toScaled } from '@/server/offramp/amounts';
+import { isValidAuthorizationSignature, newAuthorization, typedDataFor } from '@/server/withdrawals/deposit';
+import { accessToken, CardError, guard, UNAVAILABLE, type CardDeps, type CardUser } from './session';
+import {
+  expireStaleCreated,
+  findPaymentByKey,
+  getAccount,
+  getPayment,
+  insertPayment,
+  listPayments,
+  openPayments,
+  transitionPayment,
+  type CardAccount,
+  type CardPayment,
+} from './store';
+import { CardProviderError } from './types';
+
+/**
+ * Espejo de saldo y pagos de prueba de la tarjeta (specs/004-virtual-card-immersve, ADR 0013).
+ * Solo testnet (`CARD_MIRROR_ENABLED`): el saldo de la tarjeta en Immersve se mantiene igual al USDC
+ * de la wallet, y un pago de prueba cobra el USDC del usuario hacia la tesorería con una firma EIP-3009
+ * que se transmite SOLO si Immersve aprueba el pago.
+ *
+ * Todo cambio de un usuario corre bajo el lock `card:<user>`: el espejo, los pagos y las devoluciones
+ * nunca se pisan entre sí, aunque haya varias instancias.
+ */
+
+const MIN_AMOUNT = 10_000n; // 0.01 USDC
+const MAX_AMOUNT = 100_000_000n; // 100 USDC
+const MERCHANT_MAX = 40;
+// No se transmite una autorización a punto de vencer (se revertiría y la tesorería pagaría el gas).
+const MIN_VALIDITY_MS = 60 * 1000;
+// Margen por relojes y bloques antes de dar por descartada una autorización vencida.
+const DROP_MARGIN_MS = 2 * 60 * 1000;
+// Una devolución cuya transacción no aparece en la red después de este tiempo se reporta para revisión.
+const STUCK_REFUND_MS = 30 * 60 * 1000;
+// Errores de validación del nodo: la transacción no entró a ningún mempool.
+const DETERMINISTIC_REJECTION = /insufficient funds|intrinsic gas|exceeds block gas limit|execution reverted|invalid signature|invalid sender/i;
+
+const lockKey = (userId: string) => `card:${userId}`;
+const fmt = (units: bigint) => formatUnits(units, USDC_DECIMALS);
+
+// --------------------------------------------------------------------------- espejo
+
+/**
+ * Pone al día los pagos en curso y deja el saldo de la tarjeta igual al de la wallet. Nunca lanza:
+ * si no se pudo (proveedor caído, otro proceso trabajando), queda para la próxima consulta.
+ */
+export async function refreshMirror(user: CardUser, deps: CardDeps): Promise<'off' | 'synced' | 'pending'> {
+  if (!deps.mirrorEnabled()) return 'off';
+  try {
+    const result = await withAdvisoryTryLock(lockKey(user.id), async () => {
+      const session = await accessToken(user, deps);
+      if (!session?.account.cardId) return 'pending' as const;
+      await reconcileLocked(user, deps);
+      await syncLocked(user, session.account, session.token, deps);
+      return 'synced' as const;
+    });
+    return result ?? 'pending';
+  } catch (e) {
+    await logEvent('cards', { event: 'mirror_sync_failed', user: user.id, error: e instanceof Error ? e.message : String(e) });
+    return 'pending';
+  }
+}
+
+/** USDC de la wallet que todavía puede gastarse: lo on-chain menos los pagos aprobados que aún no se cobraron. */
+export async function spendableUnits(user: CardUser, deps: CardDeps): Promise<bigint> {
+  const onChain = await deps.chain.usdcBalanceOf(user.walletAddress);
+  const { owed } = inFlight(await openPayments(user.id));
+  return onChain > owed ? onChain - owed : 0n;
+}
+
+function inFlight(open: CardPayment[]) {
+  // owed: aprobados por Immersve cuyo USDC todavía está en la wallet (o en camino a la tesorería).
+  const owed = open.filter((p) => p.status === 'approved' || p.status === 'collecting').reduce((s, p) => s + p.amount, 0n);
+  // incoming: devoluciones que Immersve ya acreditó y cuyo USDC todavía no llegó a la wallet.
+  const incoming = open.filter((p) => p.refundStatus === 'refunding').reduce((s, p) => s + p.amount, 0n);
+  return { owed, incoming };
+}
+
+/** Requiere el lock del usuario. */
+async function syncLocked(user: CardUser, account: CardAccount, token: string, deps: CardDeps) {
+  if (!account.fundingSourceId) return;
+  const onChain = await deps.chain.usdcBalanceOf(user.walletAddress);
+  const { owed, incoming } = inFlight(await openPayments(user.id));
+  let target = onChain - owed + incoming;
+  if (target < 0n) target = 0n;
+  const current = await deps.provider.fundingBalance(token, account.providerAccountId, account.fundingSourceId);
+  if (target > current) await deps.provider.deposit(token, account.fundingSourceId, target - current);
+  else if (target < current) await deps.provider.withdraw(token, account.fundingSourceId, current - target);
+}
+
+// --------------------------------------------------------------------------- inicio
+
+export async function startPayment(user: CardUser, input: { merchant: string; amountUsdc: string; idempotencyKey: string }, deps: CardDeps) {
+  if (!deps.mirrorEnabled()) throw new CardError('not_available', 'Test payments are only available on testnet', 404);
+  const merchant = String(input.merchant ?? '').trim().replace(/\s+/g, ' ');
+  if (!merchant || merchant.length > MERCHANT_MAX) throw new CardError('invalid_request', `Enter a store name (up to ${MERCHANT_MAX} characters)`);
+  const amount = parseAmount(input.amountUsdc);
+  const key = String(input.idempotencyKey ?? '').trim();
+  if (!key || key.length > 100) throw new CardError('invalid_request', 'idempotencyKey is required');
+
+  const previous = await withTransaction((tx) => findPaymentByKey(tx, user.id, key));
+  if (previous) return { payment: sameRequest(previous, amount, merchant), typedData: typedDataFor(previous.authorization) };
+
+  const account = await getAccount(user.id);
+  if (!account?.cardId) throw new CardError('no_card', "You don't have a card yet", 409);
+
+  let spendable: bigint;
+  try {
+    // Un pago anterior ya cobrado en la red pero todavía `collecting` en la base se restaría dos veces.
+    await withAdvisoryTryLock(lockKey(user.id), () => reconcileLocked(user, deps));
+    spendable = await spendableUnits(user, deps);
+  } catch {
+    throw new CardError('card_unavailable', 'Could not check your balance. Try again.', 503);
+  }
+  if (amount > spendable) throw new CardError('insufficient_balance', `Not enough USDC: available to spend ${fmt(spendable)}`, 422, { availableUsdc: fmt(spendable) });
+
+  const payment = await withTransaction(async (tx) => {
+    await tx.query(`SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, [`card-start:${user.id}`]);
+    const existing = await findPaymentByKey(tx, user.id, key);
+    if (existing) return sameRequest(existing, amount, merchant);
+    const now = deps.now();
+    // Un pago anterior sin firmar se reemplaza (no movió nada); uno firmado o aprobado sigue bloqueando.
+    await expireStaleCreated(tx, user.id, now, { all: true });
+    const authorization = newAuthorization({ from: user.walletAddress, to: deps.chain.treasuryAddress(), valueUnits: amount, ttlSeconds: deps.authorizationTtlSeconds, nowMs: now });
+    const p: CardPayment = {
+      id: randomUUID(),
+      userId: user.id,
+      wallet: user.walletAddress,
+      merchant,
+      amount,
+      status: 'created',
+      idempotencyKey: key,
+      authorization,
+      expiresAt: Number(authorization.validBefore) * 1000,
+      signature: null,
+      declineReason: null,
+      providerReference: null,
+      txHash: null,
+      refundStatus: null,
+      refundTxHash: null,
+      refundedAt: null,
+      createdAt: now,
+      updatedAt: now,
+    };
+    try {
+      await tx.query('SAVEPOINT insert_payment');
+      await insertPayment(tx, p);
+    } catch (e) {
+      if ((e as { code?: string }).code === '23505') {
+        await tx.query('ROLLBACK TO SAVEPOINT insert_payment');
+        throw new CardError('payment_in_progress', 'You have a test payment in progress. Finish it or wait a few minutes.', 409);
+      }
+      throw e;
+    }
+    return p;
+  });
+  return { payment, typedData: typedDataFor(payment.authorization) };
+}
+
+// --------------------------------------------------------------------------- firma y cobro
+
+/**
+ * Recibe la firma, le pide a Immersve que apruebe el pago y, solo si aprueba, la tesorería transmite
+ * la transferencia del USDC. Repetir el pedido nunca cobra ni transmite dos veces.
+ */
+export async function submitPayment(user: CardUser, id: string, signature: Hex, deps: CardDeps): Promise<CardPayment> {
+  return withAdvisoryLock(lockKey(user.id), async () => {
+    await ownPayment(user, id);
+    // Pagos anteriores al día antes de calcular el saldo (un cobro ya confirmado no se resta dos veces).
+    await reconcileLocked(user, deps);
+    const p = await ownPayment(user, id);
+    if (p.status !== 'created') return advanceLocked(p, deps);
+
+    if (p.expiresAt - MIN_VALIDITY_MS <= deps.now()) {
+      await transitionPayment(p.id, { status: 'created' }, { status: 'expired' }, deps.now());
+      throw new CardError('authorization_expired', 'The payment expired. Start a new one.', 410);
+    }
+    if (!(await isValidAuthorizationSignature(p.authorization, signature))) {
+      throw new CardError('invalid_signature', 'The signature does not match your wallet');
+    }
+    if (!(await deps.chain.treasuryHasGas().catch(() => false))) {
+      throw new CardError('treasury_unavailable', 'Card test payments are temporarily unavailable.', 503);
+    }
+    const session = await guard(() => accessToken(user, deps));
+    if (!session?.account.cardId) throw new CardError('login_required', 'Sign in to the card service again', 409);
+    const { token, account } = session;
+
+    const decline = async (reason: string, from: 'created' | 'signed') =>
+      (await transitionPayment(p.id, { status: from }, { status: 'declined', declineReason: reason }, deps.now())) ?? (await getPayment(p.id))!;
+    if (account.frozen) return decline('Card frozen', 'created');
+    let spendable: bigint;
+    try {
+      spendable = await spendableUnits(user, deps);
+    } catch {
+      throw new CardError('card_unavailable', 'Could not check your balance. Try again.', 503);
+    }
+    if (spendable < p.amount) return decline('Not enough USDC', 'created');
+
+    // La tarjeta tiene que tener exactamente el saldo de la wallet antes de pedir el pago.
+    await guard(() => syncLocked(user, account, token, deps));
+    // Leer la tarjeta no mueve saldo: si falla, el pago sigue `created` y se puede reintentar.
+    const card = await guard(() => deps.provider.readFullCard(token, account.cardId!));
+
+    // Desde acá el resultado de Immersve puede quedar incierto: el pago pasa a `signed` primero.
+    const signed = await transitionPayment(p.id, { status: 'created' }, { status: 'signed', signature }, deps.now());
+    if (!signed) return (await getPayment(p.id))!;
+
+    let result: Awaited<ReturnType<CardDeps['provider']['charge']>>;
+    try {
+      result = await deps.provider.charge(token, 'purchase', p.amount, card);
+    } catch (e) {
+      if (e instanceof CardProviderError) {
+        // Sin respuesta clara de Immersve: no se reintenta a ciegas (podría cobrar dos veces). El pago
+        // queda `signed` y vence sin que el USDC se mueva; el espejo corrige la tarjeta.
+        await logEvent('cards', { event: 'charge_unknown', payment: p.id, status: e.status, code: e.code, uncertain: e.uncertain });
+        throw new CardError('card_unavailable', UNAVAILABLE, 503);
+      }
+      throw e;
+    }
+    if (!result.approved) return decline(result.reason, 'signed');
+
+    const approved = await transitionPayment(p.id, { status: 'signed' }, { status: 'approved', providerReference: result.reference }, deps.now());
+    return broadcastLocked(approved ?? (await getPayment(p.id))!, deps);
+  });
+}
+
+/** Transmite la autorización de un pago aprobado (hash guardado antes). Requiere el lock del usuario. */
+async function broadcastLocked(p: CardPayment, deps: CardDeps): Promise<CardPayment> {
+  if (p.status !== 'approved' || !p.signature) return p;
+  try {
+    await deps.chain.submitAuthorization(p.authorization, p.signature as Hex, async (hash) => {
+      const saved = await transitionPayment(p.id, { status: 'approved' }, { status: 'collecting', txHash: hash }, deps.now());
+      if (!saved) throw new Error(`Card payment ${p.id} is no longer approved`);
+    });
+  } catch (e) {
+    await logEvent('cards', { event: 'collect_broadcast_failed', payment: p.id, error: e instanceof Error ? e.message : String(e) });
+  }
+  const after = (await getPayment(p.id))!;
+  // No salió (sin hash): queda aprobado y se reintenta una vez por consulta; al vencer pasa a not_collected.
+  if (after.status === 'approved') {
+    await logEvent('cards', { event: 'collect_not_broadcast', payment: p.id });
+    return after;
+  }
+  // Transmitido o en duda: se decide contra la red, nunca por una demora.
+  return advanceLocked(after, deps);
+}
+
+// --------------------------------------------------------------------------- devoluciones
+
+/** Devuelve un pago cobrado: Immersve acredita la tarjeta y la tesorería devuelve el USDC (una sola vez). */
+export async function refundPayment(user: CardUser, id: string, deps: CardDeps): Promise<CardPayment> {
+  if (!deps.mirrorEnabled()) throw new CardError('not_available', 'Test payments are only available on testnet', 404);
+  return withAdvisoryLock(lockKey(user.id), async () => {
+    const p = await ownPayment(user, id);
+    if (p.refundStatus) return advanceLocked(p, deps);
+    if (p.status !== 'collected') throw new CardError('not_refundable', 'Only approved and collected payments can be refunded', 409);
+    if (!(await deps.chain.treasuryHasGas().catch(() => false))) {
+      throw new CardError('treasury_unavailable', 'Card test payments are temporarily unavailable.', 503);
+    }
+    const session = await guard(() => accessToken(user, deps));
+    if (!session?.account.cardId) throw new CardError('login_required', 'Sign in to the card service again', 409);
+    const { token, account } = session;
+
+    // Leer la tarjeta no mueve saldo: si falla, la devolución no empezó y se puede reintentar.
+    const card = await guard(() => deps.provider.readFullCard(token, account.cardId!));
+    const requested = await transitionPayment(p.id, { status: 'collected', refundStatus: null }, { refundStatus: 'refund_requested' }, deps.now());
+    if (!requested) return (await getPayment(p.id))!;
+    let result: Awaited<ReturnType<CardDeps['provider']['charge']>>;
+    try {
+      result = await deps.provider.charge(token, 'refund', p.amount, card);
+    } catch (e) {
+      if (e instanceof CardProviderError) {
+        if (!e.uncertain) {
+          // Seguro que no llegó: se puede volver a intentar.
+          await transitionPayment(p.id, { refundStatus: 'refund_requested' }, { refundStatus: null }, deps.now());
+        } else {
+          await logEvent('cards', { event: 'refund_unknown', payment: p.id, status: e.status, code: e.code });
+        }
+        throw new CardError('card_unavailable', UNAVAILABLE, 503);
+      }
+      throw e;
+    }
+    if (!result.approved) {
+      await transitionPayment(p.id, { refundStatus: 'refund_requested' }, { refundStatus: null }, deps.now());
+      throw new CardError('refund_declined', `The refund was declined: ${result.reason}`, 422);
+    }
+    const refunding = await transitionPayment(p.id, { refundStatus: 'refund_requested' }, { refundStatus: 'refunding' }, deps.now());
+    return advanceLocked(refunding ?? (await getPayment(p.id))!, deps);
+  });
+}
+
+// --------------------------------------------------------------------------- avance
+
+/** Pone al día los pagos en curso del usuario. Requiere el lock del usuario. */
+async function reconcileLocked(user: CardUser, deps: CardDeps) {
+  for (const p of await openPayments(user.id)) await advanceLocked(p, deps).catch(() => p);
+}
+
+/** Avanza un pago contra la red. Idempotente; nunca lo da por fallido por una demora. Requiere el lock. */
+async function advanceLocked(p: CardPayment, deps: CardDeps): Promise<CardPayment> {
+  const now = deps.now();
+  let current = p;
+  const reread = async () => (await getPayment(p.id))!;
+
+  if (current.status === 'created' && current.expiresAt <= now) {
+    current = (await transitionPayment(p.id, { status: 'created' }, { status: 'expired' }, now)) ?? (await reread());
+  }
+  if (current.status === 'signed' && now > current.expiresAt + DROP_MARGIN_MS) {
+    // Immersve nunca contestó y la autorización ya no puede transmitirse: no se movió USDC.
+    current = (await transitionPayment(p.id, { status: 'signed' }, { status: 'expired', declineReason: 'The card service did not answer' }, now)) ?? (await reread());
+  }
+  if (current.status === 'approved') {
+    if (current.expiresAt - MIN_VALIDITY_MS > now) return broadcastLocked(current, deps);
+    // Aprobado pero nunca transmitido y ya vencido: el USDC no se puede cobrar.
+    if (now > current.expiresAt + DROP_MARGIN_MS) {
+      current = (await transitionPayment(p.id, { status: 'approved' }, { status: 'not_collected' }, now)) ?? (await reread());
+    }
+  }
+  if (current.status === 'collecting' && current.txHash) {
+    let state: Awaited<ReturnType<CardDeps['chain']['txStatus']>> | null = null;
+    try {
+      state = await deps.chain.txStatus(current.txHash as Hash);
+    } catch {
+      state = null; // RPC caído: se reintenta en la próxima consulta
+    }
+    let next: CardPayment | null = null;
+    if (state === 'confirmed') next = await transitionPayment(p.id, { status: 'collecting' }, { status: 'collected' }, now);
+    else if (state === 'reverted') next = await transitionPayment(p.id, { status: 'collecting' }, { status: 'not_collected' }, now);
+    else if (state === 'not_found' && now > current.expiresAt + DROP_MARGIN_MS) {
+      const used = await deps.chain.authorizationUsed(current.authorization.from, current.authorization.nonce).catch(() => null);
+      if (used !== null) next = await transitionPayment(p.id, { status: 'collecting' }, { status: used ? 'collected' : 'not_collected' }, now);
+    }
+    if (next) current = next;
+  }
+  if (current.refundStatus === 'refunding') current = await advanceRefund(current, deps);
+  return current;
+}
+
+async function advanceRefund(p: CardPayment, deps: CardDeps): Promise<CardPayment> {
+  const now = deps.now();
+  if (!p.refundTxHash) {
+    if (!(await deps.chain.treasuryHasGas().catch(() => false))) return p; // se reintenta en la próxima consulta
+    const result = await deps.chain.sendUsdc(p.wallet as `0x${string}`, p.amount, async (hash) => {
+      const saved = await transitionPayment(p.id, { refundStatus: 'refunding', refundTxHashNull: true }, { refundTxHash: hash }, now);
+      if (!saved) throw new Error(`Refund of ${p.id} already has a transfer`);
+    }).catch((e: unknown) => ({ state: 'rejected' as const, hash: null, error: e instanceof Error ? e.message : String(e) }));
+    if (result.state === 'rejected' && !result.hash) return (await getPayment(p.id))!;
+    if (result.state === 'rejected' && result.hash && DETERMINISTIC_REJECTION.test(result.error)) {
+      // El nodo la rechazó al validarla: no entró a la red. Se libera para volver a enviar.
+      await logEvent('cards', { event: 'refund_rejected', payment: p.id, error: result.error });
+      return (await transitionPayment(p.id, { refundStatus: 'refunding' }, { refundTxHash: null }, now)) ?? (await getPayment(p.id))!;
+    }
+    p = (await getPayment(p.id))!;
+  }
+  if (!p.refundTxHash) return p;
+  let state: Awaited<ReturnType<CardDeps['chain']['txStatus']>> | null = null;
+  try {
+    state = await deps.chain.txStatus(p.refundTxHash as Hash);
+  } catch {
+    return p;
+  }
+  if (state === 'confirmed') return (await transitionPayment(p.id, { refundStatus: 'refunding' }, { refundStatus: 'refunded', refundedAt: now }, now)) ?? (await getPayment(p.id))!;
+  if (state === 'reverted') {
+    // No se movió nada: se libera para volver a enviar en la próxima consulta.
+    return (await transitionPayment(p.id, { refundStatus: 'refunding' }, { refundTxHash: null }, now)) ?? (await getPayment(p.id))!;
+  }
+  if (state === 'not_found' && now - p.updatedAt > STUCK_REFUND_MS) {
+    // Nunca se reenvía a ciegas (el envío original podría minarse y pagar dos veces): se avisa en el log
+    // para revisarlo a mano (docs/runbooks/card-refund-stuck.md).
+    await logEvent('cards', { event: 'refund_tx_missing', payment: p.id, txHash: p.refundTxHash });
+  }
+  return p;
+}
+
+// --------------------------------------------------------------------------- consultas
+
+export async function listCardPayments(user: CardUser, deps: CardDeps, limit = 50): Promise<CardPayment[]> {
+  await refreshMirror(user, deps);
+  return listPayments(user.id, limit);
+}
+
+export async function getCardPayment(user: CardUser, id: string, deps: CardDeps): Promise<CardPayment> {
+  const p = await ownPayment(user, id);
+  if (p.status === 'collecting' || p.refundStatus === 'refunding' || p.status === 'approved') {
+    return (await withAdvisoryTryLock(lockKey(user.id), async () => advanceLocked((await getPayment(id))!, deps))) ?? p;
+  }
+  return p;
+}
+
+// --------------------------------------------------------------------------- helpers
+
+async function ownPayment(user: CardUser, id: string): Promise<CardPayment> {
+  const p = await getPayment(id);
+  if (!p || p.userId !== user.id) throw new CardError('not_found', 'Payment not found', 404);
+  return p;
+}
+
+function sameRequest(existing: CardPayment, amount: bigint, merchant: string): CardPayment {
+  if (existing.amount !== amount || existing.merchant !== merchant) {
+    throw new CardError('idempotency_conflict', 'This payment was already started with different details', 409);
+  }
+  return existing;
+}
+
+function parseAmount(raw: string): bigint {
+  let cents: bigint;
+  try {
+    cents = toScaled(String(raw ?? '').trim(), 2, 'reject');
+  } catch {
+    throw new CardError('invalid_amount', 'Enter an amount between 0.01 and 100.00 with at most 2 decimals');
+  }
+  const units = cents * 10n ** BigInt(USDC_DECIMALS - 2);
+  if (units < MIN_AMOUNT || units > MAX_AMOUNT) throw new CardError('invalid_amount', 'Enter an amount between 0.01 and 100.00 with at most 2 decimals');
+  return units;
+}

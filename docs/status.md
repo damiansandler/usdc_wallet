@@ -21,6 +21,7 @@ Last updated: 2026-11-13. Read this when starting a new session.
 | New users get their wallet created even if the code sign-in doesn't create it | ✅ |
 | Test faucet (0.01 USDC, max. 1/day) and treasury `/admin` | ✅ |
 | Send and Add funds flows wide on desktop (600px column, side menu visible) | ✅ |
+| **Virtual card** (spec 004): Immersve public sandbox, wallet login, Immersve ID check, one Mastercard per user, PIN, freeze, card details with Copy, card balance = USDC balance (testnet mirror), test payments and refunds | ⚠️ built on `build/virtual-card`; server tested against fakes and verified live in the sandbox spike (2026-11-14); the UI not yet clicked through by a person |
 
 ## How we work
 - Open Claude Code **from this folder** (`offramp-usdc`), not from `Applications`: that way `CLAUDE.md` and the commands load.
@@ -31,6 +32,7 @@ Last updated: 2026-11-13. Read this when starting a new session.
 ## Accounts and configuration (secret values do NOT go here)
 - **Privy:** `usdcwallet` app in development mode. *Allowed origins*: the Railway URL and `http://localhost:3010` (if one is missing, login fails with "Origin not allowed").
 - **Railway:** project with two services, `usdc_wallet` and `Postgres`. `DATABASE_URL=${{Postgres.DATABASE_URL}}`. The other variables are the ones in `.env.example`.
+- **Immersve (card):** public sandbox by default (no account needed). Needs `CARD_TOKEN_ENCRYPTION_KEY` (32 bytes) and, on testnet, `CARD_MIRROR_ENABLED=true`. Optional `IMMERSVE_*` for a private sandbox. Add these to `.env.example` (it couldn't be edited from the build session). Details: `docs/providers/immersve.md`.
 - **Coinflow sandbox:** API key, merchant ID and webhook key set in `.env.local` and in Railway. Details and learnings in `docs/providers/coinflow.md`.
 - **Treasury / admin:** the Privy wallet of the admin account (`0x64Aa32E78CaAa86B6154dB5895C6465c38CFeDD5`). Needs POL for gas (it pays the gas of faucet sends, purchase forwards, cash-out deposits and USDC transfers).
 - Local dev: `npm run dev -- -p 3010` (local Postgres, `offramp_dev` and `offramp_test` databases).
@@ -38,6 +40,7 @@ Last updated: 2026-11-13. Read this when starting a new session.
 ## Pending
 
 ### Next (defined by the PM)
+- **Virtual card:** first run-through by the PM (see "How to test it" in the build summary); ask Immersve for a **private sandbox** and for **approval-based (non-custodial) funding on Polygon** (or Base) — today the card balance is a testnet mirror that can't go to production (ADR 0013).
 - **"Send pays with card":** if the balance isn't enough when sending, pay the difference with a card. It was out of scope for Add funds; start with `/spec`.
 - **Send to Mexico**: doesn't exist yet (shows as *Soon* in Send → Cash); provider and method still to define.
 - **Send → USDC, pending:** edit the limits from `/admin` (today they are only shown), email notifications to the recipient, inviting people without an account, sending to external addresses (decided: not for now).

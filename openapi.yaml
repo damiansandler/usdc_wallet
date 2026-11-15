@@ -16,6 +16,14 @@ servers:
 
 components:
   responses:
+    CardForbidden:
+      description: Admin account (the treasury has no card)
+    CardConflict:
+      description: 'The Privy wallet isn''t ready (invalid_request), no card yet (no_card) or the Immersve session expired (login_required)'
+      content: { application/json: { schema: { $ref: '#/components/schemas/CardError' } } }
+    CardUnavailable:
+      description: 'Immersve unavailable (card_unavailable) or the treasury has no gas (treasury_unavailable); nothing was charged or moved'
+      content: { application/json: { schema: { $ref: '#/components/schemas/CardError' } } }
     WalletNotReady:
       description: The user's Privy wallet isn't ready yet (code `invalid_request`)
       content: { application/json: { schema: { $ref: '#/components/schemas/TransferError' } } }
@@ -155,6 +163,53 @@ components:
             holderName: { type: [string, 'null'] }
             lastAmountUsdc: { type: string }
             lastAt: { type: integer }
+
+    CardState:
+      type: object
+      description: |
+        Where the user is in getting the card, or their active card. `login_required` = they started
+        (or have a card) but the Immersve session expired: sign the login message again.
+      required: [stage, kycUrl, needsPhone, card, availableUsdc, mirror]
+      properties:
+        stage: { type: string, enum: [not_started, login_required, kyc_required, kyc_pending, kyc_rejected, ready, active] }
+        kycUrl: { type: [string, 'null'], description: 'Immersve identity-check link (fresh on every call, valid ~5 min)' }
+        needsPhone: { type: boolean }
+        card: { oneOf: [{ $ref: '#/components/schemas/CardView' }, { type: 'null' }] }
+        availableUsdc: { type: [string, 'null'], example: '42.5', description: 'USDC balance minus test payments not yet collected' }
+        mirror: { type: string, enum: [off, synced, pending], description: 'Testnet balance mirror (ADR 0013)' }
+    CardView:
+      type: object
+      required: [last4, expiry, holderName, nickname, frozen, pinSet]
+      properties:
+        last4: { type: string, example: '3768' }
+        expiry: { type: string, example: '10/31' }
+        holderName: { type: [string, 'null'], example: JUAN PEREZ }
+        nickname: { type: [string, 'null'], maxLength: 20 }
+        frozen: { type: boolean }
+        pinSet: { type: boolean }
+    CardPayment:
+      type: object
+      description: A sandbox test payment with the card (testnet only). No wallet addresses or authorization.
+      required: [id, merchant, amountUsdc, status, declineReason, refundStatus, txHash, refundTxHash, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        merchant: { type: string, example: Test Store }
+        amountUsdc: { type: string, example: '2' }
+        status: { type: string, enum: [created, signed, declined, approved, collecting, collected, not_collected, expired] }
+        declineReason: { type: [string, 'null'] }
+        refundStatus: { type: [string, 'null'], enum: [refund_requested, refunding, refunded] }
+        txHash: { type: [string, 'null'] }
+        refundTxHash: { type: [string, 'null'] }
+        createdAt: { type: integer, description: ms }
+    CardError:
+      type: object
+      required: [error, code]
+      properties:
+        error: { type: string }
+        availableUsdc: { type: string, description: Only on `insufficient_balance` }
+        code:
+          type: string
+          enum: [card_unavailable, invalid_signature, login_required, kyc_not_approved, invalid_phone, invalid_nickname, invalid_pin, no_card, not_available, invalid_request, invalid_amount, insufficient_balance, payment_in_progress, idempotency_conflict, not_found, authorization_expired, not_refundable, refund_declined, treasury_unavailable]
 
 security:
   - privy: []
@@ -435,3 +490,148 @@ paths:
                         properties:
                           error: { type: string, example: TRANSFER_MIN_USDC must be a positive USDC amount with at most 2 decimals }
         '403': { description: Not an admin }
+
+  # ------------------------------------------------------------------ virtual card (spec 004)
+  /api/card:
+    get:
+      summary: Card state (and the testnet balance mirror sync)
+      description: Opening it also keeps the card balance equal to the wallet's USDC (testnet mirror) and advances test payments.
+      responses:
+        '200': { description: State, content: { application/json: { schema: { type: object, properties: { state: { $ref: '#/components/schemas/CardState' } } } } } }
+        '403': { description: Admin account (the treasury has no card) }
+        '503': { description: 'Immersve unavailable (card_unavailable)', content: { application/json: { schema: { $ref: '#/components/schemas/CardError' } } } }
+        '409': { $ref: '#/components/responses/CardConflict' }
+    patch:
+      summary: Edit the card nickname
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [nickname], properties: { nickname: { type: string, maxLength: 20 } } } } } }
+      responses:
+        '200': { description: State, content: { application/json: { schema: { type: object, properties: { state: { $ref: '#/components/schemas/CardState' } } } } } }
+        '400': { description: invalid_nickname, content: { application/json: { schema: { $ref: '#/components/schemas/CardError' } } } }
+        '409': { description: no_card or login_required }
+        '403': { $ref: '#/components/responses/CardForbidden' }
+        '503': { $ref: '#/components/responses/CardUnavailable' }
+  /api/card/login:
+    post:
+      summary: Starts the Immersve login with the user's Privy wallet (SIWE); returns the message to sign
+      responses:
+        '200': { description: Message, content: { application/json: { schema: { type: object, required: [requestId, message], properties: { requestId: { type: string }, message: { type: string } } } } } }
+        '403': { description: Admin account }
+        '503': { description: card_unavailable }
+        '409': { $ref: '#/components/responses/CardConflict' }
+  /api/card/login/complete:
+    post:
+      summary: Completes the login with the wallet's signature (personal_sign of the message)
+      description: The signature must recover to the user's Privy wallet and the message must name it.
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [requestId, message, signature], properties: { requestId: { type: string }, message: { type: string }, signature: { type: string } } } } } }
+      responses:
+        '200': { description: State, content: { application/json: { schema: { type: object, properties: { state: { $ref: '#/components/schemas/CardState' } } } } } }
+        '400': { description: invalid_signature or invalid_request }
+        '503': { description: card_unavailable }
+        '403': { $ref: '#/components/responses/CardForbidden' }
+        '409': { $ref: '#/components/responses/CardConflict' }
+  /api/card/create:
+    post:
+      summary: Creates the user's only virtual card (repeating returns the same card)
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [phone], properties: { phone: { type: string, example: '+15551234567' }, nickname: { type: string, maxLength: 20 } } } } } }
+      responses:
+        '200': { description: State, content: { application/json: { schema: { type: object, properties: { state: { $ref: '#/components/schemas/CardState' } } } } } }
+        '400': { description: invalid_phone, invalid_nickname }
+        '409': { description: 'kyc_not_approved or login_required' }
+        '503': { description: card_unavailable }
+        '403': { $ref: '#/components/responses/CardForbidden' }
+  /api/card/details-token:
+    post:
+      summary: One-time link (~60 s) the browser opens to read the card number, expiry and CVV from Immersve
+      description: Our server never sees the card details; the link itself is a secret and is not logged.
+      responses:
+        '200': { description: Link, content: { application/json: { schema: { type: object, required: [url], properties: { url: { type: string } } } } } }
+        '409': { description: no_card or login_required }
+        '503': { description: card_unavailable }
+        '403': { $ref: '#/components/responses/CardForbidden' }
+  /api/card/pin:
+    post:
+      summary: Sets or changes the 4-digit PIN (never stored or logged)
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [pin], properties: { pin: { type: string, pattern: '^[0-9]{4}$' } } } } } }
+      responses:
+        '200': { description: State, content: { application/json: { schema: { type: object, properties: { state: { $ref: '#/components/schemas/CardState' } } } } } }
+        '400': { description: invalid_pin (with the reason) }
+        '409': { description: no_card or login_required }
+        '503': { description: card_unavailable }
+        '403': { $ref: '#/components/responses/CardForbidden' }
+  /api/card/freeze:
+    post:
+      summary: Freezes or unfreezes the card
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [frozen], properties: { frozen: { type: boolean } } } } } }
+      responses:
+        '200': { description: State, content: { application/json: { schema: { type: object, properties: { state: { $ref: '#/components/schemas/CardState' } } } } } }
+        '409': { description: no_card or login_required }
+        '503': { description: card_unavailable }
+        '403': { $ref: '#/components/responses/CardForbidden' }
+  /api/card/billing-address:
+    get:
+      summary: Billing address from the verified ID (for stores that ask for one)
+      responses:
+        '200': { description: Address, content: { application/json: { schema: { type: object, properties: { address: { type: [string, 'null'] } } } } } }
+        '409': { description: no_card or login_required }
+        '503': { description: card_unavailable }
+        '403': { $ref: '#/components/responses/CardForbidden' }
+  /api/card/payments:
+    get:
+      summary: The user's card transactions (sandbox test payments and refunds)
+      responses:
+        '200': { description: List, content: { application/json: { schema: { type: object, properties: { payments: { type: array, items: { $ref: '#/components/schemas/CardPayment' } } } } } } }
+        '403': { $ref: '#/components/responses/CardForbidden' }
+        '409': { $ref: '#/components/responses/CardConflict' }
+        '503': { $ref: '#/components/responses/CardUnavailable' }
+    post:
+      summary: Starts a sandbox test payment and returns the EIP-3009 authorization to sign (testnet only)
+      description: |
+        The authorization moves the amount from the user's wallet to the treasury (decided by the server).
+        It is broadcast only if Immersve approves the payment. 0.01–100.00 USDC, one payment in progress per user.
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [merchant, amountUsdc, idempotencyKey], properties: { merchant: { type: string, maxLength: 40 }, amountUsdc: { type: string, example: '2.00' }, idempotencyKey: { type: string } } } } } }
+      responses:
+        '201': { description: Payment and typed data, content: { application/json: { schema: { type: object, properties: { payment: { $ref: '#/components/schemas/CardPayment' }, typedData: { $ref: '#/components/schemas/TypedData' } } } } } }
+        '400': { description: invalid_amount, invalid_request }
+        '404': { description: not_available (mirror off) }
+        '409': { description: 'payment_in_progress, idempotency_conflict, no_card' }
+        '422': { description: insufficient_balance (availableUsdc) }
+        '403': { $ref: '#/components/responses/CardForbidden' }
+        '503': { $ref: '#/components/responses/CardUnavailable' }
+  /api/card/payments/{id}:
+    get:
+      summary: One test payment (updated against the chain)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Payment, content: { application/json: { schema: { type: object, properties: { payment: { $ref: '#/components/schemas/CardPayment' } } } } } }
+        '404': { description: not_found }
+        '403': { $ref: '#/components/responses/CardForbidden' }
+        '409': { $ref: '#/components/responses/CardConflict' }
+        '503': { $ref: '#/components/responses/CardUnavailable' }
+  /api/card/payments/{id}/submit:
+    post:
+      summary: Receives the signature; Immersve authorizes the payment and, if approved, the treasury collects the USDC
+      description: Repeating never charges or broadcasts twice. A declined payment moves no USDC.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [signature], properties: { signature: { type: string } } } } } }
+      responses:
+        '200': { description: Payment (approved/collecting/collected or declined), content: { application/json: { schema: { type: object, properties: { payment: { $ref: '#/components/schemas/CardPayment' } } } } } }
+        '400': { description: invalid_signature }
+        '404': { description: not_found }
+        '410': { description: authorization_expired }
+        '503': { description: 'card_unavailable or treasury_unavailable; nothing moved' }
+        '403': { $ref: '#/components/responses/CardForbidden' }
+        '409': { $ref: '#/components/responses/CardConflict' }
+  /api/card/payments/{id}/refund:
+    post:
+      summary: Refunds a collected test payment once (Immersve credits the card, the treasury returns the USDC)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Payment with refundStatus, content: { application/json: { schema: { type: object, properties: { payment: { $ref: '#/components/schemas/CardPayment' } } } } } }
+        '404': { description: not_found or not_available }
+        '409': { description: not_refundable }
+        '422': { description: refund_declined }
+        '503': { description: card_unavailable or treasury_unavailable }
+        '403': { $ref: '#/components/responses/CardForbidden' }

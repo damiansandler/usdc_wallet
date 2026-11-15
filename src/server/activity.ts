@@ -13,6 +13,8 @@ import { fmtUsdc, listUserPurchases } from './purchases/flow';
 import type { Purchase } from './purchases/store';
 import { transferActivityFor } from './transfers/activity';
 import { transferDeps } from './transfers/deps';
+import { cardActivityFor } from './cards/activity';
+import { logEvent } from './logs';
 
 /**
  * Movimientos de la wallet, desde el punto de vista de quien la mira:
@@ -33,6 +35,8 @@ export type ActivityItem = {
   status: 'pending' | 'confirmed' | 'processing' | 'sent_sandbox' | 'delivered' | 'failed';
   /** Descripción corta: origen o destino. */
   description: string;
+  /** Título propio (ej. "Card purchase"); si falta, la UI usa Deposit / Transfer según el tipo. */
+  title?: string;
   txHash: string | null;
   createdAt: number;
 };
@@ -87,7 +91,7 @@ export async function activityFor(user: SessionUser, limit: number): Promise<Act
           type: 'deposit',
           amountUsdc: fmtUsdc(p.amount),
           status: purchaseStatus(p),
-          description: `Card purchase${PURCHASE_NOTE[p.status] ?? ''}`,
+          description: `Bought with card${PURCHASE_NOTE[p.status] ?? ''}`,
           txHash: p.forwardStatus === 'confirmed' ? p.forwardTxHash : null,
           createdAt: p.createdAt,
         });
@@ -97,6 +101,14 @@ export async function activityFor(user: SessionUser, limit: number): Promise<Act
         await withdrawalDeps(),
       );
       items.push(...(await transferActivityFor(user.id, transferDeps(), limit)));
+      // Pagos de prueba con la tarjeta (sandbox, ADR 0013) y sus devoluciones.
+      items.push(
+        ...(await cardActivityFor(user.id, limit).catch(async (e: unknown) => {
+          // Un problema con los pagos de la tarjeta no rompe el resto de los movimientos, pero queda registrado.
+          await logEvent('cards', { event: 'activity_failed', user: user.id, error: e instanceof Error ? e.message : String(e) });
+          return [] as ActivityItem[];
+        })),
+      );
       for (const w of withdrawals) {
         if (!w.depositTxHash) continue; // nunca salió de la wallet (sin firmar o rechazado antes)
         items.push({

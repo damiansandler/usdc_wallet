@@ -55,6 +55,29 @@ export const config = {
     if (maxPerDay < min) throw new ConfigError('TRANSFER_MAX_USDC_PER_DAY must be at least TRANSFER_MIN_USDC');
     return { min, maxPerDay };
   },
+  /**
+   * Immersve (tarjeta virtual). Por defecto, el sandbox público: estos valores son públicos (están
+   * en la documentación de Immersve), no secretos. Un sandbox privado se configura solo con variables.
+   */
+  immersve: () => ({
+    apiUrl: (process.env.IMMERSVE_API_URL?.trim() || 'https://test.immersve.com').replace(/\/+$/, ''),
+    clientAppId: process.env.IMMERSVE_CLIENT_APP_ID?.trim() || 'd0b05d44204810fc61991a49e289dda3',
+    // Origen permitido de la "client application" de Immersve; lo mandamos nosotros desde el servidor.
+    loginOrigin: process.env.IMMERSVE_LOGIN_ORIGIN?.trim() || 'http://localhost:3000',
+    // Red de la wallet para el login (SIWE). El sandbox público es Polygon Amoy, igual que la app.
+    loginNetwork: process.env.IMMERSVE_LOGIN_NETWORK?.trim() || 'polygon-amoy',
+    cardProgramId: process.env.IMMERSVE_CARD_PROGRAM_ID?.trim() || '7dfa2e3ed390493ab307fac622f05ae9',
+    fundingChannelId: process.env.IMMERSVE_FUNDING_CHANNEL_ID?.trim() || '4cdc4310718674342d561647194e2446',
+  }),
+  /** Espejo de saldo y pagos de prueba de la tarjeta (ADR 0013). Solo testnet: apagado salvo que se pida. */
+  cardMirrorEnabled: () => (process.env.CARD_MIRROR_ENABLED ?? '').trim().toLowerCase() === 'true',
+  /** Clave de 32 bytes (hex o base64) para cifrar los tokens de Immersve guardados en la base. */
+  cardTokenKey: (): Buffer => {
+    const raw = required('CARD_TOKEN_ENCRYPTION_KEY').trim();
+    const key = /^[0-9a-fA-F]{64}$/.test(raw) ? Buffer.from(raw, 'hex') : Buffer.from(raw, 'base64');
+    if (key.length !== 32) throw new ConfigError('CARD_TOKEN_ENCRYPTION_KEY must be 32 bytes (64 hex characters or base64)');
+    return key;
+  },
   faucet: () => ({
     drip: parseUnits(process.env.FAUCET_DRIP_USDC || '0.01', USDC_DECIMALS),
     maxPerDay: parseUnits(process.env.FAUCET_MAX_USDC_PER_DAY || '1', USDC_DECIMALS),
