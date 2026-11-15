@@ -188,8 +188,10 @@ export async function setPin(user: CardUser, pin: string, deps: CardDeps): Promi
   try {
     await deps.provider.setPin(token, account.cardId, pin);
   } catch (e) {
-    if (e instanceof CardProviderError && e.status === 400) {
-      throw new CardError('invalid_pin', "This PIN isn't allowed: avoid your birth date, your phone number's digits and the card's last 4 digits");
+    // El sandbox rechaza un PIN que rompe sus reglas con 403 INVALID_PIN_FORMAT (no con 400): es un
+    // problema del PIN elegido, no un servicio caído.
+    if (e instanceof CardProviderError && (e.status === 400 || e.code === 'INVALID_PIN_FORMAT')) {
+      throw new CardError('invalid_pin', "This PIN isn't allowed. Try a different one: avoid your birth date, your phone number's digits and the card's last 4 digits");
     }
     if (e instanceof CardProviderError) throw new CardError('card_unavailable', UNAVAILABLE, 503);
     throw e;
