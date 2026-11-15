@@ -40,6 +40,8 @@ export interface CardProvider {
   refresh(refreshToken: string): Promise<{ accessToken: string; refreshToken: string }>;
 
   createFundingSource(token: string, accountId: string): Promise<string>;
+  /** Fondeo ya creado para este titular en nuestro canal (para no crear un segundo tras un corte). */
+  findFundingSource(token: string, accountId: string): Promise<string | null>;
   kycInfo(token: string, fundingSourceId: string): Promise<KycInfo>;
   setContact(token: string, accountId: string, contact: { email?: string; phone?: string }): Promise<void>;
   /** Gasto mensual esperado en dólares enteros (requisito de Immersve). */

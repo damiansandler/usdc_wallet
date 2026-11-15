@@ -64,6 +64,11 @@ export const immersveProvider: CardProvider = {
     return r.id;
   },
 
+  async findFundingSource(token, accountId) {
+    const r = await call<{ items?: { id: string; fundingChannelId?: string }[] }>({ name: 'funding-sources', method: 'GET', path: `/api/accounts/${accountId}/funding-sources`, token, retry: true });
+    return r.items?.find((i) => i.fundingChannelId === config.immersve().fundingChannelId)?.id ?? null;
+  },
+
   async kycInfo(token, fundingSourceId) {
     // Sin `kycRedirectUrl`: con una URL local Immersve responde 403.
     const r = await call<unknown>({

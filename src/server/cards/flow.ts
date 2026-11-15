@@ -2,7 +2,7 @@ import 'server-only';
 import { formatUnits, verifyMessage, type Hex } from 'viem';
 import { USDC_DECIMALS } from '@/lib/usdc';
 import { withAdvisoryLock } from '@/server/db';
-import { accessToken, CardError, guard, sealSession, type CardDeps, type CardUser } from './session';
+import { accessToken, CardError, guard, sealSession, UNAVAILABLE, type CardDeps, type CardUser } from './session';
 import { getAccount, saveSession, updateAccount, type CardAccount } from './store';
 import { CardProviderError } from './types';
 import { refreshMirror, spendableUnits } from './payments';
@@ -13,7 +13,8 @@ import { refreshMirror, spendableUnits } from './payments';
  * proveedor → una sola tarjeta por usuario → PIN, congelar, apodo, datos seguros.
  */
 
-export type CardStage = 'not_started' | 'kyc_required' | 'kyc_pending' | 'kyc_rejected' | 'ready' | 'active';
+/** login_required: ya empezó (o tiene tarjeta) pero la sesión con el proveedor venció: firma el login otra vez. */
+export type CardStage = 'not_started' | 'login_required' | 'kyc_required' | 'kyc_pending' | 'kyc_rejected' | 'ready' | 'active';
 
 export type CardView = {
   last4: string;
@@ -63,17 +64,21 @@ export async function completeLogin(user: CardUser, input: { requestId: string; 
 
   const session = await guard(() => deps.provider.loginComplete(requestId, signature));
   const now = deps.now();
-  let account = await saveSession({ userId: user.id, wallet: user.walletAddress, providerAccountId: session.accountId, now, ...sealSession(session, now) });
+  await saveSession({ userId: user.id, wallet: user.walletAddress, providerAccountId: session.accountId, now, ...sealSession(session, now) });
 
-  await guard(async () => {
-    if (!account.fundingSourceId) {
-      const fundingSourceId = await deps.provider.createFundingSource(session.accessToken, session.accountId);
-      account = await updateAccount(user.id, { fundingSourceId }, deps.now());
-    }
-    // Datos de contacto y gasto esperado: los pide Immersve antes de emitir. El teléfono lo escribe el usuario al crear la tarjeta.
-    if (user.email) await deps.provider.setContact(session.accessToken, session.accountId, { email: user.email });
-    await deps.provider.setExpectedSpend(session.accessToken, session.accountId, EXPECTED_MONTHLY_SPEND_USD);
-  });
+  // Un solo fondeo por usuario: bajo el lock y adoptando uno existente (dos pestañas, o un corte
+  // entre crearlo y guardarlo, no dejan fondeos huérfanos).
+  await withAdvisoryLock(`card:${user.id}`, () =>
+    guard(async () => {
+      const current = await getAccount(user.id);
+      if (current?.fundingSourceId) return;
+      const fundingSourceId =
+        (await deps.provider.findFundingSource(session.accessToken, session.accountId)) ??
+        (await deps.provider.createFundingSource(session.accessToken, session.accountId));
+      await updateAccount(user.id, { fundingSourceId }, deps.now());
+    }),
+  );
+  // El email y el gasto esperado los manda `getCardState` (y los reintenta en cada consulta si faltan).
   return getCardState(user, deps);
 }
 
@@ -82,7 +87,12 @@ export async function completeLogin(user: CardUser, input: { requestId: string; 
 /** Dónde está el usuario en el alta, o su tarjeta activa con el saldo disponible (= su USDC). */
 export async function getCardState(user: CardUser, deps: CardDeps): Promise<CardState> {
   const session = await guard(() => accessToken(user, deps));
-  if (!session) return empty('not_started');
+  if (!session) {
+    // Sin sesión vigente: si ya había empezado (o tiene tarjeta) tiene que volver a firmar el login.
+    const known = await getAccount(user.id);
+    if (!known) return empty('not_started');
+    return { ...empty('login_required'), card: known.cardId ? cardView(known) : null };
+  }
   const { token, account } = session;
 
   if (account.cardId) {
@@ -97,8 +107,14 @@ export async function getCardState(user: CardUser, deps: CardDeps): Promise<Card
     return { ...empty('active'), card: cardView((await getAccount(user.id)) ?? account), availableUsdc, mirror };
   }
 
-  if (!account.fundingSourceId) return empty('not_started');
-  const kyc = await guard(() => deps.provider.kycInfo(token, account.fundingSourceId!));
+  if (!account.fundingSourceId) return empty('login_required');
+  const kyc = await guard(async () => {
+    const info = await deps.provider.kycInfo(token, account.fundingSourceId!);
+    // Requisitos de contacto de Immersve: se mandan (o se reintentan) mientras falten.
+    if (info.needsEmail && user.email) await deps.provider.setContact(token, account.providerAccountId, { email: user.email });
+    if (info.needsExpectedSpend) await deps.provider.setExpectedSpend(token, account.providerAccountId, EXPECTED_MONTHLY_SPEND_USD);
+    return info;
+  });
   const stage: CardStage = { required: 'kyc_required', pending: 'kyc_pending', rejected: 'kyc_rejected', approved: 'ready' }[kyc.kyc] as CardStage;
   return { ...empty(stage), kycUrl: kyc.kyc === 'required' || kyc.kyc === 'rejected' ? kyc.kycUrl : null, needsPhone: kyc.needsPhone };
 }
@@ -171,7 +187,7 @@ export async function setPin(user: CardUser, pin: string, deps: CardDeps): Promi
     if (e instanceof CardProviderError && e.status === 400) {
       throw new CardError('invalid_pin', "This PIN isn't allowed: avoid your birth date, your phone number's digits and the card's last 4 digits");
     }
-    if (e instanceof CardProviderError) throw new CardError('card_unavailable', 'The card service is unavailable. Try again later.', 503);
+    if (e instanceof CardProviderError) throw new CardError('card_unavailable', UNAVAILABLE, 503);
     throw e;
   }
   await updateAccount(user.id, { pinSetAt: deps.now() }, deps.now());
@@ -179,9 +195,13 @@ export async function setPin(user: CardUser, pin: string, deps: CardDeps): Promi
 }
 
 export async function setFrozen(user: CardUser, frozen: boolean, deps: CardDeps): Promise<CardState> {
-  const { token, account } = await requireCard(user, deps);
-  await guard(() => deps.provider.setFrozen(token, account.cardId, frozen));
-  await updateAccount(user.id, { frozen }, deps.now());
+  // Bajo el lock del usuario: dos toques seguidos (congelar / descongelar) no dejan la base y el
+  // proveedor en estados distintos, y un pago de prueba nunca ve un valor a medio cambiar.
+  await withAdvisoryLock(`card:${user.id}`, async () => {
+    const { token, account } = await requireCard(user, deps);
+    await guard(() => deps.provider.setFrozen(token, account.cardId, frozen));
+    await updateAccount(user.id, { frozen }, deps.now());
+  });
   return getCardState(user, deps);
 }
 

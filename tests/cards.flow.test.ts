@@ -78,6 +78,33 @@ describe('sign in to the card provider with the wallet (criterion 2)', () => {
   });
 });
 
+describe('interrupted login (criteria 2, 4)', () => {
+  it('creates a single funding source even with two logins at once', async () => {
+    const a = await startLogin(s.user, s.deps);
+    const b = await startLogin(s.user, s.deps);
+    await Promise.all([a, b].map(async (l) => completeLogin(s.user, { ...l, signature: await s.account.signMessage({ message: l.message }) }, s.deps)));
+    expect(s.state.fundingSources).toEqual(['fs_1']);
+  });
+
+  it('adopts the funding source created before a crash instead of creating another', async () => {
+    s.state.fundingSources.push('fs_1'); // creado en Immersve, pero el servidor se cayó antes de guardarlo
+    await login(s);
+    expect(s.state.fundingSources).toEqual(['fs_1']);
+    const [row] = await query<{ funding_source_id: string }>(`SELECT funding_source_id FROM card_accounts WHERE user_id = $1`, [s.user.id]);
+    expect(row.funding_source_id).toBe('fs_1');
+  });
+
+  it('sends the missing contact requirements on the next read if the login was cut halfway', async () => {
+    s.state.failOnce.add('setExpectedSpend');
+    await expect(login(s)).rejects.toMatchObject({ code: 'card_unavailable' });
+    expect(s.state.expectedSpend).toBeNull();
+    expect((await getCardState(s.user, s.deps)).stage).toBe('kyc_required');
+    expect(s.state.expectedSpend).toBe(500n);
+    s.state.kyc = 'approved';
+    expect((await createCard(s.user, { phone: '+64211234567', nickname: '' }, s.deps)).stage).toBe('active');
+  });
+});
+
 describe('identity verification (criteria 2, 3)', () => {
   it('always offers a fresh verification link while KYC is required', async () => {
     await login(s);
@@ -164,11 +191,11 @@ describe('session renewal', () => {
     expect(s.state.refreshCalls).toBe(2);
   });
 
-  it('asks to sign in again when the refresh token no longer works', async () => {
+  it('asks to sign in again (keeping the card visible) when the refresh token no longer works', async () => {
     await approvedWithCard(s);
     s.clock.advance(25 * 60 * 1000);
     s.state.usedRefresh = { has: () => true, add: () => undefined } as unknown as Set<string>;
-    expect((await getCardState(s.user, s.deps)).stage).toBe('not_started');
+    expect(await getCardState(s.user, s.deps)).toMatchObject({ stage: 'login_required', card: { last4: '3768' } });
     // Al firmar de nuevo, la misma tarjeta vuelve a estar activa.
     s.state.usedRefresh = new Set();
     expect((await login(s)).stage).toBe('active');
@@ -198,6 +225,13 @@ describe('manage the card (criteria 7, 8, 9, 17)', () => {
     expect(JSON.stringify(row)).not.toContain('2580');
   });
 
+  it('quick freeze / unfreeze taps leave the app and the provider in the same state', async () => {
+    await approvedWithCard(s);
+    await Promise.all([setFrozen(s.user, true, s.deps), setFrozen(s.user, false, s.deps), setFrozen(s.user, true, s.deps)]);
+    const [row] = await query<{ frozen: boolean }>(`SELECT frozen FROM card_accounts WHERE user_id = $1`, [s.user.id]);
+    expect(row.frozen).toBe(s.state.blocked);
+  });
+
   it('freezes and unfreezes', async () => {
     await approvedWithCard(s);
     expect((await setFrozen(s.user, true, s.deps)).card?.frozen).toBe(true);
@@ -220,6 +254,30 @@ describe('manage the card (criteria 7, 8, 9, 17)', () => {
 });
 
 describe('provider down (criterion 14)', () => {
+  it('every card action answers card_unavailable and the frozen flag does not change', async () => {
+    await approvedWithCard(s);
+    s.state.down = true;
+    for (const action of [
+      () => setPin(s.user, '2580', s.deps),
+      () => setFrozen(s.user, true, s.deps),
+      () => detailsUrl(s.user, s.deps),
+      () => billingAddress(s.user, s.deps),
+      () => startLogin(s.user, s.deps),
+    ]) {
+      await expect(action()).rejects.toMatchObject({ code: 'card_unavailable', httpStatus: 503, message: expect.stringContaining('Nothing was charged or moved') });
+    }
+    const [row] = await query<{ frozen: boolean; pin_set_at: Date | null }>(`SELECT frozen, pin_set_at FROM card_accounts WHERE user_id = $1`, [s.user.id]);
+    expect(row).toEqual({ frozen: false, pin_set_at: null });
+  });
+
+  it('a login cannot be completed while the provider is down', async () => {
+    const { requestId, message } = await startLogin(s.user, s.deps);
+    s.state.down = true;
+    await expect(completeLogin(s.user, { requestId, message, signature: await s.account.signMessage({ message }) }, s.deps)).rejects.toMatchObject({ code: 'card_unavailable' });
+    s.state.down = false;
+    expect((await getCardState(s.user, s.deps)).stage).toBe('not_started');
+  });
+
   it('answers card_unavailable and changes nothing', async () => {
     await login(s);
     s.state.kyc = 'approved';

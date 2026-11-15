@@ -37,10 +37,14 @@ export function fakeProvider(clock: { now: () => number }) {
     loginRequests: new Map<string, string>(),
     /** Error a lanzar en la próxima llamada a `charge` (simula un corte). */
     failNextCharge: false,
+    /** Métodos que fallan una vez (simula un corte en medio del login). */
+    failOnce: new Set<string>(),
+    fundingSources: [] as string[],
   };
   const pan = '5288540000003768';
-  const check = () => {
+  const check = (method?: string) => {
     if (state.down) throw new CardProviderError(0, null);
+    if (method && state.failOnce.delete(method)) throw new CardProviderError(0, null);
   };
   const session = () => ({ accessToken: jwt(Math.floor(clock.now() / 1000) + 20 * 60), refreshToken: `r_${randomUUID()}` });
 
@@ -65,8 +69,14 @@ export function fakeProvider(clock: { now: () => number }) {
       return session();
     },
     async createFundingSource() {
+      check('createFundingSource');
+      const id = `fs_${state.fundingSources.length + 1}`;
+      state.fundingSources.push(id);
+      return id;
+    },
+    async findFundingSource() {
       check();
-      return 'fs_1';
+      return state.fundingSources[0] ?? null;
     },
     async kycInfo() {
       check();
@@ -84,7 +94,7 @@ export function fakeProvider(clock: { now: () => number }) {
       if (contact.phone) state.needsPhone = false;
     },
     async setExpectedSpend(_t, _a, usd) {
-      check();
+      check('setExpectedSpend');
       state.expectedSpend = usd;
     },
     async createCard() {
