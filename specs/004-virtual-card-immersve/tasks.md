@@ -59,7 +59,7 @@ Criteria numbers refer to "Acceptance criteria" in `spec.md`. Provider facts: `d
 3. `src/server/cards/http.ts`: error mapping and public views (no wallet, tokens or authorization).
 - Tests: `tests/cards.http.test.ts` (session mocked like `transfers.http.test.ts`).
 
-## T5 — UI ⏳
+## T5 — UI ✅
 1. `src/components/card/*`: card art, Home widget (half width, name + Available to spend), get-card
    flow (intro → type → verify with link + QR → checking → details → PIN → ready), Card section
    (large card + Your cards + Card transactions + Test a payment), right-side details drawer

@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { useCreateWallet, usePrivy, useWallets } from '@privy-io/react-auth';
 import type { Address } from 'viem';
 import Link from 'next/link';
@@ -10,10 +10,12 @@ import { AddFundsSheet } from './add-funds';
 import { SendSheet } from './send';
 import { SignInScreen } from './sign-in';
 import { APP_NAME } from '@/lib/brand';
+import { CardSection } from './card/card-section';
+import { CardWidget } from './card/card-widget';
 
 const EXPLORER = 'https://amoy.polygonscan.com';
 
-export type AppView = 'home' | 'transactions';
+export type AppView = 'home' | 'transactions' | 'card';
 
 export default function WalletApp({ view = 'home' }: { view?: AppView }) {
   const { ready, authenticated, user, logout } = usePrivy();
@@ -90,6 +92,7 @@ function EnsureWallet({ walletsReady, hasLinkedWallet, onLogout }: { walletsRead
 
 const NAV: { view: AppView; href: string; label: string; icon: (p: IconProps) => React.ReactNode }[] = [
   { view: 'home', href: '/', label: 'Home', icon: HomeIcon },
+  { view: 'card', href: '/card', label: 'Card', icon: CardIcon },
   { view: 'transactions', href: '/transactions', label: 'Transactions', icon: ListIcon },
 ];
 
@@ -110,6 +113,8 @@ function AppShell({ view, address, email, onLogout }: { view: AppView; address: 
   const [activityKey, setActivityKey] = useState(0);
   const isAdmin = !!faucet?.isAdmin;
   const canTransact = !!faucet && !faucet.isAdmin;
+  // La cuenta admin es la tesorería: no tiene tarjeta (la API también la rechaza).
+  const nav = NAV.filter((item) => item.view !== 'card' || !isAdmin);
 
   const loadFaucet = useCallback(
     () =>
@@ -180,7 +185,7 @@ function AppShell({ view, address, email, onLogout }: { view: AppView; address: 
         </Link>
         <div className="mt-6 mb-4 h-px bg-slate-100" />
         <nav className="flex flex-col gap-1">
-          {NAV.map((item) => {
+          {nav.map((item) => {
             const active = item.view === view;
             const Icon = item.icon;
             return (
@@ -230,8 +235,26 @@ function AppShell({ view, address, email, onLogout }: { view: AppView; address: 
               onSend={() => setSheet('send')}
               onReceive={() => setSheet('wallet')}
             />
-            <TransactionList title="Last transactions" limit={3} refreshKey={activityKey} viewAllHref="/transactions" />
+            {canTransact ? (
+              <div className="grid gap-5 lg:grid-cols-2">
+                <CardWidget email={email} refreshKey={activityKey} />
+                <TransactionList title="Last transactions" limit={3} refreshKey={activityKey} viewAllHref="/transactions" />
+              </div>
+            ) : (
+              <TransactionList title="Last transactions" limit={3} refreshKey={activityKey} viewAllHref="/transactions" />
+            )}
           </>
+        ) : view === 'card' ? (
+          isAdmin ? (
+            <p className="text-sm text-slate-500">The treasury account doesn&apos;t have a card.</p>
+          ) : (
+            <>
+              <h1 className="text-2xl font-semibold tracking-tight text-slate-900">Card</h1>
+              <Suspense fallback={<div className="h-64 rounded-3xl bg-white animate-pulse" aria-busy />}>
+                <CardSection onMovement={afterMovement} />
+              </Suspense>
+            </>
+          )
         ) : (
           <>
             <h1 className="text-2xl font-semibold tracking-tight text-slate-900">Transactions</h1>
@@ -242,7 +265,7 @@ function AppShell({ view, address, email, onLogout }: { view: AppView; address: 
 
       {/* Navegación inferior (celular) */}
       <nav className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur border-t border-slate-200 pb-safe pt-2 px-6 flex justify-around">
-        {NAV.map((item) => {
+        {nav.map((item) => {
           const active = item.view === view;
           const Icon = item.icon;
           return (
@@ -1044,6 +1067,15 @@ function HomeIcon({ className }: IconProps) {
     </svg>
   );
 }
+function CardIcon({ className }: IconProps) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <rect x="2.5" y="5" width="19" height="14" rx="2.5" />
+      <path d="M2.5 10h19M6.5 15h4" />
+    </svg>
+  );
+}
+
 function ListIcon({ className }: IconProps) {
   return (
     <svg className={className} viewBox="0 0 24 24" strokeWidth={2} aria-hidden {...stroke}>
