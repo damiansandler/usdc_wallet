@@ -91,7 +91,7 @@ export function CardDrawer({ state, onClose, onChange }: { state: CardState; onC
         <div>
           <p className="text-xs text-slate-500">Available to spend</p>
           <p className="text-3xl font-semibold tracking-tight tabular-nums">${formatMoney(state.availableUsdc)}</p>
-          <p className="text-[11px] text-slate-400">{state.mirror === 'pending' ? 'Syncing with your balance…' : 'Same as your USDC balance'}</p>
+          <p className="text-[11px] text-slate-500">{state.mirror === 'pending' ? 'Syncing with your balance…' : 'Same as your USDC balance'}</p>
         </div>
         {details ? (
           <button type="button" onClick={() => setDetails(null)} className={`${btn} border border-slate-200 text-slate-800`}>
@@ -102,7 +102,7 @@ export function CardDrawer({ state, onClose, onChange }: { state: CardState; onC
             {busy === 'reveal' ? 'Loading…' : '👁 Show card details'}
           </button>
         )}
-        <p className="-mt-3 text-[11px] text-slate-400">Details come straight from Immersve to this browser and hide after 60 s.</p>
+        <p className="-mt-3 text-[11px] text-slate-500">Details come straight from Immersve to this browser and hide after 60 s.</p>
         {error && <p className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</p>}
 
         {!card.pinSet && (
@@ -114,7 +114,7 @@ export function CardDrawer({ state, onClose, onChange }: { state: CardState; onC
             </button>
           </div>
         )}
-        <button type="button" disabled className={`${btn} border border-slate-200 text-slate-400`}>
+        <button type="button" disabled className={`${btn} border border-slate-200 text-slate-500`}>
           Add to Apple / Google Wallet · not in test mode
         </button>
 
@@ -127,7 +127,7 @@ export function CardDrawer({ state, onClose, onChange }: { state: CardState; onC
           {address !== undefined && (
             <div className="py-2">
               <p className="text-sm text-slate-600">{address ?? 'Not available'}</p>
-              <p className="text-[11px] text-slate-400">From your verified ID. Use it when a store asks for a billing address.</p>
+              <p className="text-[11px] text-slate-500">From your verified ID. Use it when a store asks for a billing address.</p>
             </div>
           )}
           <a href="#card-transactions" onClick={onClose} className="flex w-full justify-between border-b border-slate-100 py-3 text-sm">

@@ -74,7 +74,7 @@ export function CardSection({ onMovement }: { onMovement: () => void }) {
       <section className="rounded-3xl border border-slate-200/80 bg-white p-6">
         <div className="mb-3 flex items-center justify-between">
           <h2 className="text-lg font-semibold text-slate-900">Your cards</h2>
-          <button type="button" disabled title="1 virtual card per account" className="rounded-2xl border border-slate-200 px-4 py-2 text-sm text-slate-400">
+          <button type="button" disabled title="1 virtual card per account" className="rounded-2xl border border-slate-200 px-4 py-2 text-sm text-slate-500">
             Add card +
           </button>
         </div>
@@ -135,12 +135,12 @@ function CardTransactions({ payments, onRefunded, setError }: { payments: CardPa
   return (
     <section id="card-transactions" className="rounded-3xl border border-slate-200/80 bg-white p-6">
       <h2 className="text-lg font-semibold text-slate-900">Card transactions</h2>
-      {shown.length === 0 && <p className="mt-2 text-sm text-slate-400">No payments yet.</p>}
+      {shown.length === 0 && <p className="mt-2 text-sm text-slate-500">No payments yet.</p>}
       {shown.map((p) => (
         <div key={p.id} className="flex items-center justify-between gap-3 border-t border-slate-100 py-3 text-sm first-of-type:mt-2">
           <div className="min-w-0">
             <p className={`truncate ${p.status === 'declined' ? 'text-rose-700' : 'text-slate-900'}`}>{p.merchant}</p>
-            <p className="text-xs text-slate-400">
+            <p className="text-xs text-slate-500">
               {new Date(p.createdAt).toLocaleString()} · {PAYMENT_LABEL[p.status]}
               {p.declineReason ? ` · ${p.declineReason}` : ''}
               {p.refundStatus === 'refunded' ? ' · Refunded' : p.refundStatus ? ' · Refunding…' : ''}
@@ -152,7 +152,7 @@ function CardTransactions({ payments, onRefunded, setError }: { payments: CardPa
                 {busy === p.id ? 'Refunding…' : 'Simulate refund'}
               </button>
             )}
-            <span className={`font-semibold tabular-nums ${p.status === 'declined' || p.status === 'expired' ? 'text-slate-400 line-through' : 'text-slate-900'}`}>−{formatMoney(p.amountUsdc)}</span>
+            <span className={`font-semibold tabular-nums ${p.status === 'declined' || p.status === 'expired' ? 'text-slate-500 line-through' : 'text-slate-900'}`}>−{formatMoney(p.amountUsdc)}</span>
           </div>
         </div>
       ))}

@@ -287,7 +287,7 @@ export function CashOutSheet({
                 <dd className="text-right font-mono font-semibold">{form.amountUsdc} USDC</dd>
                 <dt className="text-slate-500">Fees</dt>
                 <dd className="text-right font-mono font-semibold">
-                  {quote.feeTotalUsdc} USDC <span className="text-slate-400">({quote.exchangeFeePercent}% + {quote.transactionFeeUsdc})</span>
+                  {quote.feeTotalUsdc} USDC <span className="text-slate-500">({quote.exchangeFeePercent}% + {quote.transactionFeeUsdc})</span>
                 </dd>
                 <dt className="text-slate-500">Rate</dt>
                 <dd className="text-right font-mono font-semibold">1 USDC ≈ {formatCop(quote.exchangeRate)} COP</dd>
@@ -397,7 +397,7 @@ function Progress({ w }: { w: Withdrawal }) {
           </p>
           <p className="mt-1 text-5xl font-extrabold tracking-tighter text-slate-900 tabular-nums animate-[fade-up_0.5s_ease-out]">
             {failed ? `${w.amountUsdc}` : cop}
-            <span className="ml-1.5 text-xl font-bold text-slate-400">{failed ? 'USDC' : 'COP'}</span>
+            <span className="ml-1.5 text-xl font-bold text-slate-500">{failed ? 'USDC' : 'COP'}</span>
           </p>
           <p className="mt-2 text-sm text-slate-600">
             {failed ? (
@@ -509,7 +509,7 @@ function Progress({ w }: { w: Withdrawal }) {
                 </span>
                 <p
                   className={`text-xs pt-0.5 ${
-                    stepDone ? 'font-semibold text-slate-900' : active ? 'font-semibold text-blue-700' : failedHere ? 'font-semibold text-rose-700' : 'text-slate-400'
+                    stepDone ? 'font-semibold text-slate-900' : active ? 'font-semibold text-blue-700' : failedHere ? 'font-semibold text-rose-700' : 'text-slate-500'
                   }`}
                 >
                   {active ? `${s.activeLabel}…` : s.key === 'sent' && stepDone && w.sandbox ? 'Sent via Bre-B (sandbox)' : s.label}
@@ -686,7 +686,7 @@ function formatCop(v: string) {
 }
 
 export const inputCls =
-  'w-full min-w-0 rounded-xl bg-white border border-slate-200 px-3 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-usdc focus:ring-3 focus:ring-usdc/15';
+  'w-full min-w-0 rounded-xl bg-white border border-slate-200 px-3 py-2.5 text-sm text-slate-900 placeholder:text-slate-500 focus:outline-none focus:border-usdc focus:ring-3 focus:ring-usdc/15';
 export const iconBtnCls =
   'w-9 h-9 rounded-full bg-white border border-slate-200 text-slate-500 hover:text-slate-900 disabled:opacity-40 inline-flex items-center justify-center text-base';
 export const smallBtnCls =
@@ -698,7 +698,7 @@ function Field({ label, hint, error, ok, children }: { label: string; hint?: str
       <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">{label}</span>
       {children}
       {(error || hint) && (
-        <span className={`text-[11px] font-medium ${error ? 'text-rose-600' : ok ? 'text-emerald-700' : 'text-slate-400'}`}>{error ?? hint}</span>
+        <span className={`text-[11px] font-medium ${error ? 'text-rose-600' : ok ? 'text-emerald-700' : 'text-slate-500'}`}>{error ?? hint}</span>
       )}
     </label>
   );

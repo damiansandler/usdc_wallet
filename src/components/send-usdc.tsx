@@ -335,7 +335,7 @@ export function SendUsdcSheet({
             )}
           </div>
           {limits && (
-            <p className="mt-3 text-[11px] text-slate-400">
+            <p className="mt-3 text-[11px] text-slate-500">
               Min {limits.minUsdc} USDC · up to {limits.maxPerDayUsdc} USDC per 24 h
             </p>
           )}
@@ -392,7 +392,7 @@ export function SendUsdcSheet({
             {lookup.state === 'checking' ? <Spinner /> : 'Find'}
           </button>
         </div>
-        <span className="text-[11px] font-medium text-slate-400">They must already have a USDC Wallet account. Wallet addresses aren&apos;t accepted.</span>
+        <span className="text-[11px] font-medium text-slate-500">They must already have a USDC Wallet account. Wallet addresses aren&apos;t accepted.</span>
       </form>
 
       <div className="mt-4">

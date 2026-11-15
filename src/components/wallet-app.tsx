@@ -277,7 +277,7 @@ function AppShell({ view, address, email, onLogout }: { view: AppView; address: 
               key={item.view}
               href={item.href}
               aria-current={active ? 'page' : undefined}
-              className={`flex flex-col items-center gap-0.5 px-4 py-1 text-[11px] font-semibold ${active ? 'text-slate-900' : 'text-slate-400'}`}
+              className={`flex flex-col items-center gap-0.5 px-4 py-1 text-[11px] font-semibold ${active ? 'text-slate-900' : 'text-slate-500'}`}
             >
               <Icon className="w-5 h-5" />
               {item.label}
@@ -360,7 +360,7 @@ function BalanceCard(props: {
               disabled={props.syncing}
               title="Sync live balance"
               aria-label="Sync live balance"
-              className="w-6 h-6 rounded-full inline-flex items-center justify-center text-slate-400 hover:text-slate-900 hover:bg-slate-100 transition-colors disabled:opacity-60"
+              className="w-6 h-6 rounded-full inline-flex items-center justify-center text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition-colors disabled:opacity-60"
             >
               <RefreshIcon className={`w-3.5 h-3.5 ${props.syncing ? 'animate-spin' : ''}`} />
             </button>
@@ -470,7 +470,7 @@ function AccountMenu({
       >
         <span className="w-8 h-8 rounded-full bg-slate-900 flex items-center justify-center text-white text-[11px] font-semibold tracking-wider">{initials(email)}</span>
         <span className="hidden sm:flex flex-col items-start leading-tight">
-          <span className="text-[10px] font-medium text-slate-400">{isAdmin ? 'Admin · Treasury' : 'Personal'}</span>
+          <span className="text-[10px] font-medium text-slate-500">{isAdmin ? 'Admin · Treasury' : 'Personal'}</span>
           <span className="text-xs font-semibold text-slate-900 max-w-[180px] truncate">{email}</span>
         </span>
         <ChevronDown className={`w-4 h-4 text-slate-500 transition-transform duration-200 ${open ? 'rotate-180' : ''}`} />
@@ -479,7 +479,7 @@ function AccountMenu({
       {open && (
         <div role="menu" className="absolute right-0 mt-2 w-72 rounded-2xl bg-white border border-slate-200 shadow-popover p-2 z-50 animate-[fade-up_0.15s_ease-out]">
           <div className="px-3 pt-2 pb-3">
-            <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Account</p>
+            <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">Account</p>
             <div className="mt-2 flex items-center justify-between gap-2 rounded-xl bg-slate-50 px-3 py-2.5">
               <span className="text-sm font-semibold text-slate-900 truncate">{email}</span>
               <span className="shrink-0 px-2 py-0.5 rounded-full bg-usdc/10 text-usdc text-[10px] font-bold">{isAdmin ? 'Admin' : 'Personal'}</span>
@@ -576,7 +576,7 @@ function ManageWalletDialog({
             <NetworkBadge />
           </div>
           <p className="mt-3 font-mono text-sm font-semibold text-slate-900 break-all leading-relaxed">{address}</p>
-          <p className="mt-1 text-[11px] text-slate-400">Only send USDC on Polygon to this address.</p>
+          <p className="mt-1 text-[11px] text-slate-500">Only send USDC on Polygon to this address.</p>
           <div className="mt-4 grid grid-cols-2 gap-2">
             <button
               type="button"
@@ -614,7 +614,7 @@ function ManageWalletDialog({
               <ShieldIcon className="w-4 h-4 text-slate-500" />
               Treasury admin
             </span>
-            <ArrowUpRight className="w-4 h-4 text-slate-400" />
+            <ArrowUpRight className="w-4 h-4 text-slate-500" />
           </Link>
         )}
       </div>
@@ -713,7 +713,7 @@ function FaucetCard({
     <section className="rounded-2xl bg-white border border-slate-200/90 p-4 shadow-sm">
       <div className="flex items-center justify-between mb-3">
         <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Test Faucet</span>
-        <span className="text-[10px] font-mono text-slate-400">testnet only</span>
+        <span className="text-[10px] font-mono text-slate-500">testnet only</span>
       </div>
       <div className="flex items-center justify-between gap-3">
         <div className="flex items-center gap-3 min-w-0">
@@ -845,9 +845,9 @@ function TransactionList({ title, limit, refreshKey, viewAllHref }: { title: str
       {error && !items ? (
         <p className="py-2 border-t border-slate-100 text-xs text-rose-600">Could not load transactions.</p>
       ) : !items ? (
-        <p className="py-2 border-t border-slate-100 text-xs text-slate-400">Loading…</p>
+        <p className="py-2 border-t border-slate-100 text-xs text-slate-500">Loading…</p>
       ) : items.length === 0 ? (
-        <p className="py-2 border-t border-slate-100 text-xs text-slate-400">No transactions yet.</p>
+        <p className="py-2 border-t border-slate-100 text-xs text-slate-500">No transactions yet.</p>
       ) : (
         <ul>
           {items.map((it) => {
@@ -877,7 +877,7 @@ function TransactionList({ title, limit, refreshKey, viewAllHref }: { title: str
                     {deposit ? '+' : '−'}
                     {it.amountUsdc} USDC
                   </span>
-                  <p className="text-[11px] font-medium text-slate-400 mt-0.5">{timeAgo(it.createdAt)}</p>
+                  <p className="text-[11px] font-medium text-slate-500 mt-0.5">{timeAgo(it.createdAt)}</p>
                 </div>
               </>
             );

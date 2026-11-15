@@ -12,7 +12,7 @@ type Step = 'intro' | 'type' | 'verify' | 'checking' | 'details' | 'pin' | 'done
 
 const primaryCls = 'w-full inline-flex items-center justify-center gap-2 rounded-2xl bg-slate-900 px-5 py-3.5 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-50';
 const ghostCls = 'w-full inline-flex items-center justify-center rounded-2xl border border-slate-200 bg-white px-5 py-3.5 text-sm font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-50';
-const inputCls = 'mt-1 w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-usdc focus:ring-3 focus:ring-usdc/15';
+const inputCls = 'mt-1 w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-900 placeholder:text-slate-500 focus:outline-none focus:border-usdc focus:ring-3 focus:ring-usdc/15';
 
 function Head({ title, sub }: { title: string; sub?: string }) {
   return (
@@ -170,7 +170,7 @@ export function GetCardFlow({ initial, onActive }: { initial: CardState; onActiv
           <button type="button" onClick={start} disabled={busy} className={primaryCls}>
             {busy ? 'Waiting for your signature…' : 'Get your card'}
           </button>
-          <p className="text-center text-xs text-slate-400">You&apos;ll sign a message with your wallet (no gas) to open your card account.</p>
+          <p className="text-center text-xs text-slate-500">You&apos;ll sign a message with your wallet (no gas) to open your card account.</p>
         </div>
       )}
 
@@ -179,7 +179,7 @@ export function GetCardFlow({ initial, onActive }: { initial: CardState; onActiv
           <Head title="Add a new card" />
           <div className="grid grid-cols-2 rounded-2xl bg-slate-100 p-1 text-sm font-semibold">
             <span className="rounded-xl bg-white py-2.5 text-center shadow">Virtual</span>
-            <span className="py-2.5 text-center text-slate-400">Physical · Soon</span>
+            <span className="py-2.5 text-center text-slate-500">Physical · Soon</span>
           </div>
           <p className="text-center text-sm text-slate-500">1 virtual card per account</p>
           <div className="flex justify-center">
@@ -192,7 +192,7 @@ export function GetCardFlow({ initial, onActive }: { initial: CardState; onActiv
           <button type="button" onClick={chooseVirtual} className={primaryCls}>
             Select virtual card
           </button>
-          <p className="text-center text-[11px] text-slate-400">Issued by Immersve (Mastercard principal member) — test environment.</p>
+          <p className="text-center text-[11px] text-slate-500">Issued by Immersve (Mastercard principal member) — test environment.</p>
         </div>
       )}
 
@@ -248,13 +248,13 @@ export function GetCardFlow({ initial, onActive }: { initial: CardState; onActiv
           <label className="block">
             <span className="text-xs text-slate-500">Mobile number (with country code)</span>
             <input value={phone} onChange={(e) => setPhone(e.target.value)} inputMode="tel" placeholder="+1 555 123 4567" className={inputCls} />
-            {!state.needsPhone && <span className="text-[11px] text-slate-400">Optional: Immersve already has one.</span>}
+            {!state.needsPhone && <span className="text-[11px] text-slate-500">Optional: Immersve already has one.</span>}
           </label>
           <label className="block">
             <span className="text-xs text-slate-500">Card nickname (optional)</span>
             <input value={nickname} onChange={(e) => setNickname(e.target.value)} maxLength={20} placeholder="e.g. Online shopping" className={inputCls} />
           </label>
-          <p className="text-[11px] text-slate-400">The name on the card comes from your verified ID and can&apos;t be changed.</p>
+          <p className="text-[11px] text-slate-500">The name on the card comes from your verified ID and can&apos;t be changed.</p>
           <Err error={error} />
           <div className="flex gap-3">
             <button type="button" onClick={() => { setNickname(''); void create(''); }} disabled={busy} className={ghostCls}>
