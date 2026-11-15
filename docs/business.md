@@ -28,6 +28,7 @@ the providers' costs (for example, Coinflow's card fees), which are shown before
 | **Privy** | Email login and each user's embedded wallet |
 | **Coinflow** | Charges the card and settles USDC (onramp) |
 | **Mural Pay** | Converts USDC to pesos and pays via Bre-B (offramp). Simulated today |
+| **Immersve** | Issues the virtual Mastercard and verifies identity for it. Public sandbox today |
 | **Bre-B** | Colombia's instant payment system; the key identifies the recipient |
 | **Polygon** | The network where the USDC and the wallets live |
 
@@ -47,6 +48,13 @@ the providers' costs (for example, Coinflow's card fees), which are shown before
 4. The USDC leaves their wallet to the payments provider; the provider converts it to pesos and pays via Bre-B.
 5. The user sees the progress and, at the end, the receipt.
 
+### Getting and using the card (Card, testnet)
+1. On Home the user taps **Get your card**, signs a message with their wallet (no gas) and chooses a virtual card.
+2. The first time, they verify their identity on Immersve's own screen (ID + face scan, usually on the phone via a QR); the app never sees the document.
+3. They type their mobile number, optionally a nickname, and set a PIN (or later). The card is ready.
+4. Home shows the card with **Available to spend** = their USDC balance. In the Card section they can see and copy the card details, freeze it, change the PIN and see card transactions.
+5. Testnet only: **Test a payment** pretends a store charged the card; the user signs and the USDC leaves their wallet only if the card network approves. A test payment can be refunded once.
+
 ### Sending USDC to another user (Send → USDC)
 1. The user taps Send → USDC and types the recipient's email; the app confirms they have an account.
 2. They choose the amount (minimum 1 USDC, maximum 500 USDC per user in 24 h) and review: no fee, the app pays the gas.
@@ -64,6 +72,7 @@ To be defined with `/spec` (provider and local payment method to be confirmed).
 - **Fees:** paid by the user and shown before paying. The app adds no fee of its own.
 - **Destination:** the user's wallet is always decided by the server (the Privy one), never by the browser.
 - **Admin account (treasury):** can't add funds, send, receive transfers from users or use the faucet.
+- **Card:** one virtual card per user; not for the admin (treasury). Test payments: 0.01–100 USDC each, one at a time, testnet only. The card number, CVV and PIN are never stored by the app.
 - **Test faucet:** 0.01 USDC per request, maximum 1 USDC per user in 24 h (testnet only).
 - **Amounts:** USDC with 6 decimals and pesos in cents; never floating-point numbers.
 - **Language:** the app is in English only.

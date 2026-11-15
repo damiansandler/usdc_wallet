@@ -78,6 +78,8 @@ revoked at any time.
   A second intent before executing replaces the first (same nonce: the highest amount wins).
 - Balance: `GET /api/accounts/{id}/funding-sources` → `items[].balance`.
 - History: `GET /api/funding-sources/{id}/interactions`.
+- The list items carry `fundingChannelId` (seen in the spike), used to adopt an existing funding source.
+- Token refresh verified: `POST /auth/token` `{ refreshToken, clientApplicationId }` (with the `origin` header) → new `accessToken` and a **rotated** `refreshToken` (reusing the old one still worked once, but we never rely on it).
 
 ## Payment simulator — amounts in **USD cents** as strings
 - `POST /api/simulator/authorize` `{ transactionType: "purchase"|"refund", transactionAmount: "200",
