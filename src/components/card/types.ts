@@ -47,6 +47,15 @@ export function formatMoney(value: string | null) {
   return `${sign}${BigInt(whole).toLocaleString('en-US')}.${(frac + '00').slice(0, 2)}`;
 }
 
+/**
+ * Nombre del titular para mostrar. En el sandbox, Immersve reemplaza los datos del documento por un
+ * perfil inventado ("test_…"): ese nombre no significa nada, así que se muestra "Test cardholder".
+ */
+export function holderLabel(name: string | null | undefined): string {
+  if (!name?.trim()) return '—';
+  return /^test_/i.test(name.trim()) ? 'Test cardholder' : name;
+}
+
 /** "YYYYMM…" o "YYYY-MM…" → "MM/YY". */
 export function expiryLabel(raw: string) {
   const d = raw.replace(/\D/g, '');

@@ -8,7 +8,7 @@ import { withDomainType, type TypedData } from '../cash-out';
 import { CardArt } from './card-art';
 import { CardDrawer } from './card-drawer';
 import { GetCardFlow } from './get-card';
-import { formatMoney, type CardPayment, type CardState } from './types';
+import { formatMoney, holderLabel, type CardPayment, type CardState } from './types';
 
 /**
  * Sección Card (spec 004): sin tarjeta, el flujo de alta; con tarjeta, la tarjeta grande, "Your cards",
@@ -84,7 +84,7 @@ export function CardSection({ onMovement }: { onMovement: () => void }) {
           <span className="text-right">Status</span>
         </div>
         <button type="button" onClick={() => setDrawer(true)} className="grid w-full grid-cols-3 items-center border-t border-slate-100 py-3 text-left text-sm hover:bg-slate-50">
-          <span className="truncate">{card.holderName ?? '—'}</span>
+          <span className="truncate">{holderLabel(card.holderName)}</span>
           <span className="truncate">
             ••{card.last4} {card.nickname} <span className="ml-1 rounded-full bg-slate-100 px-2 py-0.5 text-[10px]">Virtual</span>
           </span>

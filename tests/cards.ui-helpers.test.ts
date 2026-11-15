@@ -1,6 +1,6 @@
 /** Funciones de formato de la UI de la tarjeta (src/components/card/types.ts). */
 import { describe, expect, it } from 'vitest';
-import { expiryLabel, firstName, formatMoney } from '@/components/card/types';
+import { expiryLabel, firstName, formatMoney, holderLabel } from '@/components/card/types';
 
 describe('card UI helpers', () => {
   it('formats money from text, truncating (never shows more than there is)', () => {
@@ -20,5 +20,11 @@ describe('card UI helpers', () => {
     expect(firstName('JUAN PEREZ', 'x@example.com')).toBe('Juan');
     expect(firstName(null, 'maria.gomez@example.com')).toBe('Maria');
     expect(firstName(null, '')).toBe('');
+  });
+
+  it('hides the sandbox random holder name', () => {
+    expect(holderLabel('test_RXhLJZwCJj PASSALL SiZcThPwcQ')).toBe('Test cardholder');
+    expect(holderLabel('JUAN PEREZ')).toBe('JUAN PEREZ');
+    expect(holderLabel(null)).toBe('—');
   });
 });

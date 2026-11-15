@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { ApiError, useApi } from '@/lib/api';
 import { CardArt } from './card-art';
 import { PinPad } from './pin-pad';
-import { expiryLabel, formatMoney, type CardState, type SecureDetails } from './types';
+import { expiryLabel, formatMoney, holderLabel, type CardState, type SecureDetails } from './types';
 
 const REVEAL_SECONDS = 60;
 
@@ -57,7 +57,7 @@ export function CardDrawer({ state, onClose, onChange }: { state: CardState; onC
       const res = await fetch(url, { cache: 'no-store' });
       if (!res.ok) throw new ApiError(res.status, 'Tap Show card details again.', {});
       const d = (await res.json()) as { pan: string; expiry: string; cvv2: string; embossedName?: string };
-      setDetails({ pan: String(d.pan), expiry: expiryLabel(String(d.expiry)), cvv: String(d.cvv2), name: d.embossedName ?? null });
+      setDetails({ pan: String(d.pan), expiry: expiryLabel(String(d.expiry)), cvv: String(d.cvv2), name: d.embossedName ? holderLabel(d.embossedName) : null });
       setNow(Date.now());
       setUntil(Date.now() + REVEAL_SECONDS * 1000);
     });
@@ -119,7 +119,7 @@ export function CardDrawer({ state, onClose, onChange }: { state: CardState; onC
         </button>
 
         <div className="border-t border-slate-100 pt-3">
-          <p className="text-sm font-semibold">{card.holderName ?? '—'}</p>
+          <p className="text-sm font-semibold">{holderLabel(card.holderName)}</p>
           <button type="button" onClick={toggleAddress} className="flex w-full justify-between border-b border-slate-100 py-3 text-sm">
             <span>Billing address</span>
             <span aria-hidden>{address !== undefined ? '⌃' : '⌄'}</span>
