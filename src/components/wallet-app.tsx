@@ -9,6 +9,7 @@ import { ApiError, useApi, type FaucetStatus } from '@/lib/api';
 import { useDialog } from '@/lib/use-dialog';
 import { AddFundsSheet } from './add-funds';
 import { SendSheet } from './send';
+import { WithdrawMxSheet } from './withdraw-mx';
 import { SignInScreen } from './sign-in';
 import { APP_NAME } from '@/lib/brand';
 import { CardSection } from './card/card-section';
@@ -110,7 +111,7 @@ function AppShell({ view, address, email, onLogout }: { view: AppView; address: 
   const [syncing, setSyncing] = useState(false);
   const [faucet, setFaucet] = useState<FaucetStatus | null>(null);
   const [faucetError, setFaucetError] = useState<string | null>(null);
-  const [sheet, setSheet] = useState<'add' | 'send' | 'wallet' | null>(null);
+  const [sheet, setSheet] = useState<'add' | 'send' | 'withdraw' | 'wallet' | null>(null);
   /** Se incrementa para recargar los movimientos después de un cambio. */
   const [activityKey, setActivityKey] = useState(0);
   const isAdmin = !!faucet?.isAdmin;
@@ -236,6 +237,7 @@ function AppShell({ view, address, email, onLogout }: { view: AppView; address: 
               onSync={() => sync(true)}
               onDeposit={() => setSheet('add')}
               onSend={() => setSheet('send')}
+              onWithdraw={() => setSheet('withdraw')}
               onReceive={() => setSheet('wallet')}
             />
             {canTransact ? (
@@ -318,6 +320,15 @@ function AppShell({ view, address, email, onLogout }: { view: AppView; address: 
           }}
         />
       )}
+      {sheet === 'withdraw' && (
+        <WithdrawMxSheet
+          balance={balance}
+          onClose={() => {
+            setSheet(null);
+            afterMovement();
+          }}
+        />
+      )}
       {sheet === 'send' && (
         <SendSheet
           balance={balance}
@@ -344,6 +355,7 @@ function BalanceCard(props: {
   onSync: () => void;
   onDeposit: () => void;
   onSend: () => void;
+  onWithdraw: () => void;
   onReceive: () => void;
 }) {
   const disabledTitle = 'The treasury account cannot deposit or send';
@@ -388,6 +400,12 @@ function BalanceCard(props: {
           <ActionButton label="Send" onClick={props.onSend} disabled={!props.canTransact} title={props.canTransact ? 'Send cash to Colombia or USDC to another user' : disabledTitle}>
             <ArrowUpRight className="w-5 h-5" />
           </ActionButton>
+          {/* Retirar es solo para usuarios: la tesorería (admin) no lo ve. */}
+          {!props.isAdmin && (
+            <ActionButton label="Withdraw" onClick={props.onWithdraw} disabled={!props.canTransact} title="Withdraw to your own card in Mexico">
+              <ArrowDown className="w-5 h-5 rotate-180" />
+            </ActionButton>
+          )}
           <ActionButton label="Receive" onClick={props.onReceive} title="Show your wallet address">
             <QrIcon className="w-5 h-5" />
           </ActionButton>

@@ -15,6 +15,9 @@ import { transferActivityFor } from './transfers/activity';
 import { transferDeps } from './transfers/deps';
 import { cardActivityFor } from './cards/activity';
 import { logEvent } from './logs';
+import { mxWithdrawalDeps } from './mx-withdrawals/deps';
+import { ASSUMED_PAID_TESTNET, listUserMxWithdrawals } from './mx-withdrawals/flow';
+import type { MxWithdrawal } from './mx-withdrawals/store';
 
 /**
  * Movimientos de la wallet, desde el punto de vista de quien la mira:
@@ -55,6 +58,14 @@ const PURCHASE_NOTE: Partial<Record<Purchase['status'], string>> = {
   refunded: ' · refunded',
   charged_back: ' · charged back',
 };
+
+function mxStatus(w: MxWithdrawal): ActivityItem['status'] {
+  if (w.status === 'completed') return 'delivered';
+  if (w.status === 'failed' || w.status === 'refunded' || w.status === 'cancelled') return 'failed';
+  return 'processing';
+}
+
+const MX_NOTE: Partial<Record<MxWithdrawal['status'], string>> = { on_hold: ' · in review', refunded: ' · refunded' };
 
 function withdrawalStatus(w: Withdrawal): ActivityItem['status'] {
   if (w.status === 'completed') return w.sandbox ? 'sent_sandbox' : 'delivered';
@@ -109,6 +120,19 @@ export async function activityFor(user: SessionUser, limit: number): Promise<Act
           return [] as ActivityItem[];
         })),
       );
+      // Retiros a México: solo los que sacaron USDC de la wallet (sin Transak configurado no rompe nada).
+      const mx = await listUserMxWithdrawals(user.id, mxWithdrawalDeps(), limit).catch(() => [] as MxWithdrawal[]);
+      for (const w of mx) {
+        items.push({
+          id: `mx_${w.id}`,
+          type: 'transfer',
+          amountUsdc: fmtUsdc(w.amount),
+          status: mxStatus(w),
+          description: `Withdrawal · Mexico${w.cardLast4 ? ` · card •••• ${w.cardLast4}` : ''}${MX_NOTE[w.status] ?? ''}${w.providerStatus === ASSUMED_PAID_TESTNET ? ' · testnet' : ''}`,
+          txHash: w.depositTxHash,
+          createdAt: w.createdAt,
+        });
+      }
       for (const w of withdrawals) {
         if (!w.depositTxHash) continue; // nunca salió de la wallet (sin firmar o rechazado antes)
         items.push({

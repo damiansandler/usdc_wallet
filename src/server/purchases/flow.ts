@@ -1,4 +1,5 @@
 import 'server-only';
+import { config } from '@/server/config';
 import { randomUUID, timingSafeEqual } from 'node:crypto';
 import { parseUnits, type Address, type Hash } from 'viem';
 import { USDC_DECIMALS } from '@/lib/usdc';
@@ -100,6 +101,9 @@ export function parseAmount(amountUsdc: string) {
   if (!/^\d+(\.\d{1,2})?$/.test(s)) throw new PurchaseError('invalid_amount', 'Enter an amount with up to 2 decimals');
   const amount = parseUnits(s, USDC_DECIMALS);
   if (amount < parseUnits(MIN_USDC, USDC_DECIMALS)) throw new PurchaseError('invalid_amount', `The minimum is ${MIN_USDC} USDC`);
+  // Se frena antes de abrir Coinflow: un monto que Coinflow rechaza no tiene que reservar cupo.
+  const { maxPerPurchase } = config.purchases();
+  if (amount > maxPerPurchase) throw new PurchaseError('invalid_amount', `The maximum per purchase is ${fmtUsdc(maxPerPurchase)} USDC`);
   // 1 centavo = 10^4 unidades de USDC (6 decimales).
   return { amount, cents: Number(amount / 10_000n) };
 }
@@ -153,6 +157,7 @@ export async function quotePurchase(user: SessionUser, amountUsdc: string, deps:
     fees: publicFees(fees),
     totalUsd: fmtUsd(t.totalCents),
     remainingTodayUsdc: fmtUsdc(remaining),
+    maxPerPurchaseUsdc: fmtUsdc(config.purchases().maxPerPurchase),
   };
 }
 

@@ -15,6 +15,7 @@ see the ADRs in [docs/adr/](docs/adr/). For setup, see the [README](README.md).
  Card: wallet login, card details (direct ──►  card flow, mirror, test payments      ◄──►  Immersve (public sandbox)
  from Immersve to the browser)
                                                cash-out flow (simulated Mural)        ◄──►  Mural (simulated)
+ Transak iframe (login, KYC, card)        ──►  Mexico withdrawal flow                ◄──►  Transak (staging)
                                                treasury: signs & broadcasts, pays gas ──►  Polygon Amoy (RPC fallback)
                                                Postgres: state, locks, idempotency
 ```
@@ -47,6 +48,7 @@ Users only hold USDC; they never have POL to pay gas. The treasury pays it in tw
 | Purchase forward | Treasury → user | Treasury sends a normal `transfer` | Treasury |
 | Cash-out deposit | User → provider deposit address | User signs an EIP-3009 authorization, treasury broadcasts it | Treasury |
 | USDC transfer | User → another user | User signs an EIP-3009 authorization, treasury broadcasts it | Treasury |
+| Mexico withdrawal | User → Transak (testnet: user → treasury, then treasury → Transak in TRNSK) | User signs an EIP-3009 authorization, treasury broadcasts it; testnet bridge sends TRNSK | Treasury |
 
 **How EIP-3009 works here.** Circle's USDC contract has `transferWithAuthorization`:
 1. The server builds an authorization: `from` (the user's Privy wallet), `to` (decided by the
@@ -127,6 +129,18 @@ against the chain on every faucet/admin read.
 3. When the provider balance went up by the amount (vs. `providerBalanceBefore`), execute the
    payout. States advance every time the cash-out is queried, under a per-cash-out lock.
 
+### Withdraw → Mexico — [spec](specs/003-cash-out-mexico-transak/spec.md), [ADR 0010](docs/adr/0010-transak-for-withdrawals-to-mexico.md), [ADR 0011](docs/adr/0011-testnet-bridge-to-transak-test-token.md)
+1. Validate the amount (min 20, balance, 200 per 24 h), one withdrawal at a time (unique index),
+   the treasury's POL (and TRNSK on testnet), reserve → `created`. Create Transak's single-use
+   widget session with the amount locked and the user's details (passed through, never stored).
+2. The user completes Transak's iframe (email code, KYC, card). The iframe tells the browser the
+   order id; the server reads the order from Transak and checks SELL, amount, USDC, Polygon, MXN,
+   `partnerOrderId` and status → `awaiting_signature` with the EIP-3009 authorization (to Transak's
+   deposit address; testnet: to the treasury).
+3. The user signs; the order is re-read; hash stored, treasury broadcasts → `sending`.
+4. Reconciled on read: deposit confirmed → (testnet: treasury sends TRNSK once, hash stored first,
+   order re-read) → `processing` → Transak status → `completed` / `on_hold` / `failed` / `refunded`.
+
 ### USDC transfer (Send → USDC) — [spec](specs/002-send-usdc/spec.md), [ADR 0004](docs/adr/0004-usdc-transfers-only-to-registered-users-by-email.md)
 1. Look up the recipient by email in Privy (server). Reject self, admin, unregistered, `0x…`.
 2. Check minimum, balance and the 24 h maximum, and reserve the transfer in one transaction
@@ -178,9 +192,10 @@ src/server/         server only
   activity.ts       "Last transactions" for each viewer
   purchases/        Add funds flow (+ onramp/coinflow/ adapter)
   withdrawals/      cash-out flow, EIP-3009 helpers, PDF receipt
-  offramp/          Mural adapter and simulator
+  offramp/          Mural adapter and simulator; Transak adapter (offramp/transak/)
   transfers/        USDC transfers between users
   cards/            virtual card: login/session, onboarding, mirror and test payments (+ immersve/ adapter)
+  mx-withdrawals/   Withdraw → Mexico flow (+ offramp/transak/ adapter)
 db/migrations/      schema
 tests/              Vitest (fake providers and chain; tests/live/ only with LIVE=1)
 specs/              one folder per feature: spec, tasks, build decisions, prototype

@@ -15,7 +15,7 @@ import {
 
 type Fees = { card: string; chargebackProtection: string; gas: string; network: string; fx: string; total: string };
 
-type Quote = { amountUsdc: string; fees: Fees; totalUsd: string; remainingTodayUsdc: string };
+type Quote = { amountUsdc: string; fees: Fees; totalUsd: string; remainingTodayUsdc: string; maxPerPurchaseUsdc?: string };
 
 type PurchaseStatus =
   | 'created'
@@ -55,6 +55,8 @@ export function AddFundsSheet({ onClose }: { onClose: () => void }) {
   const [step, setStep] = useState<Step>('amount');
   const [amount, setAmount] = useState('');
   const [remaining, setRemaining] = useState<string | null>(null);
+  /** Máximo por compra (lo informa el servidor; Coinflow sandbox no acepta más de 100). */
+  const [maxPer, setMaxPer] = useState<string | null>(null);
   const [quote, setQuote] = useState<Quote | null>(null);
   /** Error de la última cotización, con el monto al que corresponde. */
   const [quoteError, setQuoteError] = useState<{ amount: string; message: string } | null>(null);
@@ -65,25 +67,31 @@ export function AddFundsSheet({ onClose }: { onClose: () => void }) {
 
   const value = amount.trim();
   const amountValid = /^\d+(\.\d{1,2})?$/.test(value) && Number(value) >= MIN;
-  const overLimit = amountValid && remaining !== null && Number(value) > Number(remaining);
+  const overMax = amountValid && maxPer !== null && Number(value) > Number(maxPer);
+  const overLimit = amountValid && !overMax && remaining !== null && Number(value) > Number(remaining);
   const amountError = !value
     ? null
     : !/^\d*(\.\d{0,2})?$/.test(value)
       ? 'Use up to 2 decimals'
       : Number(value) < MIN
         ? `The minimum is ${MIN} USDC`
-        : overLimit
+        : overMax
+          ? `The maximum per purchase is ${maxPer} USDC`
+          : overLimit
           ? `You can add up to ${remaining} USDC more today`
           : null;
   // La cotización vale solo si es del monto que se ve ahora.
   const quoteReady = !!quote && amountValid && Number(quote.amountUsdc) === Number(value);
   const currentQuoteError = quoteError && quoteError.amount === value ? quoteError.message : null;
-  const quoting = amountValid && !overLimit && !quoteReady && !currentQuoteError;
+  const quoting = amountValid && !overLimit && !overMax && !quoteReady && !currentQuoteError;
 
   // Cupo restante del día (la cotización mínima lo informa).
   useEffect(() => {
     api<Quote>('/api/purchases/quote', { method: 'POST', body: JSON.stringify({ amountUsdc: String(MIN) }) })
-      .then((q) => setRemaining(q.remainingTodayUsdc))
+      .then((q) => {
+        setRemaining(q.remainingTodayUsdc);
+        if (q.maxPerPurchaseUsdc) setMaxPer(q.maxPerPurchaseUsdc);
+      })
       .catch((e: unknown) => {
         if (e instanceof ApiError && e.body.code === 'limit') setRemaining('0');
       });
@@ -91,7 +99,7 @@ export function AddFundsSheet({ onClose }: { onClose: () => void }) {
 
   // Fees al instante: se cotiza un momento después de que el usuario deja de escribir.
   useEffect(() => {
-    if (step !== 'amount' || !amountValid || overLimit) return;
+    if (step !== 'amount' || !amountValid || overLimit || overMax) return;
     let cancelled = false;
     const id = setTimeout(async () => {
       try {
@@ -107,7 +115,7 @@ export function AddFundsSheet({ onClose }: { onClose: () => void }) {
       cancelled = true;
       clearTimeout(id);
     };
-  }, [api, step, value, amountValid, overLimit]);
+  }, [api, step, value, amountValid, overLimit, overMax]);
 
   async function startPayment() {
     setBusy('Opening secure checkout');
@@ -246,7 +254,7 @@ export function AddFundsSheet({ onClose }: { onClose: () => void }) {
                   </div>
                 </div>
                 <div className="border-t border-slate-100 px-5">
-                  {amountValid && !overLimit ? (
+                  {amountValid && !overLimit && !overMax ? (
                     <FeesSummary quote={quoteReady ? quote : null} loading={quoting} error={currentQuoteError} />
                   ) : (
                     <p className="py-5 text-center text-xs text-slate-500">Enter an amount to see the fees</p>
@@ -277,7 +285,7 @@ export function AddFundsSheet({ onClose }: { onClose: () => void }) {
         <footer className="px-5 pt-3 pb-safe border-t border-slate-200/70 bg-slate-50 lg:border-0 lg:bg-transparent lg:pt-2 lg:pb-12 lg:px-[max(2.5rem,calc((100%-600px)/2))]">
           {step === 'amount' && (
             <div className="flex flex-col gap-2.5">
-              <PrimaryButton onClick={startPayment} disabled={!quoteReady || quoting || overLimit || !!busy}>
+              <PrimaryButton onClick={startPayment} disabled={!quoteReady || quoting || overLimit || overMax || !!busy}>
                 {quoteReady ? `Pay $${quote!.totalUsd}` : 'Continue'}
               </PrimaryButton>
               <div className="flex items-center justify-center gap-1.5 pb-1 text-[11px] font-medium text-slate-500">

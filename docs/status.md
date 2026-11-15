@@ -1,6 +1,6 @@
 # Project status and pending work
 
-Last updated: 2026-11-13. Read this when starting a new session.
+Last updated: 2026-11-14. Read this when starting a new session.
 
 ## What exists today (online)
 - **URL:** https://usdcwallet-testnet.up.railway.app (Railway, `main` branch; every push to `main` is published automatically and applies the migrations in `db/migrations/` on startup).
@@ -20,6 +20,7 @@ Last updated: 2026-11-13. Read this when starting a new session.
 | **Send → USDC**: transfer to another registered user by email (treasury pays the gas, min. 1 / max. 500 USDC in 24 h) | ✅ published and tested with two real accounts on Amoy |
 | New users get their wallet created even if the code sign-in doesn't create it | ✅ |
 | Test faucet (0.01 USDC, max. 1/day) and treasury `/admin` | ✅ |
+| **Withdraw → Mexico** (spec 003): sell USDC for MXN to the user's own debit card via Transak's iframe; min 20 / max 200 USDC in 24 h; testnet bridge to TRNSK (ADR 0011) | ⚠️ built on `build/withdraw-mexico`; adapter tested against Transak staging (quote, widget URL), end-to-end not run yet |
 | Send and Add funds flows wide on desktop (600px column, side menu visible) | ✅ |
 | **Virtual card** (spec 004): Immersve public sandbox, wallet login, Immersve ID check, one Mastercard per user, PIN, freeze, card details with Copy, card balance = USDC balance (testnet mirror), test payments and refunds | ⚠️ built on `build/virtual-card`; server tested against fakes and verified live in the sandbox spike (2026-11-14); the UI not yet clicked through by a person |
 
@@ -42,7 +43,9 @@ Last updated: 2026-11-13. Read this when starting a new session.
 ### Next (defined by the PM)
 - **Virtual card:** first run-through by the PM (see "How to test it" in the build summary); ask Immersve for a **private sandbox** and for **approval-based (non-custodial) funding on Polygon** (or Base) — today the card balance is a testnet mirror that can't go to production (ADR 0013).
 - **"Send pays with card":** if the balance isn't enough when sending, pay the difference with a card. It was out of scope for Add funds; start with `/spec`.
-- **Send to Mexico**: doesn't exist yet (shows as *Soon* in Send → Cash); provider and method still to define.
+- **Withdraw → Mexico, first staging run:** see the open questions in `docs/providers/transak.md` (TRNSK from the treasury, MXN card payouts in staging, KYC for a Mexican user). Before: Transak partner fee to 0%, TRNSK in the treasury, the `TRANSAK_*` / `WITHDRAW_*` variables in `.env.local` (and `.env.example`).
+- **Withdraw → Mexico on Railway:** Transak wants whitelisted static egress IPs and the referrer domain; Railway needs a static IP. Ask Transak support.
+- **Send to Mexico (pay someone else):** still *Soon* in Send → Cash. Neither Transak nor MoonPay pays third parties in MXN; MoonPay Enterprise plans SPEI for Q4 2026.
 - **Send → USDC, pending:** edit the limits from `/admin` (today they are only shown), email notifications to the recipient, inviting people without an account, sending to external addresses (decided: not for now).
 
 Product vision, actors, rules and open questions: `docs/business.md`.

@@ -11,12 +11,14 @@ is at stake, but the steps are the ones a production version would need.
 | [purchase-delayed.md](purchase-delayed.md) | An Add funds purchase shows *Delayed* |
 | [card-refund-stuck.md](card-refund-stuck.md) | A card test refund stays *Refunding…*; `refund_tx_missing` in `logs/cards.jsonl` |
 | [immersve-sandbox-unavailable.md](immersve-sandbox-unavailable.md) | Every card screen says *The card service is unavailable* |
+| [mx-withdrawal-stuck-or-failed.md](mx-withdrawal-stuck-or-failed.md) | A Mexico withdrawal is slow, failed after the deposit, or was refunded |
 
 ## Where to look
 - **Database (Railway):** project → `Postgres` service → *Data* tab (or `railway connect Postgres`).
   Tables: `drips`, `purchases`, `coinflow_webhook_events`, `withdrawals` (detail in the `data`
-  JSONB column), `transfers`, `settings`, `sim_mural_kv`, `card_accounts` (tokens encrypted), `card_payments`.
+  JSONB column), `transfers`, `mx_withdrawals`, `settings`, `sim_mural_kv`, `card_accounts` (tokens encrypted), `card_payments`.
 - **App logs (Railway):** `usdc_wallet` service → *Deployments* → *View logs*.
-- **Provider calls:** `logs/coinflow.jsonl` (local) — every Coinflow request and webhook;
-  `logs/immersve.jsonl` — every Immersve call (no tokens or card data); `logs/cards.jsonl` — card events.
+- **Provider calls:** `logs/coinflow.jsonl` and `logs/transak.jsonl` (local) — every Coinflow / Transak request;
+  `logs/immersve.jsonl` — every Immersve call (no tokens or card data); `logs/cards.jsonl` — card events;
+  `logs/mx-withdrawals.jsonl` for treasury alerts of Mexico withdrawals.
 - **Chain:** https://amoy.polygonscan.com — search the transaction hash or the wallet.
