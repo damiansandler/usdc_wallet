@@ -217,7 +217,7 @@ export async function insertPayment(db: Pick<PoolClient, 'query'>, p: CardPaymen
 }
 
 export async function getPayment(id: string): Promise<CardPayment | null> {
-  if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) return null;
   const [row] = await query<PaymentRow>(`SELECT * FROM card_payments WHERE id = $1`, [id]);
   return row ? toPayment(row) : null;
 }

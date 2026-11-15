@@ -172,7 +172,9 @@ async function requireCard(user: CardUser, deps: CardDeps) {
 
 export async function setNickname(user: CardUser, raw: string, deps: CardDeps): Promise<CardState> {
   const nickname = parseNickname(raw);
-  await requireCard(user, deps);
+  const { token, account } = await requireCard(user, deps);
+  // Si Immersve no responde no se guarda nada: el usuario ve el error y el apodo sigue igual.
+  await guard(() => deps.provider.getCard(token, account.cardId));
   await updateAccount(user.id, { nickname }, deps.now());
   return getCardState(user, deps);
 }

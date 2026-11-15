@@ -146,6 +146,11 @@ describe('card management routes (criteria 7, 8, 9)', () => {
   it('Immersve down answers 503 card_unavailable (criterion 14)', async () => {
     await activeCard();
     holder.state.down = true;
+    const nick = await card.PATCH(req('PATCH', { nickname: 'Changed' }));
+    expect(nick.status).toBe(503);
+    holder.state.down = false;
+    expect((await (await card.GET(req('GET'))).json()).state.card.nickname).toBe('Online');
+    holder.state.down = true;
     const r = await card.GET(req('GET'));
     expect(r.status).toBe(503);
     expect(await r.json()).toMatchObject({ code: 'card_unavailable', error: expect.stringContaining('Nothing was charged or moved') });
@@ -188,6 +193,7 @@ describe('test payments (criteria 10, 12, 13)', () => {
     expect((await submit.POST(req('POST', { signature: 'nope' }), ctx(randomUUID()))).status).toBe(400);
     expect((await submit.POST(req('POST', { signature: '0x1234' }), ctx(randomUUID()))).status).toBe(404);
     expect((await refund.POST(req('POST'), ctx('not-a-uuid'))).status).toBe(404);
+    expect((await refund.POST(req('POST'), ctx('-'.repeat(36)))).status).toBe(404);
     holder.deps.mirrorEnabled = () => false;
     expect((await payments.POST(req('POST', { merchant: 'X', amountUsdc: '1', idempotencyKey: 'off' }))).status).toBe(404);
   });
