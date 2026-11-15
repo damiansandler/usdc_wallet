@@ -12,6 +12,7 @@ import { SignInScreen } from './sign-in';
 import { APP_NAME } from '@/lib/brand';
 import { CardSection } from './card/card-section';
 import { CardWidget } from './card/card-widget';
+import { BorrowWidget } from './card/borrow-widget';
 
 const EXPLORER = 'https://amoy.polygonscan.com';
 
@@ -237,10 +238,13 @@ function AppShell({ view, address, email, onLogout }: { view: AppView; address: 
               onReceive={() => setSheet('wallet')}
             />
             {canTransact ? (
-              <div className="grid gap-5 lg:grid-cols-2">
-                <CardWidget refreshKey={activityKey} />
+              <>
+                <div className="grid gap-5 lg:grid-cols-2">
+                  <CardWidget refreshKey={activityKey} />
+                  <BorrowWidget />
+                </div>
                 <TransactionList title="Last transactions" limit={3} refreshKey={activityKey} viewAllHref="/transactions" />
-              </div>
+              </>
             ) : (
               <TransactionList title="Last transactions" limit={3} refreshKey={activityKey} viewAllHref="/transactions" />
             )}
