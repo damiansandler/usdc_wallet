@@ -218,6 +218,10 @@ describe('manage the card (criteria 7, 8, 9, 17)', () => {
     const refused = (await setPin(s.user, '1963', s.deps).catch((e: unknown) => e)) as CardError;
     expect(refused.code).toBe('invalid_pin');
     expect(refused.message).toMatch(/birth|phone/i);
+    // El sandbox real rechaza con 403 INVALID_PIN_FORMAT: es un PIN no permitido, no un servicio caído.
+    const formatRefused = (await setPin(s.user, '4826', s.deps).catch((e: unknown) => e)) as CardError;
+    expect(formatRefused.code).toBe('invalid_pin');
+    expect(formatRefused.httpStatus).toBe(400);
     expect(s.state.pins).toEqual([]);
     expect((await setPin(s.user, '2580', s.deps)).card?.pinSet).toBe(true);
     expect(s.state.pins).toEqual(['2580']);

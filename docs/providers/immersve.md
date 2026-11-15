@@ -63,7 +63,7 @@ revoked at any time.
 | Feature | Call | Result |
 |---|---|---|
 | Show details | `POST /api/cards/{id}/pan-token` → `{ callbackUrl }`; `GET callbackUrl` → `{ pan, expiry, cvv2, embossedName }` | ✅ `callbackUrl` single-use, ~60 s; host sends `access-control-allow-origin: *`, so the **browser** can fetch it |
-| Set PIN | `POST /api/cards/{id}/set-pin` `{ newPin }` | ✅ (~2.8 s). Rules: 4 digits, not 0000…9999, not birth-date patterns, not PAN last 4, not phone digits |
+| Set PIN | `POST /api/cards/{id}/set-pin` `{ newPin }` | ✅ (~2.8 s). Rules: 4 digits, not 0000…9999, not birth-date patterns, not PAN last 4, not phone digits; a refused PIN comes back as `403 INVALID_PIN_FORMAT` (seen 2026-11-15) |
 | Freeze / unfreeze | `POST /api/cards/{id}/freeze` / `unfreeze` with body `{}` | ✅ `isBlocked` true/false; `status` stays `active`. `unfreeze` with no body → `400` |
 | Transactions | `GET /api/accounts/{id}/transactions?limit=` | ✅ items with `status`, amount, currency |
 | Billing address | `GET /api/accounts/{id}/residential-addresses` | *unverified* |

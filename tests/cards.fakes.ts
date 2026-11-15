@@ -123,6 +123,8 @@ export function fakeProvider(clock: { now: () => number }) {
     async setPin(_t, _c, pin) {
       check();
       if (pin === '1963') throw new CardProviderError(400, 'INVALID_REQUEST_INPUT');
+      // Lo que responde el sandbox real a un PIN que rompe sus reglas (visto el 2026-11-15).
+      if (pin === '4826') throw new CardProviderError(403, 'INVALID_PIN_FORMAT');
       state.pins.push(pin);
     },
     async setFrozen(_t, _c, frozen) {
