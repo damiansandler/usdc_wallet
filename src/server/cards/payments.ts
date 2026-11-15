@@ -38,6 +38,10 @@ const MERCHANT_MAX = 40;
 const MIN_VALIDITY_MS = 60 * 1000;
 // Margen por relojes y bloques antes de dar por descartada una autorización vencida.
 const DROP_MARGIN_MS = 2 * 60 * 1000;
+// Una devolución cuya transacción no aparece en la red después de este tiempo se reporta para revisión.
+const STUCK_REFUND_MS = 30 * 60 * 1000;
+// Errores de validación del nodo: la transacción no entró a ningún mempool.
+const DETERMINISTIC_REJECTION = /insufficient funds|intrinsic gas|exceeds block gas limit|execution reverted|invalid signature|invalid sender/i;
 
 const lockKey = (userId: string) => `card:${userId}`;
 const fmt = (units: bigint) => formatUnits(units, USDC_DECIMALS);
@@ -110,6 +114,8 @@ export async function startPayment(user: CardUser, input: { merchant: string; am
 
   let spendable: bigint;
   try {
+    // Un pago anterior ya cobrado en la red pero todavía `collecting` en la base se restaría dos veces.
+    await withAdvisoryTryLock(lockKey(user.id), () => reconcileLocked(user, deps));
     spendable = await spendableUnits(user, deps);
   } catch {
     throw new CardError('card_unavailable', 'Could not check your balance. Try again.', 503);
@@ -166,6 +172,9 @@ export async function startPayment(user: CardUser, input: { merchant: string; am
  */
 export async function submitPayment(user: CardUser, id: string, signature: Hex, deps: CardDeps): Promise<CardPayment> {
   return withAdvisoryLock(lockKey(user.id), async () => {
+    await ownPayment(user, id);
+    // Pagos anteriores al día antes de calcular el saldo (un cobro ya confirmado no se resta dos veces).
+    await reconcileLocked(user, deps);
     const p = await ownPayment(user, id);
     if (p.status !== 'created') return advanceLocked(p, deps);
 
@@ -196,6 +205,8 @@ export async function submitPayment(user: CardUser, id: string, signature: Hex, 
 
     // La tarjeta tiene que tener exactamente el saldo de la wallet antes de pedir el pago.
     await guard(() => syncLocked(user, account, token, deps));
+    // Leer la tarjeta no mueve saldo: si falla, el pago sigue `created` y se puede reintentar.
+    const card = await guard(() => deps.provider.readFullCard(token, account.cardId!));
 
     // Desde acá el resultado de Immersve puede quedar incierto: el pago pasa a `signed` primero.
     const signed = await transitionPayment(p.id, { status: 'created' }, { status: 'signed', signature }, deps.now());
@@ -203,7 +214,6 @@ export async function submitPayment(user: CardUser, id: string, signature: Hex, 
 
     let result: Awaited<ReturnType<CardDeps['provider']['charge']>>;
     try {
-      const card = await deps.provider.readFullCard(token, account.cardId!);
       result = await deps.provider.charge(token, 'purchase', p.amount, card);
     } catch (e) {
       if (e instanceof CardProviderError) {
@@ -232,8 +242,14 @@ async function broadcastLocked(p: CardPayment, deps: CardDeps): Promise<CardPaym
   } catch (e) {
     await logEvent('cards', { event: 'collect_broadcast_failed', payment: p.id, error: e instanceof Error ? e.message : String(e) });
   }
-  // broadcast, unknown o rechazado: se decide contra la red, nunca por una demora.
-  return advanceLocked((await getPayment(p.id))!, deps);
+  const after = (await getPayment(p.id))!;
+  // No salió (sin hash): queda aprobado y se reintenta una vez por consulta; al vencer pasa a not_collected.
+  if (after.status === 'approved') {
+    await logEvent('cards', { event: 'collect_not_broadcast', payment: p.id });
+    return after;
+  }
+  // Transmitido o en duda: se decide contra la red, nunca por una demora.
+  return advanceLocked(after, deps);
 }
 
 // --------------------------------------------------------------------------- devoluciones
@@ -252,11 +268,12 @@ export async function refundPayment(user: CardUser, id: string, deps: CardDeps):
     if (!session?.account.cardId) throw new CardError('login_required', 'Sign in to the card service again', 409);
     const { token, account } = session;
 
+    // Leer la tarjeta no mueve saldo: si falla, la devolución no empezó y se puede reintentar.
+    const card = await guard(() => deps.provider.readFullCard(token, account.cardId!));
     const requested = await transitionPayment(p.id, { status: 'collected', refundStatus: null }, { refundStatus: 'refund_requested' }, deps.now());
     if (!requested) return (await getPayment(p.id))!;
     let result: Awaited<ReturnType<CardDeps['provider']['charge']>>;
     try {
-      const card = await deps.provider.readFullCard(token, account.cardId!);
       result = await deps.provider.charge(token, 'refund', p.amount, card);
     } catch (e) {
       if (e instanceof CardProviderError) {
@@ -335,6 +352,11 @@ async function advanceRefund(p: CardPayment, deps: CardDeps): Promise<CardPaymen
       if (!saved) throw new Error(`Refund of ${p.id} already has a transfer`);
     }).catch((e: unknown) => ({ state: 'rejected' as const, hash: null, error: e instanceof Error ? e.message : String(e) }));
     if (result.state === 'rejected' && !result.hash) return (await getPayment(p.id))!;
+    if (result.state === 'rejected' && result.hash && DETERMINISTIC_REJECTION.test(result.error)) {
+      // El nodo la rechazó al validarla: no entró a la red. Se libera para volver a enviar.
+      await logEvent('cards', { event: 'refund_rejected', payment: p.id, error: result.error });
+      return (await transitionPayment(p.id, { refundStatus: 'refunding' }, { refundTxHash: null }, now)) ?? (await getPayment(p.id))!;
+    }
     p = (await getPayment(p.id))!;
   }
   if (!p.refundTxHash) return p;
@@ -348,6 +370,11 @@ async function advanceRefund(p: CardPayment, deps: CardDeps): Promise<CardPaymen
   if (state === 'reverted') {
     // No se movió nada: se libera para volver a enviar en la próxima consulta.
     return (await transitionPayment(p.id, { refundStatus: 'refunding' }, { refundTxHash: null }, now)) ?? (await getPayment(p.id))!;
+  }
+  if (state === 'not_found' && now - p.updatedAt > STUCK_REFUND_MS) {
+    // Nunca se reenvía a ciegas (el envío original podría minarse y pagar dos veces): se avisa en el log
+    // para revisarlo a mano (docs/runbooks/card-refund-stuck.md).
+    await logEvent('cards', { event: 'refund_tx_missing', payment: p.id, txHash: p.refundTxHash });
   }
   return p;
 }

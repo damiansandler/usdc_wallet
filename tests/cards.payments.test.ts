@@ -7,6 +7,7 @@ import type { Hex } from 'viem';
 import { completeLogin, createCard, getCardState, setFrozen, startLogin } from '@/server/cards/flow';
 import { listCardPayments, refundPayment, startPayment, submitPayment } from '@/server/cards/payments';
 import { cardActivityFor } from '@/server/cards/activity';
+import { activityFor } from '@/server/activity';
 import type { CardDeps } from '@/server/cards/session';
 import { getPayment } from '@/server/cards/store';
 import { fakeChain, fakeProvider, newUser, TREASURY } from './cards.fakes';
@@ -270,5 +271,87 @@ describe('refund (criteria 12, 13)', () => {
     await submitPayment(s.user, payment.id, signature, s.deps);
     const other = newUser('x@example.com');
     await expect(refundPayment(other.user, payment.id, s.deps)).rejects.toMatchObject({ code: 'not_found', httpStatus: 404 });
+  });
+});
+
+describe('review fixes (T3)', () => {
+  it('approved but the USDC transfer cannot even be prepared: one attempt per read, then not collected', async () => {
+    const s = await setup();
+    s.chain.mode = 'prepare_rejected'; // p. ej. el usuario movió su USDC antes del cobro
+    const { payment, signature } = await pay(s, '2.00');
+    const done = await submitPayment(s.user, payment.id, signature, s.deps);
+    expect(done.status).toBe('approved');
+    expect(s.chain.attempts).toBe(1);
+    await getCardState(s.user, s.deps);
+    expect(s.chain.attempts).toBe(2);
+    s.clock.advance(20 * 60 * 1000);
+    await getCardState(s.user, s.deps);
+    expect((await getPayment(payment.id))?.status).toBe('not_collected');
+    expect(s.state.balance).toBe(USDC(42.5));
+  });
+
+  it('a refund rejected by the node is sent again on the next read, once', async () => {
+    const s = await setup();
+    const { payment, signature } = await pay(s, '2.00');
+    await submitPayment(s.user, payment.id, signature, s.deps);
+    s.chain.sendMode = 'rejected_deterministic';
+    expect((await refundPayment(s.user, payment.id, s.deps)).refundStatus).toBe('refunding');
+    expect(s.chain.sent).toHaveLength(0);
+    await getCardState(s.user, s.deps);
+    expect((await getPayment(payment.id))?.refundStatus).toBe('refunded');
+    expect(s.chain.sent).toEqual([{ to: s.user.walletAddress, amount: USDC(2) }]);
+  });
+
+  it('a failed card read does not lock the payment or the refund', async () => {
+    const s = await setup();
+    const { payment, signature } = await pay(s, '2.00');
+    s.state.failOnce.add('readFullCard');
+    await expect(submitPayment(s.user, payment.id, signature, s.deps)).rejects.toMatchObject({ code: 'card_unavailable' });
+    expect((await getPayment(payment.id))?.status).toBe('created');
+    expect((await submitPayment(s.user, payment.id, signature, s.deps)).status).toBe('collected');
+
+    s.state.failOnce.add('readFullCard');
+    await expect(refundPayment(s.user, payment.id, s.deps)).rejects.toMatchObject({ code: 'card_unavailable' });
+    expect((await getPayment(payment.id))?.refundStatus).toBeNull();
+    expect((await refundPayment(s.user, payment.id, s.deps)).refundStatus).toBe('refunded');
+  });
+
+  it('a payment already confirmed on chain is not subtracted twice from the next one', async () => {
+    const s = await setup({ wallet: 4 });
+    s.chain.autoConfirm = false;
+    const first = await pay(s, '2.00');
+    const sent = await submitPayment(s.user, first.payment.id, first.signature, s.deps);
+    // La red lo confirma, pero la base todavía dice `collecting`.
+    s.chain.txs.set(sent.txHash as Hex, 'confirmed');
+    s.chain.move(s.user.walletAddress, TREASURY, USDC(2));
+    s.chain.autoConfirm = true;
+    const second = await pay(s, '2.00');
+    expect((await submitPayment(s.user, second.payment.id, second.signature, s.deps)).status).toBe('collected');
+    expect(s.chain.balanceOf(s.user.walletAddress)).toBe(0n);
+  });
+
+  it('with Immersve down, payments and refunds move nothing (criterion 14)', async () => {
+    const s = await setup();
+    const { payment, signature } = await pay(s, '2.00');
+    s.state.down = true;
+    await expect(submitPayment(s.user, payment.id, signature, s.deps)).rejects.toMatchObject({ code: 'card_unavailable' });
+    expect(s.chain.attempts).toBe(0);
+    expect((await getPayment(payment.id))?.status).toBe('created');
+    s.state.down = false;
+    await submitPayment(s.user, payment.id, signature, s.deps);
+    s.state.down = true;
+    await expect(refundPayment(s.user, payment.id, s.deps)).rejects.toMatchObject({ code: 'card_unavailable' });
+    expect(s.chain.sent).toHaveLength(0);
+    expect((await getPayment(payment.id))?.refundStatus).toBeNull();
+  });
+
+  it('card payments show up in Home transactions (criterion 10)', async () => {
+    const s = await setup();
+    const { payment, signature } = await pay(s, '2.00');
+    await submitPayment(s.user, payment.id, signature, s.deps);
+    // activityFor arma también los otros movimientos; con una clave de tesorería de prueba no toca la red (no hay nada pendiente).
+    vi.stubEnv('TREASURY_PRIVATE_KEY', '0x' + '1'.repeat(64));
+    const items = await activityFor({ ...s.user, isAdmin: false }, 10);
+    expect(items).toContainEqual(expect.objectContaining({ description: 'Card · Test Store', amountUsdc: '2', type: 'transfer' }));
   });
 });

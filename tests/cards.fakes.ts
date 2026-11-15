@@ -117,7 +117,7 @@ export function fakeProvider(clock: { now: () => number }) {
       return `https://test-sec.immersve.com/api/cards/secure?tokenId=${randomUUID()}`;
     },
     async readFullCard() {
-      check();
+      check('readFullCard');
       return { pan, expiryYYYYMM: '203110', cvv: '417' };
     },
     async setPin(_t, _c, pin) {
@@ -183,6 +183,10 @@ export function fakeChain() {
     submitted: [] as TransferAuthorization[],
     sent: [] as { to: Address; amount: bigint }[],
     mode: 'broadcast' as 'broadcast' | 'prepare_rejected',
+    /** Intentos de transmitir (incluye los que fallan al preparar). */
+    attempts: 0,
+    /** Envíos de la tesorería: normales, o rechazados por el nodo al validarlos (con hash). */
+    sendMode: 'ok' as 'ok' | 'rejected_deterministic',
     balanceOf(a: string) {
       return chain.balances.get(a.toLowerCase()) ?? 0n;
     },
@@ -199,6 +203,7 @@ export function fakeChain() {
       return chain.balanceOf(a);
     },
     async submitAuthorization(auth, signature, onSigned) {
+      chain.attempts++;
       if (chain.mode === 'prepare_rejected') return { state: 'rejected', hash: null, error: 'prepare failed' };
       const hash = keccak256(toHex(`${auth.nonce}${signature}`));
       await onSigned(hash);
@@ -213,6 +218,10 @@ export function fakeChain() {
     async sendUsdc(to, amount, onSigned) {
       const hash = keccak256(toHex(`send-${randomUUID()}`));
       await onSigned(hash);
+      if (chain.sendMode === 'rejected_deterministic') {
+        chain.sendMode = 'ok';
+        return { state: 'rejected', hash, error: 'insufficient funds for gas * price + value' };
+      }
       chain.sent.push({ to, amount });
       if (chain.autoConfirm) {
         chain.move(TREASURY, to, amount);
