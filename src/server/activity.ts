@@ -91,7 +91,7 @@ export async function activityFor(user: SessionUser, limit: number): Promise<Act
           type: 'deposit',
           amountUsdc: fmtUsdc(p.amount),
           status: purchaseStatus(p),
-          description: `Card purchase${PURCHASE_NOTE[p.status] ?? ''}`,
+          description: `Bought with card${PURCHASE_NOTE[p.status] ?? ''}`,
           txHash: p.forwardStatus === 'confirmed' ? p.forwardTxHash : null,
           createdAt: p.createdAt,
         });
