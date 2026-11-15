@@ -3,6 +3,8 @@
 import { useEffect, useState } from 'react';
 import { ApiError, useApi } from '@/lib/api';
 import { CardArt } from './card-art';
+import { useDialog } from '@/lib/use-dialog';
+import { Modal } from '../modal';
 import { PinPad } from './pin-pad';
 import { expiryLabel, formatMoney, holderLabel, type CardState, type SecureDetails } from './types';
 
@@ -74,10 +76,16 @@ export function CardDrawer({ state, onClose, onChange }: { state: CardState; onC
     void act('address', async () => setAddress((await api<{ address: string | null }>('/api/card/billing-address')).address));
   };
 
+  const closeModal = () => {
+    setModal(null);
+    setError(null);
+  };
+  const drawerRef = useDialog<HTMLElement>(onClose);
+
   const btn = 'w-full rounded-2xl px-5 py-3 text-sm font-semibold disabled:opacity-50';
   return (
     <div className="fixed inset-0 z-50 flex justify-end bg-slate-900/40" onClick={onClose}>
-      <aside className="h-full w-full max-w-md space-y-5 overflow-y-auto bg-white p-6 shadow-2xl" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal aria-label="Card details">
+      <aside ref={drawerRef} tabIndex={-1} className="h-full w-full max-w-md space-y-5 overflow-y-auto bg-white p-6 shadow-2xl outline-none" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal aria-label="Card details">
         <div className="flex items-center justify-between">
           <p className="font-semibold text-slate-900">Card details</p>
           <div className="flex items-center gap-3">
@@ -155,8 +163,7 @@ export function CardDrawer({ state, onClose, onChange }: { state: CardState; onC
       </aside>
 
       {modal && (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/50 p-4" onClick={(e) => e.stopPropagation()}>
-          <div className="w-full max-w-sm space-y-4 rounded-3xl bg-white p-6">
+        <Modal label={modal === 'pin' ? `${card.pinSet ? 'Change' : 'Set'} your PIN` : 'Edit card'} onClose={closeModal} canClose={busy === null}>
             {modal === 'pin' ? (
               <>
                 <h3 className="text-center text-lg font-semibold">{card.pinSet ? 'Change' : 'Set'} your PIN</h3>
@@ -184,11 +191,10 @@ export function CardDrawer({ state, onClose, onChange }: { state: CardState; onC
                 </button>
               </>
             )}
-            <button type="button" onClick={() => { setModal(null); setError(null); }} className="w-full text-sm text-slate-500">
+            <button type="button" onClick={closeModal} className="w-full text-sm text-slate-500">
               Cancel
             </button>
-          </div>
-        </div>
+        </Modal>
       )}
     </div>
   );

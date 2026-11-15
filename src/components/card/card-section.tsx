@@ -5,6 +5,7 @@ import { useSearchParams } from 'next/navigation';
 import { useSignTypedData } from '@privy-io/react-auth';
 import { ApiError, useApi } from '@/lib/api';
 import { withDomainType, type TypedData } from '../cash-out';
+import { Modal } from '../modal';
 import { CardArt } from './card-art';
 import { CardDrawer } from './card-drawer';
 import { GetCardFlow } from './get-card';
@@ -234,8 +235,7 @@ function TestPayment({ available, onDone }: { available: string | null; onDone: 
       </button>
 
       {confirm && (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/50 p-4" role="dialog" aria-modal aria-label="Confirm card payment">
-          <div className="w-full max-w-sm space-y-4 rounded-3xl bg-white p-6">
+        <Modal label="Confirm card payment" onClose={() => setConfirm(null)} canClose={!busy}>
             <h3 className="text-lg font-semibold">Confirm card payment</h3>
             <div className="space-y-1 rounded-2xl bg-slate-50 p-4 text-sm">
               <div className="flex justify-between"><span className="text-slate-500">Store</span><span>{confirm.payment.merchant}</span></div>
@@ -251,8 +251,7 @@ function TestPayment({ available, onDone }: { available: string | null; onDone: 
                 Cancel
               </button>
             </div>
-          </div>
-        </div>
+        </Modal>
       )}
     </section>
   );

@@ -6,6 +6,7 @@ import type { Address } from 'viem';
 import Link from 'next/link';
 import { getUsdcBalance, waitForTx } from '@/lib/usdc';
 import { ApiError, useApi, type FaucetStatus } from '@/lib/api';
+import { useDialog } from '@/lib/use-dialog';
 import { AddFundsSheet } from './add-funds';
 import { SendSheet } from './send';
 import { SignInScreen } from './sign-in';
@@ -543,20 +544,18 @@ function ManageWalletDialog({
 }) {
   const [copied, setCopied] = useState(false);
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [onClose]);
+  const dialogRef = useDialog<HTMLDivElement>(onClose);
 
   return (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/40 backdrop-blur-[2px] p-0 sm:p-6" onClick={onClose}>
       <div
+        ref={dialogRef}
+        tabIndex={-1}
         role="dialog"
         aria-modal
         aria-label="Manage wallet"
         onClick={(e) => e.stopPropagation()}
-        className="w-full sm:max-w-md max-h-[92vh] overflow-y-auto rounded-t-3xl sm:rounded-3xl bg-white shadow-2xl p-6 pb-safe sm:pb-6 animate-[fade-up_0.2s_ease-out]"
+        className="outline-none w-full sm:max-w-md max-h-[92vh] overflow-y-auto rounded-t-3xl sm:rounded-3xl bg-white shadow-2xl p-6 pb-safe sm:pb-6 animate-[fade-up_0.2s_ease-out]"
       >
         <div className="flex items-center justify-between">
           <h2 className="text-lg font-semibold tracking-tight text-slate-900">Manage wallet</h2>

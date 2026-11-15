@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { usePrivy, useSignTypedData } from '@privy-io/react-auth';
 import { ApiError, useApi } from '@/lib/api';
+import { useDialog } from '@/lib/use-dialog';
 
 const EXPLORER = 'https://amoy.polygonscan.com';
 
@@ -178,9 +179,10 @@ export function CashOutSheet({
   }, [api, step, withdrawal]);
 
   const goBack = () => (step === 'review' ? setStep('form') : (onBack ?? onClose)());
+  const dialogRef = useDialog<HTMLDivElement>(onClose, !busy);
 
   return (
-    <div className="fixed inset-0 lg:left-64 z-50 flex justify-center bg-slate-100 lg:bg-slate-50" role="dialog" aria-modal aria-label="Send">
+    <div ref={dialogRef} tabIndex={-1} className="fixed inset-0 lg:left-64 z-50 flex justify-center bg-slate-100 lg:bg-slate-50 outline-none" role="dialog" aria-modal aria-label="Send">
       <div className="relative w-full max-w-md lg:max-w-none h-full flex flex-col bg-slate-50 border-x border-slate-200/80 shadow-xl lg:border-0 lg:shadow-none lg:overflow-y-auto">
         {/* Header */}
         <header className="flex items-center justify-between gap-3 px-5 pt-safe pb-3 bg-slate-50/90 backdrop-blur border-b border-slate-200/70 lg:justify-start lg:gap-5 lg:px-10 lg:pt-8 lg:pb-6 lg:border-0 lg:bg-transparent lg:backdrop-blur-none">
