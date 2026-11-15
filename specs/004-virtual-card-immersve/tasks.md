@@ -68,6 +68,6 @@ Criteria numbers refer to "Acceptance criteria" in `spec.md`. Provider facts: `d
 3. Signing: SIWE message with Privy `useSignMessage`; payment with `useSignTypedData`.
 - Verified with `tsc`, `eslint`, `next build`; manual steps in the final summary. (1, 2, 3, 5, 7, 9, 17)
 
-## T6 — Docs and finish ⏳
+## T6 — Docs and finish ✅
 README, ARCHITECTURE.md (card flow + mirror), docs/status.md, docs/runbooks (Immersve sandbox revoked),
 `.env.example`. Full `tsc`, `eslint`, `npm test`, `npm run build`.

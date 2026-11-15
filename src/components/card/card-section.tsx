@@ -190,8 +190,10 @@ function TestPayment({ available, onDone }: { available: string | null; onDone: 
       setResult(
         p.status === 'declined'
           ? { ok: false, text: `Declined at ${p.merchant}: ${p.declineReason ?? 'declined'}. No USDC moved.` }
-          : p.status === 'not_collected' || p.status === 'expired'
-            ? { ok: false, text: `Not collected (test): the USDC could not be taken from your wallet.` }
+          : p.status === 'expired'
+            ? { ok: false, text: 'This payment expired before it was sent. Nothing was charged. Start a new one.' }
+            : p.status === 'not_collected'
+              ? { ok: false, text: 'Not collected (test): the USDC could not be taken from your wallet.' }
             : { ok: true, text: `Approved: ${formatMoney(p.amountUsdc)} at ${p.merchant}.` },
       );
       setConfirm(null);
