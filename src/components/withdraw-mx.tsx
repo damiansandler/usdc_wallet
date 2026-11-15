@@ -253,9 +253,9 @@ export function WithdrawMxSheet({ balance, onClose }: { balance: string | null; 
             <span className="block font-semibold text-slate-900">Mexico</span>
             <span className="block text-xs text-slate-500">Mexican pesos to a debit card in your name · via Transak</span>
           </span>
-          <span className="ml-auto text-slate-400">{limits ? '→' : <Spinner />}</span>
+          <span className="ml-auto text-slate-500">{limits ? '→' : <Spinner />}</span>
         </button>
-        <div className="mt-3 flex items-center gap-4 rounded-2xl bg-white/60 border border-dashed border-slate-200 px-5 py-4 text-slate-400">
+        <div className="mt-3 flex items-center gap-4 rounded-2xl bg-white/60 border border-dashed border-slate-200 px-5 py-4 text-slate-500">
           <span className="text-3xl grayscale" aria-hidden>
             🌎
           </span>
@@ -284,7 +284,7 @@ export function WithdrawMxSheet({ balance, onClose }: { balance: string | null; 
             <PrimaryButton onClick={() => (limits?.needsDetails ? setStep('details') : start(false))} disabled={!ready || !!busy}>
               Continue
             </PrimaryButton>
-            {limits && <p className="mt-3 text-center text-xs text-slate-400">Min {limits.minUsdc} USDC · max {limits.maxPerDayUsdc} USDC per 24 h</p>}
+            {limits && <p className="mt-3 text-center text-xs text-slate-500">Min {limits.minUsdc} USDC · max {limits.maxPerDayUsdc} USDC per 24 h</p>}
           </>
         }
       >
@@ -460,7 +460,7 @@ export function WithdrawMxSheet({ balance, onClose }: { balance: string | null; 
             <button type="button" onClick={() => cancel('not_signed')} disabled={!!busy} className="mt-3 w-full py-3 rounded-2xl text-sm font-semibold bg-white border border-slate-200 hover:bg-slate-100">
               Cancel
             </button>
-            <p className="mt-3 text-center text-xs text-slate-400">Signing is free. Your USDC only leaves your wallet after you sign.</p>
+            <p className="mt-3 text-center text-xs text-slate-500">Signing is free. Your USDC only leaves your wallet after you sign.</p>
           </>
         }
       >
@@ -642,7 +642,7 @@ function StatusScreen({ withdrawal: w, now, onClose, onRetry }: { withdrawal: Wi
                 ) : (
                   <span className="w-7 h-7 rounded-full border-2 border-slate-200" />
                 )}
-                <span className={state === 'todo' ? 'text-slate-400' : 'font-semibold text-slate-900'}>{s}</span>
+                <span className={state === 'todo' ? 'text-slate-500' : 'font-semibold text-slate-900'}>{s}</span>
               </li>
             );
           })}
