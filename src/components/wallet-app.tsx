@@ -366,7 +366,7 @@ function BalanceCard(props: {
       <div className="relative flex flex-col lg:flex-row lg:items-center lg:justify-between gap-8">
         <div className="text-center lg:text-left">
           <div className="flex items-center justify-center lg:justify-start gap-2">
-            <span className="text-sm font-semibold text-slate-500">Balance · USDC</span>
+            <span className="text-sm font-medium text-slate-500">Balance · USDC</span>
             <button
               type="button"
               onClick={props.onSync}
@@ -441,7 +441,7 @@ function ActionButton({
       >
         {children}
       </span>
-      <span className="text-xs font-semibold text-slate-600 group-disabled:opacity-50">{label}</span>
+      <span className="text-sm font-medium text-slate-700 group-disabled:opacity-50">{label}</span>
     </button>
   );
 }
@@ -489,7 +489,7 @@ function AccountMenu({
       >
         <span className="w-8 h-8 rounded-full bg-slate-900 flex items-center justify-center text-white text-[11px] font-semibold tracking-wider">{initials(email)}</span>
         <span className="hidden sm:flex flex-col items-start leading-tight">
-          <span className="text-[10px] font-medium text-slate-500">{isAdmin ? 'Admin · Treasury' : 'Personal'}</span>
+          <span className="text-[11px] font-medium text-slate-500">{isAdmin ? 'Admin · Treasury' : 'Personal'}</span>
           <span className="text-xs font-semibold text-slate-900 max-w-[180px] truncate">{email}</span>
         </span>
         <ChevronDown className={`w-4 h-4 text-slate-500 transition-transform duration-200 ${open ? 'rotate-180' : ''}`} />
@@ -852,7 +852,7 @@ function TransactionList({ title, limit, refreshKey, viewAllHref }: { title: str
   return (
     <section className="rounded-3xl bg-white border border-slate-200/80 px-6 py-5 lg:px-8 lg:py-6">
       <div className="flex items-center justify-between mb-3">
-        <h2 className="text-base font-semibold tracking-tight text-slate-900">{title}</h2>
+        <h2 className="text-lg font-semibold tracking-tight text-slate-900 text-balance">{title}</h2>
         {viewAllHref && (
           <Link href={viewAllHref} className="text-sm font-semibold text-usdc hover:underline">
             View all
@@ -860,11 +860,11 @@ function TransactionList({ title, limit, refreshKey, viewAllHref }: { title: str
         )}
       </div>
       {error && !items ? (
-        <p className="py-2 border-t border-slate-100 text-xs text-rose-600">Could not load transactions.</p>
+        <p className="py-3 border-t border-slate-100 text-sm text-rose-600">Could not load transactions.</p>
       ) : !items ? (
-        <p className="py-2 border-t border-slate-100 text-xs text-slate-500">Loading…</p>
+        <p className="py-3 border-t border-slate-100 text-sm text-slate-500">Loading…</p>
       ) : items.length === 0 ? (
-        <p className="py-2 border-t border-slate-100 text-xs text-slate-500">No transactions yet.</p>
+        <p className="py-3 border-t border-slate-100 text-sm text-slate-500">No transactions yet.</p>
       ) : (
         <ul>
           {items.map((it) => {
@@ -881,20 +881,20 @@ function TransactionList({ title, limit, refreshKey, viewAllHref }: { title: str
                     {deposit ? <ArrowDown className="w-4 h-4" /> : <ArrowUp className="w-4 h-4" />}
                   </div>
                   <div className="flex flex-col min-w-0">
-                    <span className="text-xs font-bold text-slate-900">{it.title ?? (deposit ? 'Deposit' : 'Transfer')}</span>
-                    <span className="text-[11px] font-medium text-slate-500 truncate">{it.description}</span>
+                    <span className="text-sm font-semibold text-slate-900">{it.title ?? (deposit ? 'Deposit' : 'Transfer')}</span>
+                    <span className="text-xs text-slate-500 truncate">{it.description}</span>
                     <span className="flex items-center gap-1.5 mt-0.5">
                       <span className={`w-1.5 h-1.5 rounded-full ${st.dot}`} />
-                      <span className="text-[11px] font-medium text-slate-500">{st.label}</span>
+                      <span className="text-xs text-slate-500">{st.label}</span>
                     </span>
                   </div>
                 </div>
                 <div className="text-right shrink-0">
-                  <span className={`text-sm font-extrabold font-mono tracking-tight block ${deposit ? 'text-emerald-700' : 'text-slate-900'}`}>
+                  <span className={`text-sm font-semibold tabular-nums block ${deposit ? 'text-emerald-700' : 'text-slate-900'}`}>
                     {deposit ? '+' : '−'}
-                    {it.amountUsdc} USDC
+                    {formatAmount(it.amountUsdc)} USDC
                   </span>
-                  <p className="text-[11px] font-medium text-slate-500 mt-0.5">{timeAgo(it.createdAt)}</p>
+                  <p className="text-xs text-slate-500 mt-0.5">{timeAgo(it.createdAt)}</p>
                 </div>
               </>
             );
@@ -905,12 +905,12 @@ function TransactionList({ title, limit, refreshKey, viewAllHref }: { title: str
                     href={`${EXPLORER}/tx/${it.txHash}`}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="flex items-center justify-between gap-3 py-2 hover:bg-slate-50 -mx-2 px-2 rounded-xl transition-colors"
+                    className="flex items-center justify-between gap-3 py-3 hover:bg-slate-50 -mx-2 px-2 rounded-xl transition-colors"
                   >
                     {row}
                   </a>
                 ) : (
-                  <div className="flex items-center justify-between gap-3 py-2">{row}</div>
+                  <div className="flex items-center justify-between gap-3 py-3">{row}</div>
                 )}
               </li>
             );
@@ -923,7 +923,7 @@ function TransactionList({ title, limit, refreshKey, viewAllHref }: { title: str
 
 function NetworkBadge() {
   return (
-    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-[10px] font-semibold text-emerald-700 font-mono tracking-tight shadow-sm">
+    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-[11px] font-semibold text-emerald-700 shadow-sm">
       <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
       Polygon Amoy
     </span>
@@ -997,6 +997,11 @@ function initials(email: string) {
 type IconProps = { className?: string };
 
 /** Saldo con 2 decimales siempre (ej. "1,250.00"). */
+/** Montos de la lista con al menos 2 decimales ("1" → "1.00") pero sin perder centavos de USDC ("0.000001"). */
+function formatAmount(value: string) {
+  return Number(value).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 6 });
+}
+
 function formatBalance(value: string) {
   return Number(value).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
