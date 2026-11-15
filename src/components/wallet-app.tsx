@@ -223,7 +223,7 @@ function AppShell({ view, address, email, onLogout }: { view: AppView; address: 
       </header>
 
       {/* Contenido */}
-      <main className="mx-auto w-full max-w-5xl px-5 lg:px-10 pt-2 lg:pt-6 pb-28 lg:pb-12 flex flex-col gap-5">
+      <main className="mx-auto w-full max-w-[60rem] px-5 lg:px-10 pt-2 lg:pt-6 pb-28 lg:pb-12 flex flex-col gap-5">
         {view === 'home' ? (
           <>
             <BalanceCard
@@ -791,6 +791,8 @@ type ActivityItem = {
   amountUsdc: string;
   status: 'pending' | 'confirmed' | 'processing' | 'sent_sandbox' | 'delivered' | 'failed';
   description: string;
+  /** Título propio (ej. "Card purchase"); si falta, Deposit / Transfer según el tipo. */
+  title?: string;
   txHash: string | null;
   createdAt: number;
 };
@@ -862,7 +864,7 @@ function TransactionList({ title, limit, refreshKey, viewAllHref }: { title: str
                     {deposit ? <ArrowDown className="w-4 h-4" /> : <ArrowUp className="w-4 h-4" />}
                   </div>
                   <div className="flex flex-col min-w-0">
-                    <span className="text-xs font-bold text-slate-900">{deposit ? 'Deposit' : 'Transfer'}</span>
+                    <span className="text-xs font-bold text-slate-900">{it.title ?? (deposit ? 'Deposit' : 'Transfer')}</span>
                     <span className="text-[11px] font-medium text-slate-500 truncate">{it.description}</span>
                     <span className="flex items-center gap-1.5 mt-0.5">
                       <span className={`w-1.5 h-1.5 rounded-full ${st.dot}`} />

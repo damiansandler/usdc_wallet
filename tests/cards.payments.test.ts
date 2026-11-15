@@ -85,7 +85,7 @@ describe('test payment (criterion 10)', () => {
     expect(state.availableUsdc).toBe('40.5');
     expect(s.state.balance).toBe(USDC(40.5));
     expect((await listCardPayments(s.user, s.deps))[0]).toMatchObject({ merchant: 'Test Store', status: 'collected' });
-    expect(await cardActivityFor(s.user.id, 10)).toEqual([expect.objectContaining({ type: 'transfer', description: 'Card · Test Store', amountUsdc: '2', status: 'confirmed' })]);
+    expect(await cardActivityFor(s.user.id, 10)).toEqual([expect.objectContaining({ type: 'transfer', title: 'Card purchase', description: 'Test Store', amountUsdc: '2', status: 'confirmed' })]);
   });
 
   it('while the USDC is on its way, the card does not get it back', async () => {
@@ -240,8 +240,8 @@ describe('refund (criteria 12, 13)', () => {
     expect(s.state.balance).toBe(USDC(42.5));
     const activity = await cardActivityFor(s.user.id, 10);
     expect(activity.map((a) => [a.type, a.description, a.amountUsdc])).toEqual([
-      ['deposit', 'Card refund · Test Store', '2'],
-      ['transfer', 'Card · Test Store', '2'],
+      ['deposit', 'Test Store', '2'],
+      ['transfer', 'Test Store', '2'],
     ]);
   });
 
@@ -358,6 +358,6 @@ describe('review fixes (T3)', () => {
     // activityFor arma también los otros movimientos; con una clave de tesorería de prueba no toca la red (no hay nada pendiente).
     vi.stubEnv('TREASURY_PRIVATE_KEY', '0x' + '1'.repeat(64));
     const items = await activityFor({ ...s.user, isAdmin: false }, 10);
-    expect(items).toContainEqual(expect.objectContaining({ description: 'Card · Test Store', amountUsdc: '2', type: 'transfer' }));
+    expect(items).toContainEqual(expect.objectContaining({ description: 'Test Store', amountUsdc: '2', type: 'transfer' }));
   });
 });

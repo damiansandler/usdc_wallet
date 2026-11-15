@@ -35,6 +35,8 @@ export type ActivityItem = {
   status: 'pending' | 'confirmed' | 'processing' | 'sent_sandbox' | 'delivered' | 'failed';
   /** Descripción corta: origen o destino. */
   description: string;
+  /** Título propio (ej. "Card purchase"); si falta, la UI usa Deposit / Transfer según el tipo. */
+  title?: string;
   txHash: string | null;
   createdAt: number;
 };

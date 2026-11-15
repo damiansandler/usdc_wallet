@@ -17,7 +17,8 @@ export async function cardActivityFor(userId: string, limit: number): Promise<Ac
       type: 'transfer',
       amountUsdc,
       status: p.status === 'collected' ? 'confirmed' : p.status === 'not_collected' ? 'failed' : 'pending',
-      description: `Card · ${p.merchant}`,
+      title: 'Card purchase',
+      description: p.merchant,
       txHash: p.txHash,
       createdAt: p.createdAt,
     });
@@ -27,7 +28,8 @@ export async function cardActivityFor(userId: string, limit: number): Promise<Ac
         type: 'deposit',
         amountUsdc,
         status: p.refundStatus === 'refunded' ? 'confirmed' : 'pending',
-        description: `Card refund · ${p.merchant}`,
+        title: 'Card refund',
+        description: p.merchant,
         txHash: p.refundTxHash,
         createdAt: p.refundedAt ?? p.updatedAt,
       });
