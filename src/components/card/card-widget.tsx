@@ -70,7 +70,7 @@ export function CardWidget({ refreshKey }: { refreshKey: number }) {
           <span className="rounded-full bg-white/20 px-2.5 py-1 text-[11px] font-semibold">{card.frozen ? 'Frozen' : card.nickname ?? 'Test'}</span>
         </div>
         <div className="relative">
-          <p className="text-sm text-white/75">Available to spend</p>
+          <p className="text-sm font-medium text-white/80">Available to spend</p>
           <p className="text-3xl font-semibold tracking-tight tabular-nums">${formatMoney(state.availableUsdc)}</p>
         </div>
         <div className="relative flex items-end justify-between">
@@ -93,8 +93,8 @@ export function CardWidget({ refreshKey }: { refreshKey: number }) {
       <UsdcLogo className="w-10 h-10" />
       <div className="mt-6">
         <p className="text-sm font-medium text-emerald-700">{approved ? "You've been approved" : relogin ? 'Card · sign in again' : 'New · Test card'}</p>
-        <p className="text-2xl font-semibold tracking-tight text-slate-900">{relogin ? 'Open your card' : 'Get your card'}</p>
-        <p className="mt-1 text-sm text-slate-500">Spend your USDC anywhere Mastercard is accepted.</p>
+        <p className="text-xl font-semibold tracking-tight text-slate-900 text-balance">{relogin ? 'Open your card' : 'Get your card'}</p>
+        <p className="mt-1 text-sm text-slate-500 text-pretty">Spend your USDC anywhere Mastercard is accepted.</p>
       </div>
       <Link href="/card" className="mt-5 inline-flex items-center justify-center rounded-2xl bg-slate-900 px-5 py-3 text-sm font-semibold text-white hover:bg-slate-800">
         {relogin ? 'Continue' : 'Get your card'}
