@@ -16,6 +16,12 @@
       "port": 4100
     },
     {
+      "name": "illustrations",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": ["-m", "http.server", "4101", "--bind", "127.0.0.1", "--directory", "design/illustrations"],
+      "port": 4101
+    },
+    {
       "name": "app",
       "runtimeExecutable": "npm",
       "runtimeArgs": [
