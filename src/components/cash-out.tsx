@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { usePrivy, useSignTypedData } from '@privy-io/react-auth';
 import { ApiError, useApi } from '@/lib/api';
 import { useDialog } from '@/lib/use-dialog';
+import { formatCop } from '@/lib/format';
 
 const EXPLORER = 'https://amoy.polygonscan.com';
 
@@ -681,10 +682,6 @@ export function message(e: unknown) {
 export function floor2(v: string) {
   const [i, d = ''] = v.split('.');
   return d ? `${i}.${d.slice(0, 2)}`.replace(/\.?0+$/, '') || '0' : i;
-}
-
-function formatCop(v: string) {
-  return Number(v).toLocaleString('es-CO', { maximumFractionDigits: 0 });
 }
 
 export const inputCls =

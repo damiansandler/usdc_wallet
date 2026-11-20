@@ -1,5 +1,6 @@
 import type { Withdrawal } from './store';
 import { renderReceiptPdf, type ReceiptRow } from '@/server/receipt-pdf';
+import { formatCop } from '@/lib/format';
 
 export { clean } from '@/server/receipt-pdf';
 
@@ -37,10 +38,6 @@ export async function buildReceiptPdf(w: Withdrawal, opts: { now?: Date } = {}):
     txHash: w.depositTxHash,
     now: opts.now,
   });
-}
-
-function formatCop(v: string) {
-  return Number(v).toLocaleString('es-CO', { maximumFractionDigits: 0 });
 }
 
 function formatDateOf(ms: number) {
