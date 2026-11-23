@@ -24,6 +24,7 @@ describe('cash to Colombia: server notices', () => {
   it('a refund is not a simple delay, a review is a delay, anything else is a normal wait', () => {
     expect(cashNoticeKind('Refund in progress: account closed')).toBe('refund');
     expect(cashNoticeKind('On hold for review by the provider')).toBe('delayed');
+    expect(cashNoticeKind('Waiting for the provider balance to cover the payout')).toBe('delayed');
     expect(cashNoticeKind('Waiting for the provider to credit the deposit')).toBe('waiting');
     expect(cashNoticeKind(null)).toBe('waiting');
   });

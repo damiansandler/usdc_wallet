@@ -24,7 +24,8 @@ export function cashFailureMoney(w: { amountUsdc: string; depositTxHash: string 
 export function cashNoticeKind(notice: string | null): 'refund' | 'delayed' | 'waiting' {
   if (!notice) return 'waiting';
   if (/^Refund in progress/i.test(notice)) return 'refund';
-  if (/^On hold/i.test(notice)) return 'delayed';
+  // En revisión, o el proveedor sin saldo para pagar (puede durar): patrón de demora.
+  if (/^On hold/i.test(notice) || /balance to cover/i.test(notice)) return 'delayed';
   return 'waiting'; // esperas normales ("Waiting for the provider…")
 }
 
