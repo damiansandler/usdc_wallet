@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSignTypedData } from '@privy-io/react-auth';
 import { ApiError, useApi } from '@/lib/api';
 import { message, withDomainType, type TypedData } from '@/lib/ui/flow';
+import { mxCancelCopy, mxFailure, mxNotice, mxPattern } from '@/lib/ui/mx';
 import { mxSteps } from '@/lib/ui/steps';
 import { AvailableBalance, SheetFrame } from './sheet';
 import { Button, Pill } from './ui/button';
@@ -54,7 +55,6 @@ const MX_STATES = [
   'Sonora', 'Tabasco', 'Tamaulipas', 'Tlaxcala', 'Veracruz', 'Yucatán', 'Zacatecas',
 ];
 const ACTIVE = ['sending', 'processing', 'on_hold'];
-const SLOW_MS = 2 * 60 * 1000;
 const WAITING_CONFIRMATION = 'waiting_confirmation';
 
 
@@ -203,6 +203,8 @@ export function WithdrawMxSheet({ balance, onClose }: { balance: string | null; 
       if (e instanceof ApiError && e.body.code === 'authorization_expired') {
         const r = await api<{ withdrawal: Withdrawal }>(`/api/mx-withdrawals/${withdrawal.id}`).catch(() => null);
         if (r) setWithdrawal(r.withdrawal);
+        // Ese retiro terminó: el próximo intento lleva una clave nueva.
+        idempotencyKey.current = null;
         setStep('status');
       } else setError(message(e));
     } finally {
@@ -333,7 +335,15 @@ export function WithdrawMxSheet({ balance, onClose }: { balance: string | null; 
             <div className="mt-1.5 flex items-center gap-2 text-sm text-muted tabular-nums">
               Balance ${usd(balance)}
               {max !== null && max > 0 && (
-                <button type="button" onClick={() => setAmount((Math.floor(max * 100) / 100).toFixed(2))} className="-my-2 inline-flex min-h-11 items-center">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAmount((Math.floor(max * 100) / 100).toFixed(2));
+                    // Monto nuevo, intento nuevo (como al escribirlo): si no, el servidor lo toma como repetido.
+                    idempotencyKey.current = null;
+                  }}
+                  className="-my-2 inline-flex min-h-11 items-center"
+                >
                   <span className="rounded-full bg-surface px-3 py-1.5 text-[13px] font-bold text-hero">Max</span>
                 </button>
               )}
@@ -393,7 +403,6 @@ export function WithdrawMxSheet({ balance, onClose }: { balance: string | null; 
     return (
       <SheetFrame
         title="Your details"
-        subtitle="Only the first time"
         aside={<Pill tone="tint">Only the first time</Pill>}
         onBack={() => setStep('amount')}
         onClose={onClose}
@@ -472,7 +481,7 @@ export function WithdrawMxSheet({ balance, onClose }: { balance: string | null; 
     return (
       <SheetFrame
         title="Complete in Transak"
-        subtitle={firstTime ? 'First time with Transak · about 5 minutes' : 'Secure screen · Transak'}
+        subtitle={firstTime ? 'First time with Transak' : 'Secure screen · Transak'}
         onClose={() => cancel('closed')}
         overlay={overlay}
         progress={stepNo('transak')}
@@ -568,6 +577,7 @@ export function WithdrawMxSheet({ balance, onClose }: { balance: string | null; 
       onRetry={() => {
         setWithdrawal(null);
         setTypedData(null);
+        idempotencyKey.current = null;
         setStep('amount');
       }}
     />
@@ -607,12 +617,6 @@ function TransakFrame({ url, onOrder, onClose }: { url: string; onOrder: (orderI
   );
 }
 
-const CANCEL_COPY: Record<'closed' | 'not_signed' | 'expired', [string, string]> = {
-  closed: ['Withdrawal cancelled', 'You closed Transak before confirming.'],
-  not_signed: ['Withdrawal not completed', "You didn't confirm the withdrawal in time."],
-  expired: ['Withdrawal expired', "It wasn't confirmed within a few minutes, so it was cancelled."],
-};
-
 function StatusScreen({ withdrawal: w, now, onClose, onRetry }: { withdrawal: Withdrawal | null; now: number; onClose: () => void; onRetry: () => void }) {
   const receipt = useReceiptDownload();
   if (!w) return null;
@@ -651,13 +655,11 @@ function StatusScreen({ withdrawal: w, now, onClose, onRetry }: { withdrawal: Wi
       </details>
     ) : undefined;
 
-  if (w.status === 'cancelled' || w.status === 'created' || w.status === 'awaiting_signature') {
-    const [title, why] =
-      w.status !== 'cancelled'
-        ? ['Withdrawal not completed', "We couldn't resume it. Try again in a moment. If you don't sign it, it expires on its own in a few minutes."]
-        : w.cancelReason
-          ? CANCEL_COPY[w.cancelReason]
-          : ['Withdrawal cancelled', w.failureReason ?? 'The withdrawal was cancelled.'];
+  // Qué pantalla toca y sus textos: src/lib/ui/mx.ts (probado).
+  const pattern = mxPattern(w.status, now - w.updatedAt, w.notice);
+
+  if (pattern === 'cancelled') {
+    const [title, why] = mxCancelCopy(w.status, w.cancelReason, w.failureReason);
     return (
       <SheetFrame title="Withdraw to Mexico" onClose={onClose} mobileTitle="none">
         {/* Antes de la firma no sale plata de la wallet: cancelado nunca movió dinero. */}
@@ -666,8 +668,9 @@ function StatusScreen({ withdrawal: w, now, onClose, onRetry }: { withdrawal: Wi
     );
   }
 
-  if (w.status === 'failed' || w.status === 'refunded') {
+  if (pattern === 'failed') {
     const refunded = w.status === 'refunded';
+    const failure = mxFailure(w.failureReason);
     return (
       <SheetFrame title="Withdraw to Mexico" onClose={onClose} mobileTitle="none">
         <NoticeScreen
@@ -676,8 +679,9 @@ function StatusScreen({ withdrawal: w, now, onClose, onRetry }: { withdrawal: Wi
           body={
             refunded
               ? `Transak couldn't pay your card, so it is sending the $${usd(w.amountUsdc)} back. If they don't reach your wallet, contact support with the order number.`
-              : (w.failureReason ?? 'Something went wrong.')
+              : failure.text
           }
+          moneyMoved={refunded ? undefined : failure.moved === false ? false : undefined}
           details={technical}
           actions={
             <Button onClick={onClose} className="w-full">
@@ -689,7 +693,7 @@ function StatusScreen({ withdrawal: w, now, onClose, onRetry }: { withdrawal: Wi
     );
   }
 
-  if (w.status === 'completed') {
+  if (pattern === 'done') {
     const f = w.final ?? w.quote;
     const card = w.cardLast4 ? `•••• ${w.cardLast4}` : 'Your card';
     return (
@@ -728,18 +732,13 @@ function StatusScreen({ withdrawal: w, now, onClose, onRetry }: { withdrawal: Wi
   // En curso (sending, processing, on_hold)
   const status = w.status === 'sending' || w.status === 'processing' || w.status === 'on_hold' ? w.status : 'processing';
   const steps = mxSteps(status);
-  const slow = now - w.updatedAt > SLOW_MS;
-  if (w.status === 'on_hold' || w.notice || slow) {
+  if (pattern === 'delayed') {
     return (
       <SheetFrame title="Withdraw to Mexico" onClose={onClose} mobileTitle="none">
         <NoticeScreen
           kind="delayed"
           title={w.status === 'on_hold' ? 'Transak is reviewing it' : 'Taking longer than usual'}
-          body={
-            <>
-              {w.notice ?? 'Your withdrawal is still on its way. No need to do anything.'} You can close this; it keeps going and shows in Activity.
-            </>
-          }
+          body={<>{mxNotice(w.notice)} You can close this; it keeps going and shows in Activity.</>}
           details={
             <div className="flex flex-col gap-3">
               <StatusSteps steps={steps} tone="light" />
@@ -757,7 +756,7 @@ function StatusScreen({ withdrawal: w, now, onClose, onRetry }: { withdrawal: Wi
   }
   return (
     <SheetFrame title="Withdraw to Mexico" onClose={onClose} hero>
-      <WaitingScreen title={`Withdrawing $${usd(w.amountUsdc)}`} subtitle="To your card in Mexico. Usually 1–3 minutes." steps={steps} onClose={onClose} />
+      <WaitingScreen title={`Withdrawing $${usd(w.amountUsdc)}`} subtitle="To your card in Mexico. This screen updates by itself." steps={steps} onClose={onClose} />
     </SheetFrame>
   );
 }
