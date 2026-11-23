@@ -11,7 +11,7 @@ import {
   ReceiptRow,
   StatusBadge,
   TxRow,
-} from './cash-out';
+} from './legacy-flow';
 
 type Fees = { card: string; chargebackProtection: string; gas: string; network: string; fx: string; total: string };
 

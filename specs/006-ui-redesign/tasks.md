@@ -73,7 +73,7 @@ Covers criteria 2, 4, 6, 7, 8.
    (`AmountInput`, balance + Max, limits), review (Fee, Network fee, Arrives), status → outcome
    shells + receipt ticket.
 
-## T6 · Send cash (Colombia) ⬜
+## T6 · Send cash (Colombia) ⚠️ (done; visual check pending a signed-in session)
 Covers criteria 2, 4, 6, 7, 8.
 1. `src/components/cash-out.tsx`: amount + Bre-B key (verify, holder), review, status: 5 technical
    steps mapped to 3 user steps (`src/lib/ui/steps.ts`, unit-tested in `tests/ui.steps.test.ts`),

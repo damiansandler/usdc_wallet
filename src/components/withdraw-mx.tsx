@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSignTypedData } from '@privy-io/react-auth';
 import { ApiError, useApi } from '@/lib/api';
-import { DownloadReceiptButton, inputCls, message, PrimaryButton, ProcessingOverlay, ReceiptRow, Spinner, StatusBadge, TxRow, withDomainType, type TypedData } from './cash-out';
+import { message, withDomainType, type TypedData } from '@/lib/ui/flow';
+import { DownloadReceiptButton, inputCls, PrimaryButton, ProcessingOverlay, ReceiptRow, Spinner, StatusBadge, TxRow } from './legacy-flow';
 import { SheetFrame, UsdcLogo } from './sheet';
 
 /**

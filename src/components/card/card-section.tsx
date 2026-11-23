@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { useSignTypedData } from '@privy-io/react-auth';
 import { ApiError, useApi } from '@/lib/api';
-import { withDomainType, type TypedData } from '../cash-out';
+import { withDomainType, type TypedData } from '@/lib/ui/flow';
 import { Modal } from '../modal';
 import { CardArt } from './card-art';
 import { CardDrawer } from './card-drawer';

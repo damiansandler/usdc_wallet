@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useSignTypedData } from '@privy-io/react-auth';
 import { ApiError, useApi } from '@/lib/api';
-import { floor2, message, withDomainType, type TypedData } from './cash-out';
+import { floor2, message, withDomainType, type TypedData } from '@/lib/ui/flow';
 import { AvailableBalance, initialsOf, SheetFrame } from './sheet';
 import { Button, Pill } from './ui/button';
 import { AlertIcon, CheckIcon, ChevronRightIcon, InfoIcon, MailIcon, Spinner } from './ui/icons';
