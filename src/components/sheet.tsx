@@ -23,6 +23,9 @@ export function SheetFrame({
   footer,
   overlay,
   hero = false,
+  mobileTitle = 'small',
+  center,
+  aside,
   children,
 }: {
   title: string;
@@ -35,6 +38,15 @@ export function SheetFrame({
   footer?: React.ReactNode;
   overlay?: React.ReactNode;
   hero?: boolean;
+  /**
+   * Celular: `small` = título chico centrado en el encabezado; `large` = título grande debajo
+   * (pantallas para elegir, como Send money); `none` = el contenido trae su propio título.
+   */
+  mobileTitle?: 'small' | 'large' | 'none';
+  /** Celular: reemplaza al título chico del centro (ej. el destinatario elegido). */
+  center?: React.ReactNode;
+  /** Celular: a la derecha del encabezado (ej. "$280.06 available"). Si no se pasa, va el botón de cerrar. */
+  aside?: React.ReactNode;
   children: React.ReactNode;
 }) {
   const col = 'px-5 lg:px-[max(2.5rem,calc((100%-600px)/2))]';
@@ -49,27 +61,49 @@ export function SheetFrame({
     );
   }
 
+  const btn = 'lg:!h-11 lg:!w-11 lg:border lg:border-line-strong lg:bg-white';
+  const closeBtn = (
+    <IconButton label="Close" onClick={onClose} disabled={disabled} className={btn}>
+      <CloseIcon className="w-[18px] h-[18px]" strokeWidth={2} />
+    </IconButton>
+  );
+
   return (
     <div ref={ref} tabIndex={-1} className="fixed inset-0 lg:left-64 z-50 flex justify-center bg-white lg:bg-canvas outline-none" role="dialog" aria-modal aria-label={title}>
       <div className="relative flex h-full w-full flex-col bg-white lg:overflow-y-auto lg:bg-transparent">
-        <header className="flex items-center justify-between gap-3 px-5 pt-safe pb-2 lg:justify-start lg:gap-4 lg:px-10 lg:pt-7 lg:pb-2">
+        <header className="flex min-h-14 items-center justify-between gap-3 px-5 pt-safe pb-2 lg:justify-start lg:gap-4 lg:px-10 lg:pt-7 lg:pb-2">
+          {/* Celular: sin "atrás", la X va a la izquierda (pantallas de inicio de un flujo). */}
           {onBack ? (
-            <IconButton label="Back" onClick={onBack} disabled={disabled} className="lg:!h-11 lg:!w-11 lg:border lg:border-line-strong lg:bg-white">
+            <IconButton label="Back" onClick={onBack} disabled={disabled} className={btn}>
               <BackIcon className="w-[18px] h-[18px]" strokeWidth={2} />
             </IconButton>
           ) : (
-            <span className="w-10 lg:hidden" />
+            <span className="lg:hidden">{closeBtn}</span>
           )}
-          <div className="min-w-0 flex-1 text-center lg:text-left">
-            <h1 className="truncate text-base font-semibold text-ink lg:text-[30px] lg:leading-tight lg:tracking-[-0.03em]">{title}</h1>
-            {subtitle && <p className="truncate text-xs text-muted lg:mt-0.5 lg:text-sm">{subtitle}</p>}
+          <div className="flex min-w-0 flex-1 justify-center lg:hidden">
+            {center ??
+              (mobileTitle === 'small' ? (
+                <div className="min-w-0 text-center">
+                  <h1 className="truncate text-base font-semibold text-ink">{title}</h1>
+                  {subtitle && <p className="truncate text-xs text-muted">{subtitle}</p>}
+                </div>
+              ) : null)}
           </div>
-          <IconButton label="Close" onClick={onClose} disabled={disabled} className="lg:!h-11 lg:!w-11 lg:border lg:border-line-strong lg:bg-white">
-            <CloseIcon className="w-[18px] h-[18px]" strokeWidth={2} />
-          </IconButton>
+          <div className="hidden min-w-0 flex-1 lg:block">
+            <h1 className="truncate text-[30px] font-semibold leading-tight tracking-[-0.03em] text-ink">{title}</h1>
+            {subtitle && <p className="truncate text-sm text-muted lg:mt-0.5">{subtitle}</p>}
+          </div>
+          <span className="flex shrink-0 justify-end lg:hidden">{aside ?? (onBack ? closeBtn : <span className="w-11" />)}</span>
+          <span className="hidden lg:inline-flex">{closeBtn}</span>
         </header>
 
         {progress && <ProgressBar current={progress[0]} total={progress[1]} className={`pt-3 ${col}`} />}
+
+        {mobileTitle === 'large' && (
+          <div className={`pt-5 lg:hidden ${col}`}>
+            <h1 className="text-[34px] font-semibold leading-[1.05] tracking-[-0.035em] text-ink">{title}</h1>
+          </div>
+        )}
 
         <div className={`flex flex-1 flex-col overflow-y-auto pt-6 pb-4 lg:flex-none lg:overflow-visible lg:pt-8 lg:pb-6 ${col}`}>{children}</div>
 
@@ -79,6 +113,13 @@ export function SheetFrame({
       </div>
     </div>
   );
+}
+
+/** "$280.06 available": el saldo que se muestra arriba en los flujos que mueven plata. */
+export function AvailableBalance({ balance }: { balance: string | null }) {
+  if (balance === null) return null;
+  const v = Number(balance).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return <span className="text-[13px] font-medium text-muted tabular-nums">${v} available</span>;
 }
 
 /** Logo de USDC (círculo azul con el signo). */

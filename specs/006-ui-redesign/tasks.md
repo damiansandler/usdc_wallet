@@ -65,7 +65,7 @@ Covers criteria 2, 3, 4.
    the bottom (straight edge); desktop = split screen. Email step + code step with `CodeInput`
    (real input), resend countdown, use a different email. Same Privy calls.
 
-## T5 · Send: choose and USDC ⬜
+## T5 · Send: choose and USDC ⚠️ (done; visual check pending a signed-in session)
 Covers criteria 2, 4, 6, 7, 8.
 1. `src/components/send.tsx`: search with “Send USDC to …” suggestion, Cash tile (bank icon) and
    USDC tile, recents. Country picker as compact rows.

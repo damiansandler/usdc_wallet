@@ -23,13 +23,14 @@ describe('UI text contrast', () => {
 
   // El gris "faint" (#8A92A1) da ~3,1:1 sobre blanco: sirve para íconos, adornos y estados deshabilitados.
   // Como texto solo vale en tamaño grande (≥ 24 px, donde WCAG pide 3:1), por ejemplo el "0" del monto.
+  // Los componentes de ícono (`<SearchIcon …>`) son decorativos: siempre llevan aria-hidden.
   it('the faint gray is only used on icons, decoration, disabled states or large text', () => {
     const offenders = tsxFiles(path.resolve(import.meta.dirname, '../src')).flatMap((f) =>
       readFileSync(f, 'utf8')
         .split('\n')
         .map((line, i) => ({ line, at: `${path.relative(process.cwd(), f)}:${i + 1}` }))
         .map(({ line, at }) => ({ line: line.replace(/disabled:text-faint/g, ''), at }))
-        .filter(({ line }) => /(text-faint|#8A92A1)/i.test(line) && !/<svg|aria-hidden|stroke=|text-\[(2[4-9]|[3-9]\d)px\]/.test(line))
+        .filter(({ line }) => /(text-faint|#8A92A1)/i.test(line) && !/<svg|<\w+Icon\b|aria-hidden|stroke=|text-\[(2[4-9]|[3-9]\d)px\]/.test(line))
         .map(({ at }) => at),
     );
     expect(offenders).toEqual([]);
