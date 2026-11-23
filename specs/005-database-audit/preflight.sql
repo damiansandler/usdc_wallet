@@ -54,7 +54,12 @@ SELECT kind, check_name, count, detail FROM (
   -- withdrawals: amounts the generated column / format CHECK would reject
   UNION ALL
   SELECT 'must_be_zero', 'withdrawals_amount_bad_format', count(*), string_agg(id::text || '=' || coalesce(data->>'amountUsdc', 'NULL'), ', ')
-  FROM withdrawals WHERE coalesce(data->>'amountUsdc', '') !~ '^[0-9]+(\.[0-9]{1,6})?$'
+  FROM withdrawals
+  WHERE NOT coalesce(jsonb_typeof(data->'amountUsdc') = 'string', false)
+     OR coalesce(data->>'amountUsdc', '') !~ '^[0-9]+(\.[0-9]{1,6})?$'
+  UNION ALL
+  SELECT 'must_be_zero', 'withdrawals_status_json_missing_or_not_string', count(*), string_agg(id::text, ', ')
+  FROM withdrawals WHERE NOT coalesce(jsonb_typeof(data->'status') = 'string', false)
   UNION ALL
   SELECT 'must_be_zero', 'withdrawals_amount_zero_or_overflow', count(*), string_agg(id::text, ', ')
   FROM withdrawals

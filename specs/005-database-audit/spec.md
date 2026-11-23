@@ -1,4 +1,4 @@
-Status: draft — awaiting PM approval
+Status: approved — phase 0 only (PM, 2026-11-22). Phases 1 and 2 start only after the PM approves the phase 0 results.
 
 # SPEC 005 (phases 0–2): Database preparation, integrity guards and Colombia cash-out idempotency
 
@@ -46,38 +46,52 @@ proposed for `card_payments` was wrong (`not_collected` can have no hash); the i
 corrected before this spec.
 
 ### 0.2 Backup and restore procedure
-Deliverable: `docs/runbooks/database-backup-and-restore.md` with these steps. **The PM runs them**;
-the database URL is a credential and never goes into the repo, a file or the chat.
+Deliverables: `scripts/db-backup.sh`, `scripts/db-restore-check.sh` and
+`docs/runbooks/database-backup-and-restore.md`. **The PM runs them on the Mac**; the database URL
+is a credential: it is typed at a hidden prompt, kept only in the script's memory, and never written
+to the repo, a file, the shell history or the chat.
 
-1. **Railway backup (if the plan offers it):** Postgres service → *Backups* → create a manual
-   backup and note its date. *To verify: availability on this Railway plan (not in `docs/providers/`).*
-2. **Independent logical dump (always, whatever Railway offers):**
-   ```bash
-   read -s RAILWAY_DB_URL   # paste the public connection URL from Railway, then Enter (not saved in history)
-   ```
-   ```bash
-   pg_dump --format=custom --no-owner --no-privileges "$RAILWAY_DB_URL" -f ~/Backups/offramp/railway-$(date +%Y%m%d-%H%M)-pre008.dump
-   ```
-   ```bash
-   unset RAILWAY_DB_URL
-   ```
-   `pg_dump`'s major version must be ≥ the server's (pre-flight shows it). If the database has no
-   public URL (TCP proxy off), use the Railway CLI or temporarily enable the proxy, then disable it.
-3. **Verify the dump restores:**
-   ```bash
-   createdb offramp_restore_check && pg_restore --no-owner -d offramp_restore_check ~/Backups/offramp/<file>.dump
-   ```
-   Run `preflight.sql` against `offramp_restore_check` and compare the `rows_*` counts with the
-   Railway run. Equal counts = backup OK. Then `dropdb offramp_restore_check`.
-4. **Keep it private:** the dump holds emails and Bre-B keys. It stays on the PM's Mac (outside
-   the repo, outside shared cloud folders) and is deleted once phase 2 is validated.
-5. **Restore (emergency only, PM decision):** stop the app service, restore the dump into an empty
-   database, point `DATABASE_URL` to it, start. Documented, not rehearsed against production.
+`scripts/db-backup.sh` (bash, `set -euo pipefail`):
+1. **Checks tools:** `pg_dump`, `pg_restore`, `psql`, `createdb`, `dropdb` exist (also looks in
+   `/opt/homebrew/opt/postgresql@17/bin`); prints an install hint (`brew install postgresql@17`) and
+   exits if one is missing.
+2. **Asks for the URL** with a hidden prompt (`read -rs`), refuses an empty value or one that points
+   to `localhost`.
+3. **Checks versions:** reads the server version with `psql`; stops if the local `pg_dump` major
+   version is lower.
+4. **Creates the folder** `~/Backups/offramp` (`mkdir -p`, `chmod 700`); the dump file is `chmod 600`.
+5. **Dumps** with `pg_dump --format=custom --no-owner --no-privileges` to
+   `railway-<YYYYMMDD-HHMM>-<label>.dump`; stops on a non-zero exit or an empty file.
+6. **Saves row counts** of every table right after the dump to `<file>.counts` (same folder).
+   Writes between the dump and the count can make them differ slightly: the restore check says so.
+7. Prints the file path and its SHA-256.
+
+`scripts/db-restore-check.sh <dump file>`:
+1. Same tool check. Refuses to run if the target name isn't `offramp_restore_check`.
+2. Drops any leftover `offramp_restore_check`, creates it, restores with
+   `pg_restore --exit-on-error --single-transaction --no-owner --no-privileges`; **any restore error
+   stops the script with a non-zero exit** and the error output.
+3. Counts rows in the restored database and **compares them with `<file>.counts`**; prints a table
+   and exits non-zero on any difference.
+4. Runs `preflight.sql` against the restored copy (so the check can also be rehearsed offline).
+5. Drops `offramp_restore_check` at the end (also on failure, via `trap`).
+
+The runbook also covers: where the URL is in Railway (and what to do if there's no public URL),
+optional Railway-native backup (*to verify on this plan*), keeping the dump private (it contains
+emails and Bre-B keys; outside the repo and shared folders; delete after phase 2 is validated), and
+emergency restore (PM decision only: stop the app, restore into an empty database, point
+`DATABASE_URL` to it, start).
+
+Both scripts are tested locally with a dump of `offramp_test` (no Railway access needed): a normal
+run, a missing tool, a corrupted dump (restore must fail loudly), and a count mismatch.
 
 ### Phase 0 acceptance criteria
 1. `preflight.sql` runs without errors on Postgres 17 locally and on Railway, changes nothing
    (read-only transaction) and returns one row per check.
-2. The runbook exists and covers backup, restore check, private storage and emergency restore.
+2. The backup and restore-check scripts run on the PM's Mac (zsh, Homebrew Postgres): they check
+   their tools, create the folder, stop on any error (including any `pg_restore` error) and compare
+   row counts automatically. Tested locally against `offramp_test`, including failure cases.
+2b. The runbook explains every step in plain language, including private storage and emergency restore.
 3. The PM has run the pre-flight on Railway; every `must_be_zero` is 0 (or each exception has a
    recorded decision).
 4. A dump exists and restoring it gives the same row counts as Railway.
@@ -96,12 +110,21 @@ No application code changes. Only the schema and the test fakes.
   `provider_payout_id` (`data->>'providerPayoutId'`), each with a partial unique index.
 
 ### 1.2 `withdrawals` status and amount
-- `CHECK (status IN ('quoted','payout_created','awaiting_deposit','deposit_confirmed','executed_pending','completed','failed'))`.
-- `CHECK (status = data->>'status')`: the column and the JSON never disagree
-  (`updateWithdrawal` writes both in one statement).
-- Format `CHECK`: `data->>'amountUsdc' ~ '^[0-9]+(\.[0-9]{1,6})?$'`.
-- Stored generated column `amount_usdc_units BIGINT` =
-  `((data->>'amountUsdc')::numeric * 1000000)::bigint`, `CHECK (amount_usdc_units > 0)`.
+A `CHECK` whose result is `NULL` passes in PostgreSQL, and `data->>'key'` is `NULL` both when the
+key is missing and when its value is JSON `null`. So every required value is tested for presence
+explicitly, never left to a comparison that could evaluate to `NULL`:
+
+| Constraint | Definition | A missing / `NULL` value is |
+|---|---|---|
+| `withdrawals_status_known` | `status IN ('quoted','payout_created','awaiting_deposit','deposit_confirmed','executed_pending','completed','failed')` | rejected: `status` is already `NOT NULL` |
+| `withdrawals_status_matches_data` | `coalesce(jsonb_typeof(data->'status') = 'string', false) AND coalesce(status = data->>'status', false)` | rejected: missing key or JSON `null` makes the first term `false` |
+| `withdrawals_amount_format` | `coalesce(jsonb_typeof(data->'amountUsdc') = 'string', false) AND coalesce(data->>'amountUsdc' ~ '^[0-9]+(\.[0-9]{1,6})?$', false)` | rejected; a JSON number like `12.5` is rejected too (the app always writes a string) |
+| `amount_usdc_units` (generated) | `BIGINT GENERATED ALWAYS AS (((data->>'amountUsdc')::numeric * 1000000)::bigint) STORED NOT NULL` | rejected by `NOT NULL` |
+| `withdrawals_amount_positive` | `amount_usdc_units > 0` | can't be `NULL` (column is `NOT NULL`) |
+
+**Why `coalesce(..., false)`:** `jsonb_typeof` of a missing key is `NULL`, and `NULL AND x` can be
+`NULL`, which a `CHECK` accepts. Wrapping each term makes it strictly `true` or `false`. The tests
+below prove a missing key and a JSON `null` are both rejected.
 
 ### 1.3 Lifecycle and amount invariants (only those the code guarantees)
 | Table | Constraint | Guaranteed by |
@@ -110,7 +133,10 @@ No application code changes. Only the schema and the test fakes.
 | `card_payments` | `status NOT IN ('collecting','collected') OR tx_hash IS NOT NULL` | `cards/payments.ts:240, 335, 339` |
 | `purchases` | `status <> 'deposited' OR deposited_at IS NOT NULL` | `purchases/flow.ts:484` |
 | `mx_withdrawals` | `status <> 'sending' OR deposit_tx_hash IS NOT NULL` | `mx-withdrawals/flow.ts:371` |
-| `mx_withdrawals` | `quote_fee_cents`, `quote_receive_cents`, `final_fee_cents`, `final_receive_cents` `>= 0` (or null) | Transak amounts are never negative |
+| `mx_withdrawals` | `(x IS NULL OR x >= 0)` for `quote_fee_cents`, `quote_receive_cents`, `final_fee_cents`, `final_receive_cents` | Transak amounts are never negative; `NULL` means "not quoted yet" and is allowed on purpose |
+
+The four lifecycle constraints can't evaluate to `NULL` because `status` is `NOT NULL` in every
+table and `IS NOT NULL` is never `NULL`.
 
 ### 1.4 Test fakes
 The new unique indexes are enforced across the whole test run (the test database is emptied once
@@ -130,6 +156,22 @@ New `tests/db.integrity.test.ts`:
   (including `card_payments` going `approved → not_collected` with no hash).
 - Negative MXN amounts rejected; `NULL` accepted.
 - Generated columns follow `updateWithdrawal` merges (`depositTxHash` set, then reset to `null` on rejection).
+- **`NULL` and missing values (`withdrawals`), each must be rejected:**
+
+  | Attempt | Expected |
+  |---|---|
+  | `data` without `amountUsdc` | rejected (format check + `amount_usdc_units NOT NULL`) |
+  | `data.amountUsdc` = JSON `null` | rejected |
+  | `data.amountUsdc` = JSON number `12.5` | rejected (must be a string) |
+  | `data` without `status` | rejected |
+  | `data.status` = JSON `null` | rejected |
+  | `data.status` = JSON number / object | rejected |
+  | column `status = 'completed'`, `data.status = 'failed'` | rejected (inconsistent) |
+  | column `status` `NULL` | rejected (`NOT NULL`) |
+  | `UPDATE ... SET data = data - 'amountUsdc'` on a valid row | rejected |
+  | `UPDATE ... SET data = data - 'status'` on a valid row | rejected |
+  | `UPDATE ... SET status = 'completed'` without changing `data` | rejected |
+  | the real `insertWithdrawal` / `updateWithdrawal` paths | accepted |
 
 New `tests/db.amounts.test.ts` (through real `withdrawals` inserts):
 
@@ -154,7 +196,8 @@ Regression: the whole suite (`npm test`) passes after `008`, with special attent
 1. Two operations can never share the same on-chain hash: faucet sends, purchase forwards and
    Colombia deposits now refuse a repeated hash, like every other table.
 2. A Colombia cash-out can't be stored with an unknown status, a status that disagrees with its
-   details, or an amount that is zero, negative, badly formatted, has more than 6 decimals or overflows.
+   details, or an amount that is zero, negative, badly formatted, has more than 6 decimals or overflows,
+   and it can't be stored with its status or amount **missing or empty** (including JSON `null`).
 3. A Colombia cash-out amount can be summed in SQL in USDC units, and equals what the app computes.
 4. The four lifecycle rules in 1.3 hold; every legitimate path of every flow still works.
 5. All existing data is kept: the migration adds columns and constraints, deletes or rewrites nothing
@@ -176,7 +219,7 @@ Regression: the whole suite (`npm test`) passes after `008`, with special attent
   React state).
 - `POST /api/withdrawals` requires `idempotencyKey` (string, 8–100 chars). Missing → `400`.
 - The server serializes requests for the same `(user, key)` with
-  `withAdvisoryTryLock('withdrawal-start:<user>:<key>')`, then:
+  `withAdvisoryTryLock('withdrawal-start:<user>:<key>')` (lock rules in 2.1.1), then:
 
 | Situation found for `(user, key)` | Response | Provider called? |
 |---|---|---|
@@ -186,14 +229,61 @@ Regression: the whole suite (`npm test`) passes after `008`, with special attent
 | Row exists, already signed or later | `200` with the withdrawal, no authorization; the screen goes to progress | no |
 | Row exists, `quoted` (first request died before the payout was stored) | resumes: `createPayout` with the row's **stored** Mural idempotency key, then `200`/`201` | once, same Mural key |
 | Row exists, `failed` | the same error the first request got (stored `failureReason`) | no |
-| Row exists but amount or Bre-B key differ | `409 idempotency_conflict` | no |
+| Row exists but any material parameter differs (2.1.2) | `409 idempotency_conflict` | no |
 | Insert hits the unique index (lock bypassed by any path) | `409 withdrawal_in_progress` | no |
 
 - On `409 withdrawal_in_progress` the screen retries the **same** request with the **same** key
   (every 1 s, up to 10 times), then shows "Still processing…" with the cash-out in the activity list.
-- Resuming from `quoted` is safe because Mural deduplicates by idempotency key (same key + same body
-  = original response). That's how the simulator behaves today; for the real Mural it is still
-  `// UNVERIFIED` (`offramp/mural/api.ts`), to confirm when the real client is written.
+- **Provider idempotency — verified in the simulator only, NOT in the real MuralPay API.**
+  Resuming from `quoted` relies on Mural deduplicating by idempotency key (same key + same body =
+  original response). The simulator does this (`offramp/mural/simulated/api.ts:145`), but only for
+  calls in sequence: two concurrent calls with the same key could both miss its cache. Our lock
+  guarantees our calls for one key never overlap. For the real MuralPay API the behavior is
+  `// UNVERIFIED` (the conflict error name in `offramp/mural/api.ts` is unconfirmed); it must be
+  confirmed against the sandbox before the real client is used. The payout body is rebuilt from the
+  stored row only (amount, recipient, Bre-B key, `reference` = withdrawal id), so a resume sends the
+  identical body.
+
+#### 2.1.1 Lock rules (`withAdvisoryTryLock` in `src/server/db.ts`)
+Verified in the code today:
+- It takes **one** pooled connection, runs `pg_try_advisory_lock` on it, runs `fn`, then
+  `pg_advisory_unlock` on **the same** connection in a `finally`, then returns it to the pool. The
+  lock is session-level, so it lives on that connection for the whole operation even though `fn`'s
+  own queries use other pooled connections.
+- An error thrown by `fn` still reaches the `finally`: the lock is released.
+
+**Gap found and fixed in phase 2:** if the `pg_advisory_unlock` query itself fails, the error is
+swallowed and the connection goes back to the pool **still holding the lock**. Every later attempt
+on that key would get "in progress" until that pooled connection is recycled. Fix: when unlocking
+fails, discard the connection (`client.release(err)`), which closes it, and Postgres frees its
+locks. The same fix applies to `withAdvisoryLock`, which has the same pattern.
+
+Timeouts and cancellations:
+- **Provider timeout:** `createPayout` runs with a time limit (`WITHDRAWAL_START_TIMEOUT_MS`,
+  default 20 s). On timeout the row stays `quoted`, the lock is released, the user gets a retryable
+  error, and a retry with the same key resumes with the same Mural key (the payout may or may not
+  exist at the provider; idempotency covers both).
+- **Client disconnects mid-request:** expected: the handler keeps running and the `finally` releases
+  the lock. *To verify in the build* (Next.js 16 docs in `node_modules/next/dist/docs/` and a test
+  that aborts the request); if the handler can be aborted, the `finally` still runs because the
+  abort surfaces as an error inside `fn`.
+- **Process crash / instance killed:** the connection drops and Postgres releases its session locks.
+- **Database connection lost while holding the lock:** same as a crash for the lock; `fn`'s error is surfaced.
+
+#### 2.1.2 Material parameters of a reused key
+A request with an existing key is the same request only if all of these match the stored row:
+
+| Parameter | Compared as |
+|---|---|
+| user | part of the key's scope `(user_id, key)` |
+| amount | normalized (`normalizeAmount`: `"12.50"` = `"12.5"`), compared in USDC units |
+| Bre-B key | trimmed, exact |
+| rail | `bre-b` (only rail today; compared so a future rail can't reuse a key) |
+| quote | **not a request parameter today**: the server quotes when it creates the cash-out, stores it, and a reused key always gets the **stored** quote back (never a new one) |
+
+Anything else in the body is ignored. If the screen should later send the quote the user reviewed
+(so the server refuses to create the cash-out at a different rate), that is a product change with
+its own decision; it is not part of this phase.
 - `openapi.yaml` documents `POST /api/withdrawals` (body, `400`/`409` codes and responses) **before**
   the code changes (contract first), plus the other cash-out endpoints already in use.
 
@@ -204,7 +294,8 @@ Regression: the whole suite (`npm test`) passes after `008`, with special attent
 
 ### 2.3 Files
 `openapi.yaml`, `src/components/cash-out.tsx`, `src/app/api/withdrawals/route.ts`,
-`src/server/withdrawals/{flow,store,http}.ts`, `db/migrations/009_withdrawal_request_key.sql`, tests.
+`src/server/withdrawals/{flow,store,http}.ts`, `src/server/db.ts` (lock release fix),
+`src/server/config.ts` (`WITHDRAWAL_START_TIMEOUT_MS`), `db/migrations/009_withdrawal_request_key.sql`, tests.
 
 ### Phase 2 tests
 Flow (`tests/withdrawals.flow.test.ts`, fake provider counting calls):
@@ -218,7 +309,20 @@ Flow (`tests/withdrawals.flow.test.ts`, fake provider counting calls):
   a retry with the same key resumes with the same Mural key; the fake provider sees the same key
   twice and returns the same payout; one payout in total.**
 - Same key after `failed` → the same error, no new row, no provider call.
-- Same key, different amount or Bre-B key → `idempotency_conflict`, no provider call.
+- Same key, different amount or Bre-B key → `idempotency_conflict`, no provider call; same key with
+  an equivalent amount (`"12.50"` vs `"12.5"`) → the same withdrawal.
+- A reused key returns the **stored** quote even if the provider's rate changed in between (fake provider changes its rate).
+- `createPayout` exceeding `WITHDRAWAL_START_TIMEOUT_MS` (fake provider never answers) → retryable
+  error, row stays `quoted`, lock released; a retry resumes it.
+Lock (`tests/db.locks.test.ts`, real Postgres):
+- `fn` throws → the lock is free afterwards (another `withAdvisoryTryLock` on the key succeeds).
+- `fn` succeeds → the lock is free afterwards.
+- The unlock query fails (simulated by making the holding connection error) → the connection is
+  discarded and the lock is free (checked from another session in `pg_locks`).
+- The holding session is terminated (`pg_terminate_backend`) → the lock is free.
+- While held, a second `withAdvisoryTryLock` on the same key returns `null` and on another key runs.
+- No connection leak: after 50 lock/unlock cycles with errors, the pool's `totalCount` / `idleCount` are back to normal.
+- Same tests for `withAdvisoryLock`.
 - Different keys → two withdrawals (no false positive).
 - Old rows without a key still list, advance and produce receipts.
 HTTP (new `tests/withdrawals.http.test.ts`): missing / too short / too long key → `400`; status
@@ -235,7 +339,12 @@ Regression: `offramp.contract`, `simulated.scenarios`, `withdrawals.status`, `re
    not called again; the user ends up with the single cash-out the first request created.
 3. If the server stopped halfway (cash-out saved, payout not confirmed), retrying with the same key
    finishes that same cash-out with the same provider key instead of starting another.
-4. Reusing a key for a different amount or Bre-B key is refused.
+4. Reusing a key for a different amount, Bre-B key or rail is refused; a reused key always gets the
+   original quote back, never a new one.
+4b. A lock is always released, after success, errors, timeouts, a failed unlock or a crashed process;
+   no key stays stuck "in progress".
+4c. The documentation says plainly that the provider's idempotency is verified in the simulator,
+   not yet in the real MuralPay API.
 5. A new, deliberate cash-out (new attempt) always works.
 6. Old cash-outs keep working: listing, progress, receipts.
 7. `openapi.yaml` documents the cash-out endpoints, and the code matches it.
