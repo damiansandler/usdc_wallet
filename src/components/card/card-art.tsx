@@ -14,27 +14,47 @@ export function MastercardMark({ className = 'h-8' }: { className?: string }) {
   );
 }
 
-/** Botón Copy de un dato de la tarjeta: se ve chico, pero el área táctil mide 44 px. */
-function CopyBtn({ label, value, copied, onCopy }: { label: string; value: string; copied: string | null; onCopy: (what: string, value: string) => void }) {
+/**
+ * Datos de la tarjeta revelados, cada uno en su fila de 48 px con su botón Copy. Van fuera del dibujo:
+ * dentro de la tarjeta los botones quedaban tan juntos que tocar "Copy" del vencimiento copiaba el CVV.
+ */
+export function CardDetailsList({ details }: { details: SecureDetails }) {
+  const [copied, setCopied] = useState<string | null>(null);
+  const copy = async (what: string, value: string) => {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopied(what);
+      setTimeout(() => setCopied(null), 1400);
+    } catch {
+      setCopied(null);
+    }
+  };
+  const rows: [string, string, string][] = [
+    ['Card number', details.pan.replace(/(\d{4})(?=\d)/g, '$1 '), details.pan],
+    ['Expiry', details.expiry, details.expiry],
+    ['CVV', details.cvv, details.cvv],
+  ];
   return (
-    <button
-      type="button"
-      aria-label={`Copy ${label}`}
-      onClick={(e) => {
-        e.stopPropagation();
-        onCopy(label, value);
-      }}
-      className="-my-3 ml-1.5 inline-flex min-h-11 items-center"
-    >
-      <span className="rounded-full bg-white/15 px-2 py-0.5 font-sans text-[11px] font-semibold tracking-normal text-white">{copied === label ? 'Copied' : 'Copy'}</span>
-    </button>
+    <ul className="divide-y divide-white/15 rounded-[20px] bg-white/10 px-4">
+      {rows.map(([label, shown, value]) => (
+        <li key={label} className="flex min-h-12 items-center justify-between gap-3">
+          <span className="flex min-w-0 flex-col py-1.5">
+            <span className="text-[12px] text-white/85">{label}</span>
+            <span className="truncate text-[15px] font-semibold tabular-nums text-white">{shown}</span>
+          </span>
+          <button type="button" aria-label={`Copy ${label.toLowerCase()}`} onClick={() => void copy(label, value)} className="flex h-11 shrink-0 items-center">
+            <span className="rounded-full bg-white px-3 py-1.5 text-[13px] font-semibold text-hero">{copied === label ? 'Copied' : 'Copy'}</span>
+          </button>
+        </li>
+      ))}
+    </ul>
   );
 }
 
 /**
  * Tarjeta de la dirección B (spec 006): azul oscuro (gris si está congelada), número tapado
- * (•••• 3541) salvo que reciba `details`; con datos, cada uno tiene su Copy. Sin `card`, es el
- * dibujo genérico de las pantallas de alta.
+ * (•••• 3541) salvo que reciba `details` (los botones Copy van en `CardDetailsList`, debajo).
+ * Sin `card`, es el dibujo genérico de las pantallas de alta.
  */
 export function CardArt({
   card,
@@ -47,16 +67,6 @@ export function CardArt({
   size?: 'lg' | 'md' | 'sm';
   onClick?: () => void;
 }) {
-  const [copied, setCopied] = useState<string | null>(null);
-  const copy = async (what: string, value: string) => {
-    try {
-      await navigator.clipboard.writeText(value);
-      setCopied(what);
-      setTimeout(() => setCopied(null), 1400);
-    } catch {
-      setCopied(null);
-    }
-  };
   const frozen = !!card?.frozen;
   const small = size === 'sm';
   const width = { lg: 'max-w-[340px]', md: 'max-w-[320px]', sm: 'max-w-[200px]' }[size];
@@ -84,32 +94,25 @@ export function CardArt({
           <Mark size={small ? 20 : 28} tone="onHero" />
           {!small && <span className="text-[13px] font-semibold tracking-[0.06em] text-white/85">VIRTUAL</span>}
         </span>
-        {!small && (frozen ? <span className="rounded-full bg-white/20 px-2.5 py-1 text-[11px] font-bold tracking-[0.06em]">FROZEN</span> : card?.nickname ? <span className="truncate text-[13px] font-semibold">{card.nickname}</span> : null)}
+        {/* Congelada: píldora blanca con texto oscuro (sobre el gris, el blanco translúcido no llega a 4,5:1). */}
+        {!small && (frozen ? <span className="rounded-full bg-white px-2.5 py-1 text-[11px] font-bold tracking-[0.06em] text-ink">FROZEN</span> : card?.nickname ? <span className="truncate text-[13px] font-semibold">{card.nickname}</span> : null)}
       </div>
 
       {card ? (
         <div className="relative flex flex-col gap-1.5">
-          {details?.name && (
-            <p className="flex items-center text-xs font-semibold tracking-[0.06em] text-white/90">
-              {details.name.toUpperCase()}
-            </p>
-          )}
-          <p className={`flex items-center font-mono tracking-[0.14em] ${small ? 'text-[10px]' : 'text-[17px]'}`}>
-            {pan ?? `•••• ${card.last4}`}
-            {pan && <CopyBtn label="card number" value={details!.pan} copied={copied} onCopy={copy} />}
-          </p>
+          {details?.name && <p className="text-xs font-semibold tracking-[0.06em] text-white/90">{details.name.toUpperCase()}</p>}
+          {/* Fuente proporcional con cifras parejas: el número entra en una línea aun en 360 px. */}
+          <p className={`whitespace-nowrap tabular-nums ${small ? 'text-[10px] tracking-[0.12em]' : 'text-[19px] font-semibold tracking-[0.07em]'}`}>{pan ?? `•••• ${card.last4}`}</p>
           <div className="flex items-end justify-between gap-2">
             {details ? (
-              <span className="flex flex-wrap items-center gap-x-4 font-mono text-[13px] text-white/90">
-                <span className="flex items-center">
-                  <span className="mr-1.5 font-sans text-[11px] text-white/85">EXP</span>
+              <span className="flex items-center gap-4 text-[13px] font-semibold tabular-nums text-white/90">
+                <span>
+                  <span className="mr-1.5 text-[11px] font-medium text-white/85">EXP</span>
                   {details.expiry}
-                  <CopyBtn label="expiry" value={details.expiry} copied={copied} onCopy={copy} />
                 </span>
-                <span className="flex items-center">
-                  <span className="mr-1.5 font-sans text-[11px] text-white/85">CVV</span>
+                <span>
+                  <span className="mr-1.5 text-[11px] font-medium text-white/85">CVV</span>
                   {details.cvv}
-                  <CopyBtn label="CVV" value={details.cvv} copied={copied} onCopy={copy} />
                 </span>
               </span>
             ) : (

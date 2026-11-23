@@ -9,7 +9,7 @@ import { SheetFrame } from '../sheet';
 import { Button, Pill } from '../ui/button';
 import { AlertIcon, BagIcon, CheckIcon, ChevronDownIcon, ChevronRightIcon, EyeIcon, InfoIcon, LockIcon, SnowflakeIcon, Spinner, WalletIcon } from '../ui/icons';
 import { AmountInput, TextField } from '../ui/inputs';
-import { CardArt } from './card-art';
+import { CardArt, CardDetailsList } from './card-art';
 import { GetCardFlow } from './get-card';
 import { PinFlow } from './pin-flow';
 import { expiryLabel, formatMoney, holderLabel, type CardPayment, type CardState, type SecureDetails } from './types';
@@ -204,13 +204,14 @@ function CardScreen({
               {card.pinSet ? 'Change PIN' : 'Set PIN'}
             </button>
           </div>
+          {details && <CardDetailsList details={details} />}
           <p className="text-center text-[13px] text-white/85 lg:text-left" aria-live="polite">
             {busy === 'reveal' ? 'Loading card details…' : details ? 'Details come straight from the card issuer and hide on their own.' : card.frozen ? 'Frozen: payments are declined until you unfreeze it.' : 'Card details stay hidden until you tap Details.'}
           </p>
         </div>
       </section>
 
-      {error && <ErrorBox text={error} />}
+      {error && !editing && <ErrorBox text={error} />}
 
       <section className="rounded-3xl border border-line bg-white px-5 py-4">
         <p className="text-sm text-muted">Available to spend</p>
@@ -232,7 +233,7 @@ function CardScreen({
       )}
 
       <dl className="divide-y divide-line rounded-3xl border border-line bg-white px-5">
-        <div className="flex min-h-14 items-center justify-between gap-4 py-2">
+        <div className="flex min-h-14 flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2">
           <dt className="text-[15px] text-muted">Card name</dt>
           {editing ? (
             <dd className="flex min-w-0 flex-1 items-center justify-end gap-2">
@@ -246,6 +247,17 @@ function CardScreen({
               />
               <Button size="sm" busy={busy === 'edit'} onClick={() => update('edit', '/api/card', { method: 'PATCH', body: JSON.stringify({ nickname }) }, () => setEditing(false))}>
                 Save
+              </Button>
+              <Button
+                size="sm"
+                variant="ghost"
+                disabled={busy === 'edit'}
+                onClick={() => {
+                  setEditing(false);
+                  setError(null);
+                }}
+              >
+                Cancel
               </Button>
             </dd>
           ) : (
@@ -263,21 +275,29 @@ function CardScreen({
               </button>
             </dd>
           )}
+          {/* El error de guardar el nombre se ve junto al campo, no arriba de la pantalla. */}
+          {editing && error && (
+            <dd role="alert" className="basis-full pb-1 text-[13px] font-semibold text-danger">
+              {error}
+            </dd>
+          )}
         </div>
         <div className="flex min-h-14 items-center justify-between gap-4">
           <dt className="text-[15px] text-muted">Cardholder</dt>
           <dd className="truncate text-[15px] font-semibold text-ink">{holderLabel(card.holderName)}</dd>
         </div>
         <div>
-          <button type="button" onClick={toggleAddress} aria-expanded={address !== undefined} className="flex min-h-14 w-full items-center justify-between gap-4 text-left">
-            <span className="text-[15px] text-muted">Billing address</span>
-            {busy === 'address' ? <Spinner className="w-4 h-4 text-muted" /> : <ChevronDownIcon className={`w-[18px] h-[18px] text-muted transition-transform ${address !== undefined ? 'rotate-180' : ''}`} strokeWidth={2.2} />}
-          </button>
+          <dt>
+            <button type="button" onClick={toggleAddress} aria-expanded={address !== undefined} className="flex min-h-14 w-full items-center justify-between gap-4 text-left">
+              <span className="text-[15px] text-muted">Billing address</span>
+              {busy === 'address' ? <Spinner className="w-4 h-4 text-muted" /> : <ChevronDownIcon className={`w-[18px] h-[18px] text-muted transition-transform ${address !== undefined ? 'rotate-180' : ''}`} strokeWidth={2.2} />}
+            </button>
+          </dt>
           {address !== undefined && (
-            <div className="pb-4">
+            <dd className="pb-4">
               <p className="text-[15px] font-semibold text-ink">{address ?? 'Not available'}</p>
               <p className="mt-0.5 text-[13px] text-muted">From your verified ID. Use it when a store asks for a billing address.</p>
-            </div>
+            </dd>
           )}
         </div>
         <div className="flex min-h-14 items-center justify-between gap-4">
@@ -392,6 +412,8 @@ function TestPurchase({ card, available, onDone, onClose }: { card: NonNullable<
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null);
   const [key, setKey] = useState(() => crypto.randomUUID());
+  // Ya firmó: ahora se espera a la red de la tarjeta (antes, a la ventana de firma).
+  const [signed, setSigned] = useState(false);
   const amountOk = /^\d+(\.\d{1,2})?$/.test(amount) && Number(amount) > 0;
 
   const start = async () => {
@@ -401,7 +423,8 @@ function TestPurchase({ card, available, onDone, onClose }: { card: NonNullable<
       const r = await api<{ payment: CardPayment; typedData: TypedData }>('/api/card/payments', { method: 'POST', body: JSON.stringify({ merchant, amountUsdc: amount, idempotencyKey: key }) });
       setConfirm({ payment: r.payment, typedData: r.typedData });
     } catch (e) {
-      setResult({ ok: false, text: e instanceof ApiError ? e.message : 'Could not start the payment.' });
+      // Antes de firmar no sale plata de la wallet.
+      setResult({ ok: false, text: `${e instanceof ApiError ? e.message : 'Could not start the payment.'} Nothing was charged.` });
     } finally {
       setBusy(false);
     }
@@ -410,8 +433,13 @@ function TestPurchase({ card, available, onDone, onClose }: { card: NonNullable<
   const signAndPay = async () => {
     if (!confirm) return;
     setBusy(true);
+    setSigned(false);
+    // Variable local (no el estado): el `catch` la necesita con su valor actual.
+    let didSign = false;
     try {
       const { signature } = await signTypedData(withDomainType(confirm.typedData), { uiOptions: { title: 'Confirm card payment', description: 'No network fee.' } });
+      didSign = true;
+      setSigned(true);
       const r = await api<{ payment: CardPayment }>(`/api/card/payments/${confirm.payment.id}/submit`, { method: 'POST', body: JSON.stringify({ signature }) });
       const p = r.payment;
       setResult(
@@ -429,7 +457,16 @@ function TestPurchase({ card, available, onDone, onClose }: { card: NonNullable<
       await onDone();
     } catch (e) {
       const cancelled = e instanceof Error && !(e instanceof ApiError) && /reject|denied|cancel/i.test(e.message);
-      setResult({ ok: false, text: cancelled ? 'You cancelled the signature. Nothing was charged.' : e instanceof ApiError ? e.message : 'The payment could not be completed.' });
+      // Después de firmar, el resultado puede no conocerse: no se afirma nada y se manda a mirar los movimientos.
+      const unsure = 'Check Card transactions before trying again.';
+      setResult({
+        ok: false,
+        text: cancelled
+          ? 'You cancelled the signature. Nothing was charged.'
+          : !didSign && e instanceof ApiError
+            ? `${e.message} Nothing was charged.`
+            : `${e instanceof ApiError ? e.message : "We couldn't confirm the payment."} ${unsure}`,
+      });
       // Misma clave: volver a tocar Pay retoma el mismo pago (si no cambió el monto ni la tienda).
       setConfirm(null);
     } finally {
@@ -451,7 +488,7 @@ function TestPurchase({ card, available, onDone, onClose }: { card: NonNullable<
           </Button>
         ) : confirm ? (
           <Button onClick={signAndPay} busy={busy} className="w-full">
-            {busy ? 'Waiting for the card network…' : 'Sign and pay'}
+            {busy ? (signed ? 'Waiting for the card network…' : 'Waiting for your signature…') : 'Sign and pay'}
           </Button>
         ) : (
           <div className="flex flex-col items-center gap-2.5">

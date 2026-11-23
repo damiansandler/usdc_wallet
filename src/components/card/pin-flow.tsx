@@ -17,7 +17,10 @@ export function PinFlow({
   onSave,
   onLater,
   onDone,
+  header,
 }: {
+  /** Reemplaza la barra propia de 2 pasos (ej. "Step 3 of 3" del alta de la tarjeta). */
+  header?: React.ReactNode;
   mode: 'create' | 'change';
   /** Guarda el PIN en la API; si falla, tira el error para mostrarlo. */
   onSave: (pin: string) => Promise<void>;
@@ -67,7 +70,7 @@ export function PinFlow({
 
   return (
     <section className="flex flex-col">
-      <ProgressBar current={confirming ? 2 : 1} total={2} />
+      {header ?? <ProgressBar current={confirming ? 2 : 1} total={2} />}
       <h2 className="mt-6 text-[28px] font-semibold leading-tight tracking-[-0.03em] text-ink">{title}</h2>
       <p className={`mt-2 text-base ${mismatch ? 'font-semibold text-danger' : 'text-muted'}`} aria-live="polite">
         {sub}

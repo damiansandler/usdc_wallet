@@ -211,7 +211,8 @@ export function GetCardFlow({ initial, onActive }: { initial: CardState; onActiv
           </ul>
           <Err error={error} />
           {qr && qr.url === state.kycUrl && (
-            <div className="hidden items-center gap-4 rounded-[22px] border border-line p-4 lg:flex">
+            // Visible siempre (como antes): también sirve en una tablet o una ventana angosta de la computadora.
+            <div className="flex items-center gap-4 rounded-[22px] border border-line p-4">
               {/* eslint-disable-next-line @next/next/no-img-element -- QR generado en el navegador (data URL) */}
               <img src={qr.image} alt="QR code to verify your identity on your phone" className="h-32 w-32 shrink-0" />
               <span className="flex flex-col gap-1">
@@ -303,8 +304,13 @@ export function GetCardFlow({ initial, onActive }: { initial: CardState; onActiv
 
       {step === 'pin' && (
         <>
-          <p className="text-[13px] font-semibold text-hero">Step 3 of 3</p>
           <PinFlow
+            header={
+              <>
+                <ProgressBar current={3} total={3} />
+                <p className="mt-4 text-[13px] font-semibold text-hero">Step 3 of 3</p>
+              </>
+            }
             mode="create"
             onSave={async (pin) => {
               try {
@@ -320,15 +326,16 @@ export function GetCardFlow({ initial, onActive }: { initial: CardState; onActiv
       )}
 
       {step === 'done' && (
-        <section className="flex flex-col items-center pt-4 text-center">
+        // Un "momento de plata" (regla 1): la tarjeta lista, en azul.
+        <section className="relative flex flex-col items-center overflow-hidden rounded-[28px] bg-hero px-5 pb-6 pt-8 text-center text-white">
           <div className="b-rise flex w-full justify-center">
             <CardArt card={state.card} size="md" />
           </div>
-          <h2 className="mt-8 text-[30px] font-semibold tracking-[-0.035em] text-ink">Your card is ready</h2>
-          <p className="mt-2 text-base text-muted">
-            It spends straight from your balance: <span className="font-semibold text-ink">${formatMoney(state.availableUsdc)}</span> available.
+          <h2 className="mt-8 text-[30px] font-semibold tracking-[-0.035em]">Your card is ready</h2>
+          <p className="mt-2 text-base text-white/85">
+            It spends straight from your balance: <span className="font-semibold text-white">${formatMoney(state.availableUsdc)}</span> available.
           </p>
-          <Button onClick={() => run(async () => onActive(await refresh()))} busy={busy} className="mt-8 w-full">
+          <Button variant="onHero" onClick={() => run(async () => onActive(await refresh()))} busy={busy} className="mt-8 w-full">
             View your card
           </Button>
         </section>
