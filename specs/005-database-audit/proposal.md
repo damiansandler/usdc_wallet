@@ -1,6 +1,7 @@
 # 005 — Data model improvement: consolidated proposal and plan
 
 Status: revision 3 — direction, names and phase order approved by the PM (2026-11-22). Phases 0–2 are specified in [spec.md](spec.md); later phases get their own specs.
+**Paused 2026-11-23 by the PM:** phases 0 and 1 are done and deployed; phases 2–7 are on hold until further notice.
 Based on [audit.md](audit.md) and the code on `main` at `0884ab5`.
 Date: 2026-11-22.
 
