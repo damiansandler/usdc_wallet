@@ -66,3 +66,40 @@ export function addSteps(status: AddStatus): UserStep[] {
     return { label: todo, state: 'todo' };
   });
 }
+
+/** Patrón de pantalla para cada estado de una compra (spec 006, regla 8). */
+export type Pattern = 'waiting' | 'delayed' | 'failed' | 'cancelled' | 'done';
+
+/**
+ * Compra con tarjeta → patrón. Reembolso y contracargo son "cancelado": la tarjeta se devolvió o el banco
+ * revirtió el cobro, y no se puede afirmar qué pasó con un reenvío que estaba en curso.
+ */
+export function addPattern(status: AddStatus): Pattern {
+  if (status === 'deposited') return 'done';
+  if (status === 'failed') return 'failed';
+  if (status === 'refunded' || status === 'charged_back') return 'cancelled';
+  if (status === 'delayed' || status === 'in_review') return 'delayed';
+  return 'waiting';
+}
+
+/** Estados en curso o terminados de un retiro a México (API `/api/mx-withdrawals`) que muestran pasos. */
+export type MxProgressStatus = 'sending' | 'processing' | 'on_hold' | 'completed';
+
+const MX: [string, string, string][] = [
+  ['Dollars sent to Transak', 'Sending your dollars', 'Send your dollars'],
+  ['Transak processed it', 'Transak is processing', 'Transak processes it'],
+  ['Pesos sent to your card', 'Sending pesos to your card', 'Pesos to your card'],
+];
+
+/**
+ * Retiro a México: el USDC va a Transak → Transak lo procesa (o lo revisa: on_hold) → pesos a la tarjeta.
+ * Fallado, reembolsado o cancelado no muestran pasos: el servidor explica en su motivo qué pasó con la plata.
+ */
+export function mxSteps(status: MxProgressStatus): UserStep[] {
+  const at = status === 'completed' ? 3 : status === 'sending' ? 0 : 1;
+  return MX.map(([done, active, todo], i) => {
+    if (i < at) return { label: done, state: 'done' };
+    if (i === at) return { label: active, state: 'active' };
+    return { label: todo, state: 'todo' };
+  });
+}

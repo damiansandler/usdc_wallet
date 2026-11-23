@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addSteps, cashSteps } from '@/lib/ui/steps';
+import { addPattern, addSteps, cashSteps, mxSteps } from '@/lib/ui/steps';
 
 // Spec 006 (regla 6): el usuario ve 3 pasos, no los 5 técnicos del retiro a Colombia.
 const states = (s: ReturnType<typeof cashSteps>) => s.map((x) => x.state);
@@ -58,5 +58,33 @@ describe('add money: 3 user-facing steps', () => {
 
   it('a failed payment fails on the card step', () => {
     expect(st('failed')).toEqual(['failed', 'todo', 'todo']);
+  });
+
+  // Criterio 7: cada estado de una compra se muestra con uno de los cuatro patrones (o el comprobante).
+  it('maps every purchase state to a pattern', () => {
+    expect(addPattern('deposited')).toBe('done');
+    expect(addPattern('failed')).toBe('failed');
+    expect(addPattern('refunded')).toBe('cancelled');
+    expect(addPattern('charged_back')).toBe('cancelled');
+    expect(addPattern('delayed')).toBe('delayed');
+    expect(addPattern('in_review')).toBe('delayed');
+    for (const s of ['created', 'processing', 'paid', 'forwarding'] as const) expect(addPattern(s)).toBe('waiting');
+  });
+});
+
+describe('withdraw to Mexico: 3 user-facing steps', () => {
+  const st = (x: Parameters<typeof mxSteps>[0]) => mxSteps(x).map((s) => s.state);
+
+  it('sends the dollars first, then Transak processes (also on hold)', () => {
+    expect(st('sending')).toEqual(['active', 'todo', 'todo']);
+    expect(mxSteps('sending')[0].label).toBe('Sending your dollars');
+    expect(st('processing')).toEqual(['done', 'active', 'todo']);
+    expect(st('on_hold')).toEqual(['done', 'active', 'todo']);
+    expect(mxSteps('processing').map((s) => s.label)).toEqual(['Dollars sent to Transak', 'Transak is processing', 'Pesos to your card']);
+  });
+
+  it('is all done when completed', () => {
+    expect(mxSteps('completed').map((s) => s.label)).toEqual(['Dollars sent to Transak', 'Transak processed it', 'Pesos sent to your card']);
+    expect(st('completed')).toEqual(['done', 'done', 'done']);
   });
 });

@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { ApiError, useApi } from '@/lib/api';
-import { addSteps } from '@/lib/ui/steps';
+import { addPattern, addSteps } from '@/lib/ui/steps';
 import { SheetFrame } from './sheet';
 import { Button } from './ui/button';
 import { AlertIcon, ChevronDownIcon, LockIcon } from './ui/icons';
@@ -203,7 +203,9 @@ export function AddFundsSheet({ onClose }: { onClose: () => void }) {
       </Button>
     );
 
-    if (p.status === 'deposited') {
+    const pattern = addPattern(p.status);
+
+    if (pattern === 'done') {
       return (
         <SheetFrame title="Funds added" onClose={onClose} hero>
           <DoneScreen
@@ -231,7 +233,7 @@ export function AddFundsSheet({ onClose }: { onClose: () => void }) {
       );
     }
 
-    if (p.status === 'failed') {
+    if (pattern === 'failed') {
       return (
         <SheetFrame title="Add money" onClose={onClose} mobileTitle="none">
           <NoticeScreen
@@ -246,26 +248,45 @@ export function AddFundsSheet({ onClose }: { onClose: () => void }) {
       );
     }
 
-    if (p.status === 'refunded' || p.status === 'charged_back') {
+    // Datos técnicos (id de Coinflow y el aviso del servidor, que puede traer jerga): plegados (regla 7).
+    const technical =
+      p.coinflowPaymentId || p.notice ? (
+        <details className="rounded-3xl border border-line bg-white px-5 text-left">
+          <summary className="flex min-h-12 cursor-pointer list-none items-center text-sm font-semibold text-ink">Technical details</summary>
+          <dl className="border-t border-line text-sm">
+            {p.coinflowPaymentId && (
+              <div className="flex min-h-11 items-center justify-between gap-4">
+                <dt className="text-muted">Coinflow payment</dt>
+                <dd className="truncate font-mono font-semibold text-ink">{p.coinflowPaymentId}</dd>
+              </div>
+            )}
+            {p.notice && (
+              <div className="flex items-start justify-between gap-4 py-3">
+                <dt className="shrink-0 text-muted">Status note</dt>
+                <dd className="text-right text-body">{p.notice}</dd>
+              </div>
+            )}
+          </dl>
+        </details>
+      ) : undefined;
+
+    if (pattern === 'cancelled') {
       const refunded = p.status === 'refunded';
       return (
         <SheetFrame title="Add money" onClose={onClose} mobileTitle="none">
+          {/* Sin el aviso del servidor: puede prometer un reintento que, ya reembolsada, no va a pasar. */}
           <NoticeScreen
-            kind={refunded ? 'cancelled' : 'failed'}
-            title={refunded ? 'Payment refunded' : 'Payment disputed'}
-            body={
-              <>
-                {refunded ? 'The card payment was refunded to your card.' : 'The card payment was disputed with your bank.'}
-                {p.notice && <> {p.notice}</>}
-              </>
-            }
+            kind="cancelled"
+            title={refunded ? 'Payment refunded' : 'Payment reversed by your bank'}
+            body={refunded ? 'The card payment was refunded to your card.' : 'Your bank disputed the card payment and reversed it.'}
+            details={p.coinflowPaymentId ? technical : undefined}
             actions={homeAction}
           />
         </SheetFrame>
       );
     }
 
-    if (p.status === 'delayed' || p.status === 'in_review') {
+    if (pattern === 'delayed') {
       const review = p.status === 'in_review';
       return (
         <SheetFrame title="Add money" onClose={onClose} mobileTitle="none">
@@ -274,22 +295,14 @@ export function AddFundsSheet({ onClose }: { onClose: () => void }) {
             title={review ? 'Your payment is in review' : 'Taking longer than usual'}
             body={
               <>
-                {review ? "Coinflow is reviewing the payment. We'll let you know when it's done." : (p.notice ?? 'The USDC have not arrived yet.')} Your funds are
-                safe. You can close this; it keeps going and shows in Activity.
+                {review ? "Coinflow is reviewing the payment. We'll let you know when it's done." : "The USDC haven't reached your wallet yet. We're still checking."} You can
+                close this; it keeps going and shows in Activity.
               </>
             }
             details={
               <div className="flex flex-col gap-3">
                 <StatusSteps steps={steps} tone="light" />
-                {p.coinflowPaymentId && (
-                  <details className="rounded-3xl border border-line bg-white px-5 text-left">
-                    <summary className="flex min-h-12 cursor-pointer list-none items-center text-sm font-semibold text-ink">Technical details</summary>
-                    <p className="flex min-h-11 items-center justify-between gap-4 border-t border-line text-sm">
-                      <span className="text-muted">Coinflow payment</span>
-                      <span className="truncate font-mono font-semibold text-ink">{p.coinflowPaymentId}</span>
-                    </p>
-                  </details>
-                )}
+                {technical}
               </div>
             }
             actions={homeAction}
@@ -300,7 +313,13 @@ export function AddFundsSheet({ onClose }: { onClose: () => void }) {
 
     return (
       <SheetFrame title="Add money" onClose={onClose} hero>
-        <WaitingScreen title={`Adding $${usd(p.amountUsdc)}`} subtitle={"Your payment is processing. Please don't pay again."} steps={steps} onClose={onClose} />
+        <WaitingScreen
+          title={`Adding $${usd(p.amountUsdc)}`}
+          // Un aviso del servidor mientras sigue en curso ("Retrying…") se muestra acá, como antes del rediseño.
+          subtitle={p.notice ?? "Your payment is processing. Please don't pay again."}
+          steps={steps}
+          onClose={onClose}
+        />
       </SheetFrame>
     );
   }
@@ -373,6 +392,8 @@ export function AddFundsSheet({ onClose }: { onClose: () => void }) {
           }}
           maxDecimals={2}
           invalid={!!amountError}
+          // Mientras se abre el pago, el monto ya está decidido.
+          disabled={!!busy}
           autoFocus
         />
         <p className={`mt-2 min-h-5 text-sm ${amountError ? 'font-semibold text-danger' : 'text-muted'}`} aria-live="polite">
@@ -386,6 +407,7 @@ export function AddFundsSheet({ onClose }: { onClose: () => void }) {
                 key={p}
                 type="button"
                 aria-pressed={on}
+                disabled={!!busy}
                 onClick={() => {
                   setAmount(p);
                   setError(null);
