@@ -1,8 +1,20 @@
 # 005 — Data model improvement: consolidated proposal and plan
 
-Status: proposal, revision 2 — PM review incorporated; awaiting final approval. Nothing has been implemented.
+Status: revision 3 — direction, names and phase order approved by the PM (2026-11-22). Phases 0–2 are specified in [spec.md](spec.md); later phases get their own specs.
 Based on [audit.md](audit.md) and the code on `main` at `0884ab5`.
 Date: 2026-11-22.
+
+## Revision 3 — PM decisions (2026-11-22)
+| Topic | Decision |
+|---|---|
+| Direction, names, phase order | Approved. |
+| Retention | Pending review. |
+| Abandonment | Derived states in analytics for now. |
+| `analytics.daily_operations` | **Not included**; Metabase aggregates. |
+| Reconciliation | Every 5 minutes, subject to Railway validation. |
+| Naming | Approved names, implemented last. |
+| Extra acceptance criteria | Historical TPV (§5.2), idempotency with a pending provider call (spec phase 2), deleted operations (§5.1), backfill timestamps (§5.1). |
+| Correction found by the pre-flight | The `card_payments` invariant excludes `not_collected` (§2.4). |
 
 ## Revision 2 — PM decisions (2026-11-22)
 | # | Topic | Decision |
@@ -104,7 +116,7 @@ Only invariants the code already guarantees (verified in the flows):
 | Table | Invariant | Where the code guarantees it |
 |---|---|---|
 | `transfers` | `status IN ('pending','confirmed') → tx_hash IS NOT NULL` | `transfers/flow.ts:249` sets both together |
-| `card_payments` | `status IN ('collecting','collected','not_collected') → tx_hash IS NOT NULL` | `cards/payments.ts:240` |
+| `card_payments` | `status IN ('collecting','collected') → tx_hash IS NOT NULL` (`not_collected` excluded: `payments.ts:324` reaches it with no hash when an approved payment expires unsent) | `cards/payments.ts:240, 335, 339` |
 | `purchases` | `status = 'deposited' → deposited_at IS NOT NULL` | `purchases/flow.ts:484` |
 | `mx_withdrawals` | `status = 'sending' → deposit_tx_hash IS NOT NULL` | `mx-withdrawals/flow.ts:371` |
 
@@ -166,7 +178,8 @@ JSON keys inside `withdrawals.data` are not renamed; the generated columns alrea
 - **Table:** `id`, `operation_type` (`faucet_disbursement`, `onramp_order`, `offramp_cop_order`,
   `offramp_mxn_order`, `p2p_transfer`, `card_payment`), `operation_id` (text), `user_id`,
   `event` (`created` / `changed` / `deleted` / `snapshot`), `field` (`status`, `forward_status`,
-  `refund_status`), `from_value`, `to_value`, `failure_reason`, `tx_hash`, `occurred_at`.
+  `refund_status`), `from_value`, `to_value`, `failure_reason`, `tx_hash`, `amount_usdc_units`,
+  `operation_created_at`, `occurred_at`, `occurred_at_estimated`.
   No emails, keys, names, tokens, signatures or JSON blobs.
 - **Triggers on the six operation tables:**
   - `AFTER INSERT` → `created` with the initial status.
@@ -201,8 +214,8 @@ JSON keys inside `withdrawals.data` are not renamed; the generated columns alrea
 
 ### 5.2 Analytics views and metric definitions
 Schema `analytics`, views only, explicit column names in the final convention:
-`analytics.operations`, `analytics.operation_events`, `analytics.users`, `analytics.daily_operations`
-(optional). The status mapping lives once, in the view; a test checks it agrees with `src/server/activity.ts`.
+`analytics.operations`, `analytics.operation_events`, `analytics.users`. No daily aggregate view:
+Metabase aggregates (PM decision, revision 3). The status mapping lives once, in the view; a test checks it agrees with `src/server/activity.ts`.
 
 **Activity classes** (column `activity_class`). Everything is testnet money; the class says what the
 operation *would* be in production:
@@ -348,6 +361,16 @@ are forward-only: rollback = revert the code + a forward migration that undoes t
 - **Risk:** low–medium (a faulty trigger fails the flow's statement). Mitigated by the full suite,
   since every flow passes through the triggers.
 - **Tests:** §5.1 list + full suite.
+- **Extra acceptance criteria (revision 3):**
+  - **Deleted operations:** a `deleted` event keeps everything analytics needs after the row is
+    gone (operation type and id, user, last status, amount in USDC units, original `created_at`),
+    so abandoned purchases deleted by `deleteUnpaidPurchase` can still be counted and dated.
+    Test: create and delete a purchase, then compute abandonment from events alone.
+  - **Backfill:** exactly one `snapshot` per existing row and nothing earlier; no event is invented
+    for a transition that wasn't observed. Every event carries `occurred_at_estimated`: `false` for
+    live events (trigger time), `true` for snapshots (taken from `updated_at`). Tests: snapshot count
+    = row count; no `changed` events before the snapshot; all snapshots flagged estimated, all live
+    events not.
 - **Rollback:** migration dropping the triggers (table stays). **Depends on:** phase 1.
 
 ### Phase 4 — Scheduled reconciliation (essential before dashboards) · ADR 0014
@@ -364,6 +387,18 @@ are forward-only: rollback = revert the code + a forward migration that undoes t
 - **Code:** none. **Risk:** low. Role creation is cluster-wide: the migration is idempotent
   because the test database shares the local cluster.
 - **Tests:** metrics and anti-double-counting (§5.2) + effective permissions (§5.3).
+- **Extra acceptance criteria (revision 3):**
+  - **Historical TPV:** an operation that completed and was later reversed keeps its contribution
+    to gross TPV on the day it completed; the reversal appears separately on its own day. Gross TPV
+    is computed from completion facts (completion timestamp or the first transition into
+    `completed` in `operation_events`), never from the current status alone. Test: an onramp order
+    `deposited` on day 1 and `charged_back` on day 3 → gross TPV day 1 includes it, net TPV day 3
+    subtracts it, and re-running the query after the change gives the same day-1 figure.
+  - **No operation lost by its current state:** every row of every operation table appears exactly
+    once in `analytics.operations`, whatever its status (test: counts per table match), plus deleted
+    ones reconstructed from `deleted` events.
+  - **Estimated timestamps are visible:** `completed_at_estimated` (and the events'
+    `occurred_at_estimated`) are exposed so Metabase can filter or flag them.
 - **Depends on:** phases 1 and 3; phase 4 deployed before trusting dashboards.
 
 ### Phase 6 — Personal data retention (after review) · ADR 0015
@@ -415,7 +450,6 @@ are forward-only: rollback = revert the code + a forward migration that undoes t
 1. **Retention period** and masking rule (phase 6), after the data-use review.
 2. **Abandoned onramp and Colombia orders:** keep deriving `abandoned` in analytics (this plan) or
    later give them a real state in the app (product change, own spec).
-3. **`analytics.daily_operations`:** include it or let Metabase aggregate.
-4. **To verify with Railway** (not in `docs/providers/`): cron schedules for a service, backups,
+3. **To verify with Railway** (not in `docs/providers/`): cron schedules for a service, backups,
    `CREATE ROLE` permission, whether the public TCP proxy is enabled.
-5. **ADR 0014** (machine-authenticated reconcile route) needs PM approval when phase 4 starts.
+4. **ADR 0014** (machine-authenticated reconcile route) needs PM approval when phase 4 starts.
