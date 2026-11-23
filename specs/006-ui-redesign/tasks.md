@@ -90,7 +90,7 @@ Covers criteria 2, 4, 6, 7, 8.
    Transak frame with first-time guide / returning tip, confirm (order check, Sign and withdraw,
    Cancel), in progress (3 steps) → ticket; cancelled / failed / refunded / on hold.
 
-## T9 · Card and Get your card ⬜
+## T9 · Card and Get your card ⚠️ (done; visual check pending a signed-in session)
 Covers criteria 2, 4, 9.
 1. `src/components/card/card-section.tsx` + `card-drawer.tsx` → one screen: card with Details
    (reveal, copy, 60 s countdown), Freeze, Change PIN; name inline edit, cardholder, billing

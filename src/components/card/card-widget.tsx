@@ -47,7 +47,7 @@ export function CardWidget({ refreshKey }: { refreshKey: number }) {
     const card = state.card;
     return (
       <Link
-        href="/card?details=1"
+        href="/card"
         aria-label={`Open your card ending in ${card.last4}`}
         className={`b-press group relative flex aspect-[330/206] w-full flex-col justify-between overflow-hidden rounded-[22px] bg-gradient-to-br from-hero via-hero to-hero-deep p-5 text-white shadow-lift transition-transform hover:-translate-y-0.5 lg:aspect-auto lg:h-full lg:min-h-[206px] ${
           card.frozen ? 'grayscale-[.75]' : ''

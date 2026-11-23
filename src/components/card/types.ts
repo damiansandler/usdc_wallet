@@ -48,12 +48,13 @@ export function formatMoney(value: string | null) {
 }
 
 /**
- * Nombre del titular para mostrar. En el sandbox, Immersve reemplaza los datos del documento por un
- * perfil inventado ("test_…"): ese nombre no significa nada, así que se muestra "Test cardholder".
+ * Nombre del titular para mostrar. En su entorno de prueba, Immersve reemplaza los datos del documento por
+ * un perfil inventado ("test_…"): ese nombre no significa nada, así que se muestra "Cardholder"
+ * (spec 006: sin avisos de prueba en pantalla).
  */
 export function holderLabel(name: string | null | undefined): string {
   if (!name?.trim()) return '—';
-  return /^test_/i.test(name.trim()) ? 'Test cardholder' : name;
+  return /^test_/i.test(name.trim()) ? 'Cardholder' : name;
 }
 
 /** "YYYYMM…" o "YYYY-MM…" → "MM/YY". */
