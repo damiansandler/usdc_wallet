@@ -1,49 +1,105 @@
 # 005 — Data model improvement: consolidated proposal and plan
 
-Status: proposal — awaiting PM approval. Nothing has been implemented.
+Status: proposal, revision 2 — PM review incorporated; awaiting final approval. Nothing has been implemented.
 Based on [audit.md](audit.md) and the code on `main` at `0884ab5`.
 Date: 2026-11-22.
+
+## Revision 2 — PM decisions (2026-11-22)
+| # | Topic | Decision |
+|---|---|---|
+| 1 | Idempotency | Verify the frontend reuses the key on double click and that concurrent requests can't create duplicate provider orders, before relying on the Postgres guard (§2.1). |
+| 2 | Amounts | Tests for decimal precision, USDC unit conversion, invalid values, rounding and overflow in generated columns (§2.3). |
+| 3 | Operation events | Cover abandoned and deleted operations explicitly; `DELETE` gets its own trigger; no history invented before the backfill (§5.1). |
+| 4 | Analytics | Formal metric definitions (TPV, successful transactions, refunds, corridor volume, active users), anti-double-counting rules, and a clear split between test funds, internal treasury movements and commercial activity (§5.2). |
+| 5 | Reconcile / retention | Separate responsibilities. Reconciliation every 5 minutes as the initial proposal. Retention period **not fixed** until requirements and data use are reviewed. Tests for cron execution and termination (§5.4, §2.6). |
+| 6 | Analytics security | Verify the read-only user's effective permissions, including that no sensitive data can be reached through the views. Never exposed publicly (§5.3). |
+| 7 | Table names | Section 3 names **approved**. |
+| 8 | Naming migration | Stays last. Every real query validated in an isolated database against the compatibility views, especially `INSERT`, `UPDATE`, `RETURNING`, `ON CONFLICT` (§6, phase 7). |
 
 ## 1. Principles
 
 - **Preserve data and flows.** Every migration is additive or reversible by a forward migration;
   Coinflow, Privy, Mural (simulated), Transak and Immersve flows keep working unchanged.
-- **Structure first, names last.** Structural changes (guards, history, views) are tested on the
-  current names. Renames come in a separate phase and spec, with compatibility views, so they
-  can be tested and rolled back on their own.
+- **Structure first, names last.** Structural changes are built and tested on the current names.
+  Renames come in a separate phase and spec, with compatibility views.
 - **New things use the final naming convention from day one** (section 4), so nothing is renamed twice.
 - **No `users`/`wallets` tables, no ledger, no BigQuery.** Privy owns identity, the chain owns
   balances, Postgres owns operations.
 - **The database is the last line of defense:** a guard that matters for money is a constraint,
   not only code.
+- **Evidence only:** every change below points to code or schema that justifies it.
 
 ## 2. Data integrity and reliability
 
 ### 2.1 Idempotency for Colombia cash-outs
-- **Problem:** `startWithdrawal` (`src/server/withdrawals/flow.ts`) has no client key. A double
-  tap creates two withdrawals and two payouts at the provider. Every other money flow has a
-  `UNIQUE (user_id, idempotency_key)`.
-- **Change:** new nullable column `request_idempotency_key` on `withdrawals` with a partial
-  unique index `(user_id, request_idempotency_key)`. The cash-out screen sends a key per attempt
-  (same pattern as Send → USDC); the server returns the existing withdrawal on repeat.
-  The existing `data.idempotencyKey` (sent to Mural) is unchanged.
-- **Contract first:** document the cash-out endpoints in `openapi.yaml` (today a known gap).
+**What the code does today (verified):**
+- `src/components/cash-out.tsx` → `confirm()` calls `POST /api/withdrawals` with no key. The
+  button is disabled with `busy` React state, which only takes effect on the next render, so two
+  very fast clicks (or a retry after a network error) can send two requests.
+- `startWithdrawal` (`src/server/withdrawals/flow.ts`) validates the key and quotes (reads only),
+  then **inserts the row before calling the provider** (`insertWithdrawal`, then `createPayout`).
+  Each row gets its own server-generated `idempotencyKey` for Mural, so two requests = two rows =
+  two payouts at the provider (never executed without a signature, but orphaned).
+
+**Change:**
+1. **Frontend:** a key per cash-out attempt held in a `useRef`, created when the user confirms,
+   reused on double click and on retry after a network error, reset when the user goes back to the
+   form or starts a new cash-out. Same pattern as `withdraw-mx.tsx` (lines 66–129).
+2. **Server:** `startWithdrawal` takes `idempotencyKey`. It first looks up `(user_id, key)`; if a
+   row exists it returns it (and its authorization) **without calling the provider**.
+3. **Database:** new nullable column `request_idempotency_key` with a partial unique index
+   `(user_id, request_idempotency_key)`. Because the row is inserted **before** `createPayout`,
+   a concurrent duplicate fails at the insert (unique violation → return the winner's row) and
+   never reaches the provider. The Mural key (`data.idempotencyKey`) stays as is.
+4. **Contract first:** document the cash-out endpoints in `openapi.yaml` (known gap).
+
+**Tests:**
+- UI-level: two clicks on Confirm send the same key (component test or a test on the key helper).
+- Flow: same key twice → one row, `createPayout` called once (fake provider counts calls).
+- Concurrency: two `startWithdrawal` calls with the same key in parallel → one row, one payout,
+  both callers get the same withdrawal id.
+- Different keys → two withdrawals (no false positives). Missing key → `400`.
+- Old rows without a key still list and advance.
 
 ### 2.2 Unique on-chain hashes
 - **Problem:** `drips.tx_hash`, `purchases.forward_tx_hash` and the Colombia deposit hash
   (`withdrawals.data->>'depositTxHash'`) have no unique guard; every other hash column does.
-- **Change:** partial unique indexes `WHERE ... IS NOT NULL`. For `withdrawals`, a **stored
-  generated column** `deposit_tx_hash` derived from `data` (no code change), then the index.
+- **Change:** partial unique indexes `WHERE ... IS NOT NULL`. For `withdrawals`, a stored
+  generated column `deposit_tx_hash` derived from `data`, then the index. No code change.
+- **Tests:** inserting/updating a second row with an existing hash fails; `NULL` hashes are
+  allowed many times; the existing flows still pass.
 
 ### 2.3 Status and amount validation
 - `withdrawals.status`: `CHECK` with the 7 values of `src/server/withdrawals/status.ts`.
-- `withdrawals`: generated column `amount_usdc_units BIGINT` (from `data->>'amountUsdc'` × 10⁶)
-  with `CHECK (amount_usdc_units > 0)`, so the amount can be summed and validated in SQL.
+- `withdrawals.amount_usdc_units BIGINT`, stored generated column from `data->>'amountUsdc'`.
+  Today `normalizeAmount` only stores positive values with **at most 2 decimals** (e.g. `"12.5"`).
+  The expression converts with `numeric`, never floating point:
+  `((data->>'amountUsdc')::numeric * 1000000)::bigint`, plus
+  `CHECK (amount_usdc_units > 0)` and a **format `CHECK`** on the text,
+  `data->>'amountUsdc' ~ '^[0-9]+(\.[0-9]{1,6})?$'`, so a cast can never round silently and
+  forms Postgres would otherwise accept as numbers (`1e3`, `-1`, ` 5`) are rejected.
 - `mx_withdrawals`: `CHECK (... >= 0)` on the six quote/final fee and receive amounts.
-- All added `NOT VALID` and then `VALIDATE`d, after the pre-flight check (phase 0).
+- All `CHECK`s added `NOT VALID` and then `VALIDATE`d, after the pre-flight check (phase 0).
+
+**Amount tests (new `tests/db.amounts.test.ts`):**
+
+| Case | Input `amountUsdc` | Expected |
+|---|---|---|
+| Integer | `"20"` | `20000000` |
+| 1 and 2 decimals | `"12.5"`, `"0.01"` | `12500000`, `10000` |
+| 6 decimals (max precision) | `"1.123456"` | `1123456` |
+| 7 decimals | `"1.1234567"` | rejected (no rounding) |
+| Zero / negative | `"0"`, `"-1"` | rejected |
+| Not a number / empty / exponent | `"abc"`, `""`, `"1e3"` | rejected |
+| Overflow | `"9223372036855"` (> BIGINT max / 10⁶) | rejected (`bigint out of range`), never wrapped |
+| Large valid | `"1000000"` | `1000000000000` |
+| Equality with app code | random valid amounts | generated column = `usdcToOnchainUnits()` from `amounts.ts` |
+
+"Rejected" means the `INSERT`/`UPDATE` fails, which is what we want: a malformed amount can't be stored.
+The same table also covers `CHECK`s on `mx_withdrawals` amounts.
 
 ### 2.4 Lifecycle consistency (cross-field checks)
-Only invariants the code already guarantees (verified in the flows), so nothing legitimate is rejected:
+Only invariants the code already guarantees (verified in the flows):
 
 | Table | Invariant | Where the code guarantees it |
 |---|---|---|
@@ -53,40 +109,39 @@ Only invariants the code already guarantees (verified in the flows), so nothing 
 | `mx_withdrawals` | `status = 'sending' → deposit_tx_hash IS NOT NULL` | `mx-withdrawals/flow.ts:371` |
 
 `drips` is excluded on purpose: a drip is inserted `pending` before it has a hash (`reserveDrip`).
-Any further invariant is added only if the build proves it against the code and the live data.
+**Tests:** one per invariant (violating update rejected) plus the full flow suites.
 
 ### 2.5 Traceability and provider references
-- **`operation_events`** (section 5.1) records every state change, with provider reference and hash.
-- `withdrawals`: generated column `provider_payout_id` (from `data`), indexed, so a Mural payout
-  can be traced back with SQL. Other tables already have provider id columns.
+- `operation_events` (§5.1) records every state change, deletion, provider reference and hash.
+- `withdrawals`: generated column `provider_payout_id` (from `data`), indexed.
 
-### 2.6 Personal data protection and retention
+### 2.6 Personal data protection and retention (separate from reconciliation)
 - **Problem:** `withdrawals.data` keeps the recipient's Bre-B key (may be a phone, email or ID
-  number) and name, people who are not users, forever.
-- **Change:** a retention rule recorded in an **ADR**: N days after a cash-out reaches a final
-  state, the key is masked (last 4 kept) and the holder/recipient names are replaced by initials.
-  Receipts of old cash-outs show the masked values. Runs in the scheduled job (5.4).
-- User emails stored as snapshots (`drips`, `purchases`, `transfers`, `withdrawals`) stay: they
-  are the user's own data and `/admin` uses them. They never appear in analytics.
-- **PM decision:** N (proposal: 90 days).
+  number) and name, people who are not users, with no retention rule.
+- **Now (phase 5):** personal data is excluded from every analytics view and from the read-only
+  role (§5.3). This protects it without deleting anything.
+- **Retention period: pending.** Before fixing a number, review what uses the data: receipts
+  (`withdrawals/receipt.ts` prints holder and key), `/admin`, support of a disputed cash-out, and
+  what the provider (Mural) keeps on its side. The outcome is an ADR with the period and the
+  masking rule (e.g. key → last 4, names → initials).
+- **Later (phase 6):** a **separate** retention job, with its own schedule and endpoint/command,
+  never inside the reconciliation run.
 
-## 3. Table names
+## 3. Table names — approved
 
-Each proposed name checked against what the table really holds:
-
-| Current | PM proposal | Recommendation | Why |
-|---|---|---|---|
-| `drips` | `faucet_disbursements` | **`faucet_disbursements`** ✓ | Clear and domain-oriented. |
-| `settings` | `app_settings` | **`app_settings`** ✓ | Clear. |
-| `purchases` | `onramp_orders` | **`onramp_orders`** ✓ | It is the card → USDC order, not only the card charge. |
-| `withdrawals` | `cop_breb_payouts` | **`offramp_cop_orders`** | A row is the whole cash-out (quote, user deposit, payout). "Payout" is only the fiat leg and already a field (`providerPayoutId`). Pairs with `onramp_orders`; the rail (`bre-b`) is a field. |
-| `mx_withdrawals` | `mxn_card_payouts` | **`offramp_mxn_orders`** | Same reason: it covers the Transak order, the deposit and the bridge, not just the payout. |
-| `sim_mural_kv` | `muralpay_simulator_state` | **`mural_simulator_state`** | The code, docs and ADRs call the provider "Mural". |
-| `transfers` | `p2p_transfers` | **`p2p_transfers`** ✓ | Clear. |
-| `card_accounts` | `immersve_card_accounts` | **keep `card_accounts`** | Project rule: provider names live in adapters; columns are already `provider_*`. If the card provider changes, the name would be wrong. |
-| `card_payments` | `card_transactions` | **keep `card_payments`** | "Transaction" collides with on-chain transactions (`tx_hash`) and the rows are sandbox test payments plus their refund. |
-| `coinflow_webhook_events` | keep | keep ✓ | |
-| `schema_migrations` | keep | keep ✓ | The runner creates it by name. |
+| Current | Final name |
+|---|---|
+| `drips` | `faucet_disbursements` |
+| `settings` | `app_settings` |
+| `purchases` | `onramp_orders` |
+| `withdrawals` | `offramp_cop_orders` |
+| `mx_withdrawals` | `offramp_mxn_orders` |
+| `sim_mural_kv` | `mural_simulator_state` |
+| `transfers` | `p2p_transfers` |
+| `card_accounts` | `card_accounts` (kept) |
+| `card_payments` | `card_payments` (kept) |
+| `coinflow_webhook_events` | kept |
+| `schema_migrations` | kept |
 
 ## 4. Column naming convention
 
@@ -98,181 +153,269 @@ Each proposed name checked against what the table really holds:
 | User | `<role>_user_id` (Privy id) | `user_id`, `sender_id`, `recipient_id` | `user_id`, `sender_user_id`, `recipient_user_id` |
 | Wallet | `<role>_wallet_address` | `address`, `wallet`, `user_wallet`, `sender_wallet` | `wallet_address`, `sender_wallet_address`, `recipient_wallet_address` |
 | Hash | `<leg>_tx_hash` | already consistent | — |
-| Provider id | keep provider-specific names (`coinflow_payment_id`, `transak_order_id`, `provider_account_id`) | mixed | no change: low value, each flow has one provider |
+| Provider id | keep provider-specific names | `coinflow_payment_id`, `transak_order_id`, `provider_account_id` | no change |
 | Status | `status`, `<leg>_status` | already consistent | — |
 | Failure | `failure_reason` (+ `failure_category`) | `error`, `failure_message`, `failure_reason` | `failure_reason` everywhere |
-| Timestamps | `<event>_at` | `expires_at` vs `auth_expires_at` | `authorization_expires_at` where it is an EIP-3009 expiry |
+| Timestamps | `<event>_at` | `expires_at` vs `auth_expires_at` | `authorization_expires_at` for EIP-3009 expiries |
 
-JSON keys inside `withdrawals.data` are **not** renamed (they are the application's object);
-the generated columns already use the convention.
+JSON keys inside `withdrawals.data` are not renamed; the generated columns already use the convention.
 
 ## 5. Data architecture and analytics
 
-### 5.1 `operation_events` (history of state changes) — recommended
+### 5.1 `operation_events` (history)
 - **Table:** `id`, `operation_type` (`faucet_disbursement`, `onramp_order`, `offramp_cop_order`,
   `offramp_mxn_order`, `p2p_transfer`, `card_payment`), `operation_id` (text), `user_id`,
-  `field` (`status`, `forward_status`, `refund_status`), `from_value`, `to_value`,
-  `failure_reason`, `tx_hash`, `source` (`live` / `backfill`), `occurred_at`. No emails, keys,
-  names, tokens or signatures.
-- **How it's written: a Postgres trigger** (`AFTER INSERT OR UPDATE`) on the six operation tables,
-  firing only when a status field changes. Why a trigger instead of code in each flow: it can't be
-  forgotten by a new code path, it is in the same transaction as the change, and it needs **no
-  change to the money flows**. The operation type is a trigger argument, so renames don't break it.
-- **Backfill:** one `source = 'backfill'` event with the current state of each existing row (the
-  past history is unknown and is not invented).
-- **Cost:** one extra insert per state change; negligible at this volume.
+  `event` (`created` / `changed` / `deleted` / `snapshot`), `field` (`status`, `forward_status`,
+  `refund_status`), `from_value`, `to_value`, `failure_reason`, `tx_hash`, `occurred_at`.
+  No emails, keys, names, tokens, signatures or JSON blobs.
+- **Triggers on the six operation tables:**
+  - `AFTER INSERT` → `created` with the initial status.
+  - `AFTER UPDATE` → `changed`, only when a status field actually changes (`IS DISTINCT FROM`).
+  - **`AFTER DELETE` → `deleted`**, with the last status. Today the only delete in the code is
+    `deleteUnpaidPurchase` (a purchase whose Coinflow link could not be created); the trigger also
+    leaves a trace of any manual delete. `TRUNCATE` (used only by the test setup) does not fire
+    row triggers, by design.
+  - The operation type is a trigger argument, so renames don't break it. Triggers also catch
+    updates written outside the stores (e.g. the raw `UPDATE` in `mx-withdrawals/flow.ts:232`).
+- **Abandoned operations — how each flow ends today (verified):**
 
-### 5.2 Analytics views — recommended
+  | Flow | Abandoned when | Recorded as |
+  |---|---|---|
+  | `p2p_transfers` | unsigned `created` past `expires_at` | transition to `failed` (expired) → event |
+  | `card_payments` | unsigned `created` past expiry | transition to `expired` → event |
+  | `offramp_mxn_orders` | closed, not signed, expired | transition to `cancelled` + `cancel_reason` → event |
+  | `onramp_orders` with no link | Coinflow link failed | row deleted → `deleted` event |
+  | `onramp_orders` with link, never paid | link expired (`LINK_COUNTS_MS`, 45 min) | **no transition: stays `created`** |
+  | `offramp_cop_orders` never signed | authorization expired | **no transition: stays `payout_created`** |
+
+  For the last two the app has no state change today. This plan **does not change that
+  behavior**: the analytics view derives `status_group = 'abandoned'` from the expiry
+  (`created_at + 45 min` for onramp; `data.authorization.validBefore` for Colombia). Whether the
+  app should close them with a real state is a product decision, left pending.
+- **Backfill:** one `snapshot` event per existing row with its current state, `occurred_at` =
+  the row's `updated_at`. **Nothing earlier is reconstructed**; analytics treats history before the
+  snapshot as unknown.
+- **Tests:** each transition of each flow writes exactly one event with the right from/to; a
+  non-status update writes none; delete writes `deleted`; the backfill writes one `snapshot` per
+  row and is not re-run; a trigger error fails the statement (so it never silently skips).
+
+### 5.2 Analytics views and metric definitions
 Schema `analytics`, views only, explicit column names in the final convention:
-- `analytics.operations` — one row per operation of any type: `operation_type`, `operation_id`,
-  `user_id`, `direction` (into / out of the user's wallet), `amount_usdc_units`, fiat currency and
-  amount when there is one, `fee_usd_cents` where known, `status` (raw), `status_group`
-  (`in_progress` / `completed` / `failed` / `reversed`), `provider`, `created_at`, `updated_at`,
-  `completed_at`.
-- `analytics.operation_events` — the history, same columns as the table.
-- `analytics.users` — `user_id`, `first_seen_at`, counts per operation type (derived; no users table).
-- `analytics.daily_operations` — date × type × status group: count and volume (optional; handy for Metabase).
-- The status mapping lives once, in the view, and a test checks it matches `src/server/activity.ts`.
+`analytics.operations`, `analytics.operation_events`, `analytics.users`, `analytics.daily_operations`
+(optional). The status mapping lives once, in the view; a test checks it agrees with `src/server/activity.ts`.
 
-### 5.3 Read-only access for Metabase and Claude — recommended
-- A migration creates a **`NOLOGIN` role `analytics_reader`** with `USAGE` on `analytics` and
-  `SELECT` on its views only: no access to `public` tables, no writes. Views run with their
-  owner's rights, so the reader never touches base tables, sealed tokens or personal data.
+**Activity classes** (column `activity_class`). Everything is testnet money; the class says what the
+operation *would* be in production:
+
+| Class | Operations | In commercial metrics? |
+|---|---|---|
+| `commercial` | `onramp_order`, `offramp_cop_order`, `offramp_mxn_order`, `p2p_transfer` | Yes |
+| `card_simulation` | `card_payment` (sandbox "Test a payment", merchant = treasury, ADR 0013) | No — reported separately |
+| `test_funds` | `faucet_disbursement` | No |
+| `internal_treasury` | legs inside an order: Coinflow settlement, treasury forward, TRNSK bridge, card refund transfer | Never a row of its own |
+
+Plus `provider_simulated` = true for `offramp_cop_order` (Mural is simulated, ADR 0006).
+
+**Status groups:** `in_progress`, `completed`, `failed`, `abandoned` (§5.1), `reversed`.
+
+| Operation | `completed` | `reversed` | `failed` |
+|---|---|---|---|
+| onramp | `deposited` | `refunded`, `charged_back` | `failed` |
+| offramp COP | `completed` | — | `failed` |
+| offramp MXN | `completed` | `refunded` (USDC returned) | `failed`; `cancelled` → `abandoned` |
+| p2p | `confirmed` | — | `failed` (expired unsigned → `abandoned`) |
+| card payment | `collected` | `refund_status = 'refunded'` (separate refund) | `declined`, `not_collected`; `expired` → `abandoned` |
+
+**Metric definitions:**
+- **TPV (gross):** sum of `amount_usdc_units` of `commercial` operations that reached `completed`,
+  dated by the moment they completed (`completed_at`). USDC only; fiat amounts are never summed
+  into TPV.
+- **Net TPV:** gross TPV minus reversals of operations that had already counted as completed
+  (an onramp `charged_back` after `deposited`), dated by the reversal.
+- **Successful transactions:** count of `commercial` operations in `completed`.
+  **Success rate** = completed / (completed + failed); `in_progress` and `abandoned` excluded.
+  Abandonment rate reported separately.
+- **Refunds:** count and USDC volume of reversals, by type (card refund, chargeback, Transak refund).
+  Card simulation refunds reported only inside the card simulation metrics.
+- **Volume by corridor:** `USD card → USDC` (onramp), `USDC → COP / Bre-B`, `USDC → MXN / card`,
+  `USDC → USDC / p2p`. USDC volume is comparable across corridors; the fiat side is reported in its
+  own currency (COP, MXN, USD cents) and never added across currencies.
+- **Active users:** distinct `user_id` that **initiated** at least one `commercial` operation that
+  reached `completed` in the window (daily / weekly / monthly). Recipients of p2p transfers are not
+  "active" for receiving. Faucet-only and card-simulation-only users are reported separately.
+  The admin (treasury) account never counts.
+
+**Anti-double-counting rules:**
+1. One operation = one row. Legs (`settle_tx_hash`, `forward_tx_hash`, `bridge_tx_hash`,
+   `refund_tx_hash`) are attributes, never extra rows.
+2. A p2p transfer counts once (sender side), never as one outflow + one inflow.
+3. An operation counts in TPV once, when it completes; a later reversal is a separate negative
+   entry, never a change to the past day.
+4. `completed_at` comes from the row when it exists (`deposited_at`, `completed_at`); otherwise
+   from the first `operation_events` transition into the completed status. For rows completed
+   **before the backfill** with no timestamp column (`drips`, `transfers`, `withdrawals`), the
+   snapshot's `updated_at` is used and the row is flagged `completed_at_estimated = true`.
+5. Fiat is never summed across currencies; USDC is the only cross-corridor unit.
+
+**Tests:** fixture rows for every flow and status, asserting each metric (TPV, net TPV,
+successes, refunds, corridor volume, active users) and each anti-double-counting rule.
+
+### 5.3 Read-only access for Metabase and Claude
+- A migration creates a **`NOLOGIN` role `analytics_reader`**: `USAGE` on schema `analytics`,
+  `SELECT` on its views, nothing else. Views are `security_barrier` and run with their owner's
+  rights, so the reader never touches base tables.
+- Hardening in the same migration: `REVOKE CREATE ON SCHEMA public FROM PUBLIC`, no default
+  privileges for the role, `statement_timeout` and `connection limit` on the role.
 - The login user (with password) is created **by hand in Railway** and granted that role: no
   password in the repo. Runbook in `docs/runbooks/`.
-- Metabase and Claude (e.g. a read-only Postgres MCP) connect with that login. Hosting Metabase
-  is not part of this plan.
-- **To verify:** that Railway's Postgres user can `CREATE ROLE` (expected, not documented in `docs/providers/`).
+- **Not exposed publicly:** the credentials are never committed, shared or published (not in the
+  portfolio). Railway's Postgres can have a public TCP proxy: prefer private networking for
+  Metabase; if the proxy must be used, rotate the password and restrict who has it. **To verify:**
+  whether the public proxy is enabled on this project, and that Railway's user can `CREATE ROLE`.
+- **Effective-permission tests (connected as a login with only `analytics_reader`):**
+  - `SELECT` on every `public` table (incl. `card_accounts`, `withdrawals`) → permission denied.
+  - `INSERT`/`UPDATE`/`DELETE`/`CREATE TABLE`/`CREATE FUNCTION` anywhere → denied.
+  - Allowlist test: every column of every `analytics` view is in an approved list; no column
+    named or containing `email`, `key_value`, `holder`, `recipient`, `name`, `token`, `sealed`,
+    `signature`, `authorization`, `data`.
+  - Values test: with fixtures holding a fake email / Bre-B key / token, no view row contains them
+    (search every text column).
+  - `pg_stats` / `pg_stat_activity` don't reveal base-table values or other sessions' queries.
+  - A leaky function in a `WHERE` can't read rows the view filters out (`security_barrier`).
 
-### 5.4 Scheduled reconciliation — recommended before any dashboard
-- **Problem:** pending operations only advance when someone opens the app (by design, no cron),
-  so the database can show `pending` for operations already settled on chain.
-- **Options:**
-  1. **Railway cron service calling `POST /api/internal/reconcile` with a `CRON_SECRET`** —
-     reuses the existing `advance…`/`reconcile…` functions and their locks. Needs an ADR because it
-     is the first route authenticated by a machine secret instead of `requireUser`/`requireAdmin`.
-     **Recommended.**
-  2. A cron service running a script directly — duplicates the runtime and the `server-only` setup.
-  3. Keep reconcile-on-read — no new piece, but dashboards stay unreliable.
-- Runs with `withAdvisoryTryLock` (skips anything already being advanced), in batches, every few
-  minutes. The retention job (2.6) runs in the same call.
+### 5.4 Scheduled reconciliation (separate from retention)
+- **Problem:** pending operations only advance when someone opens the app, so the database can show
+  `pending` for operations already settled on chain.
+- **Recommended:** a Railway cron service calls `POST /api/internal/reconcile` with a
+  `CRON_SECRET`, **every 5 minutes** (initial proposal). It reuses the existing `advance…` /
+  `reconcile…` functions and their locks. Needs an **ADR**: first route authenticated by a machine
+  secret instead of `requireUser`/`requireAdmin`.
+- **Bounded run:** a global `withAdvisoryTryLock('reconcile-run')` (a second run exits at once),
+  a batch limit per flow, a time budget (e.g. 60 s) after which it stops and leaves the rest for the
+  next run, per-item `withAdvisoryTryLock` (skips anything a user is advancing), and per-item error
+  isolation. Returns a summary (processed / advanced / skipped / errors) and logs it.
+- **Tests (execution and termination):**
+  - Wrong or missing secret → `401`, nothing processed.
+  - A pending transfer, purchase, COP and MXN order, card payment and drip are advanced without a user request.
+  - Two runs at the same time → the second returns "already running" and touches nothing.
+  - A run with more items than the batch limit stops at the limit and the next run continues.
+  - A run that exceeds the time budget stops cleanly and reports it (fake clock).
+  - One item throwing (RPC down) doesn't stop the others; it's counted as an error.
+  - The run always releases its lock (also after an error).
 - **To verify:** Railway's cron schedule for a service (not in `docs/providers/`).
-- **PM decision:** frequency (proposal: every 5 minutes).
 
 ### 5.5 Amplitude — later, not in this plan
-Product events (screen viewed, send started, cash-out confirmed…) sent from the app, with the
-Privy id hashed and no personal data. Never a source of financial truth: money metrics come from
-`analytics.*`. Gets its own `/spec` with the event list.
+Product events sent from the app, Privy id hashed, no personal data. Never a source of financial
+truth: money metrics come from `analytics.*`. Gets its own `/spec`.
 
 ## 6. Implementation plan
 
-Two specs: **005 (structure, phases 1–5)** and **006 (naming, phase 6)**. Each phase is one
-migration and one or more commits, deployable and testable on its own. Migrations are
-forward-only (the runner has no "down"): rollback = revert the code + a forward migration that
-undoes the change.
+Two specs: **005 (structure, phases 1–6)** and **006 (naming, phase 7)**. Each phase is one
+migration (when it needs one) and its own commits, deployable and testable on its own. Migrations
+are forward-only: rollback = revert the code + a forward migration that undoes the change.
 
 ### Phase 0 — Preparation (essential, no production change)
-- Audit and this proposal committed on `build/data-model` ✓ (audit done).
-- **Pre-flight queries (read-only) on Railway:** duplicate hashes in the three columns, distinct
-  `withdrawals.status` values, rows violating any invariant in 2.4, amounts in `withdrawals.data`
-  that don't parse. A file `specs/005-database-audit/preflight.sql` for the PM (or `/deploy`) to run.
-- **Backup** of the Railway database before the first migration (verify how Railway offers it).
-- Risk: none. Dependencies: none.
+- Audit and proposal committed on `build/data-model` ✓.
+- `specs/005-database-audit/preflight.sql` (read-only): duplicate hashes in the three columns;
+  distinct `withdrawals.status`; rows violating §2.4; `withdrawals.data->>'amountUsdc'` values that
+  don't parse, have more than 6 decimals or overflow; existing `DELETE`-able rows. Run by the PM
+  or during `/deploy`.
+- Backup of the Railway database before the first migration (verify how Railway offers it).
+- Risk: none. Depends on: nothing.
 
-### Phase 1 — Integrity guards (essential) · migration `008_integrity_guards.sql`
-- **Solves:** 2.2, 2.3, 2.4, provider reference in 2.5.
-- **Tables:** `drips`, `purchases`, `withdrawals` (generated columns `deposit_tx_hash`,
+### Phase 1 — Integrity guards (essential) · `008_integrity_guards.sql`
+- **Solves:** §2.2, §2.3, §2.4, §2.5 (provider reference).
+- **Tables:** `drips`, `purchases`, `withdrawals` (generated `deposit_tx_hash`,
   `amount_usdc_units`, `provider_payout_id`), `transfers`, `card_payments`, `mx_withdrawals`.
 - **Code:** none.
-- **Risk:** low; medium only if pre-flight finds bad rows (then stop and decide per case).
-  Adding stored generated columns rewrites `withdrawals` (small table, seconds).
-- **Regression tests:** full suite; new tests that a duplicate hash, an invalid status, a zero
-  amount and each invariant violation are rejected, and that the generated columns match `data`.
-- **Rollback:** migration dropping the constraints/columns.
-- **Depends on:** phase 0.
+- **Risk:** low; medium only if pre-flight finds bad rows (stop and decide per case). Stored
+  generated columns rewrite `withdrawals` (small table).
+- **Tests:** full suite + §2.2 + amount table §2.3 + invariants §2.4.
+- **Rollback:** migration dropping the constraints/columns. **Depends on:** phase 0.
 
-### Phase 2 — Colombia cash-out idempotency (essential) · migration `009_withdrawal_request_key.sql`
-- **Solves:** 2.1.
-- **Files:** `openapi.yaml`, `src/server/withdrawals/{flow,http,store}.ts`, the cash-out API
-  route, the cash-out screen component.
-- **Risk:** low. Old rows have no key (nullable, partial index).
-- **Regression tests:** `withdrawals.flow.test.ts`, `offramp.contract.test.ts`,
-  `simulated.scenarios.test.ts`; new: same key twice → one withdrawal and one payout; two
-  concurrent requests with the same key → one row.
-- **Depends on:** phase 1 (same table; migration order).
+### Phase 2 — Colombia cash-out idempotency (essential) · `009_withdrawal_request_key.sql`
+- **Solves:** §2.1.
+- **Files:** `openapi.yaml`, `src/components/cash-out.tsx`, `src/app/api/withdrawals/route.ts`,
+  `src/server/withdrawals/{flow,http,store}.ts`.
+- **Risk:** low. **Tests:** §2.1 list + `withdrawals.flow.test.ts`, `offramp.contract.test.ts`,
+  `simulated.scenarios.test.ts`.
+- **Rollback:** revert code; the nullable column can stay. **Depends on:** phase 1 (same table).
 
-### Phase 3 — Operation history (essential for traceability) · migration `010_operation_events.sql`
-- **Solves:** 2.5, audit P2-1 and the P3 items about `drips` confirmation time and abandoned purchases.
-- **Tables:** new `operation_events`; trigger function and triggers on the six operation tables; backfill.
+### Phase 3 — Operation history (essential for traceability) · `010_operation_events.sql`
+- **Solves:** §2.5, §5.1.
+- **Tables:** new `operation_events`; trigger function; `INSERT`/`UPDATE`/`DELETE` triggers on six tables; snapshot backfill.
 - **Code:** none in the flows.
-- **Risk:** low–medium: a faulty trigger would make the flow's update fail. Mitigated by tests on
-  every transition of every flow.
-- **Regression tests:** full suite (every flow passes through the triggers); new: each
-  transition writes exactly one event with the right from/to; no personal data columns.
-- **Rollback:** migration dropping the triggers (the table can stay).
-- **Depends on:** phase 1 (final constraints in place). Independent of phase 2.
+- **Risk:** low–medium (a faulty trigger fails the flow's statement). Mitigated by the full suite,
+  since every flow passes through the triggers.
+- **Tests:** §5.1 list + full suite.
+- **Rollback:** migration dropping the triggers (table stays). **Depends on:** phase 1.
 
-### Phase 4 — Scheduled reconciliation + retention (essential before dashboards) · ADRs 0014, 0015
-- **Solves:** 5.4 and 2.6.
-- **Files:** new `src/app/api/internal/reconcile/route.ts`, `src/server/reconcile.ts` (extended
-  to every flow), `src/server/config.ts` (`CRON_SECRET`, `RETENTION_DAYS`), `.env.example`,
-  `withdrawals/receipt.ts` (masked values), `openapi.yaml`, runbook, Railway cron service config.
-- **Migration:** none. Masking is a data update done by the job; it changes no status, so it is
-  logged (not an `operation_events` row).
-- **Risk:** medium: first background writer. Mitigated: it only calls the existing idempotent
-  `advance…` functions under their locks.
-- **Regression tests:** new: wrong/missing secret → 401; a pending transfer/purchase/cash-out is
-  advanced without a user request; masking only touches final cash-outs older than N days and
-  the receipt still renders.
-- **Depends on:** phase 3 (so its changes appear in the history). Needs the PM decisions on N and frequency.
+### Phase 4 — Scheduled reconciliation (essential before dashboards) · ADR 0014
+- **Solves:** §5.4.
+- **Files:** `src/app/api/internal/reconcile/route.ts`, `src/server/reconcile.ts` (all flows),
+  `src/server/config.ts` (`CRON_SECRET`), `.env.example`, `openapi.yaml`, runbook, Railway cron config.
+- **Migration:** none. **Risk:** medium (first background writer); only calls existing idempotent
+  functions under their locks.
+- **Tests:** §5.4 list. **Depends on:** phase 3 (its changes appear in the history).
 
-### Phase 5 — Analytics layer (essential for the portfolio goal) · migration `011_analytics.sql`
-- **Solves:** 5.2, 5.3, audit P2-3, P2-4.
-- **Tables:** schema `analytics`, the views, role `analytics_reader`. Runbook for the login user.
-- **Code:** none in the app.
-- **Risk:** low (read-only objects). Role creation is cluster-wide: the migration must be
-  idempotent (`IF NOT EXISTS` pattern) because the test database shares the local cluster.
-- **Regression tests:** new: views return the expected rows for fixtures of each flow; status
-  groups match `activity.ts`; no view column is an email, key, name, token or signature (checked
-  via `information_schema`); `analytics_reader` can't read `public` tables or write anything.
-- **Depends on:** phases 1 (generated columns) and 3 (events).
+### Phase 5 — Analytics layer + read-only role (essential for the portfolio goal) · `011_analytics.sql`
+- **Solves:** §5.2, §5.3, audit P2-3/P2-4, and protects personal data now (§2.6).
+- **Tables:** schema `analytics`, views, role `analytics_reader`. Runbook for the login user.
+- **Code:** none. **Risk:** low. Role creation is cluster-wide: the migration is idempotent
+  because the test database shares the local cluster.
+- **Tests:** metrics and anti-double-counting (§5.2) + effective permissions (§5.3).
+- **Depends on:** phases 1 and 3; phase 4 deployed before trusting dashboards.
 
-### Phase 6 — Naming (optional, cosmetic but requested) · spec 006 · migrations `012`, `013`
-- **6a — `012_rename.sql`:** rename tables (section 3) and columns (section 4), and create
-  **compatibility views with the old names and old columns**. Simple views are automatically
-  updatable in Postgres, so code still using old names keeps working (needed while Railway runs
-  the old and the new instance side by side during a deploy, and for rollback). Code, tests
-  (`tests/global-setup.ts` `TRUNCATE` list included), `openapi.yaml` and docs move to the new names.
-- **6b — `013_drop_compat_views.sql`:** after one successful production deploy, drop the old views.
-- **Files:** every `store.ts`, `db.ts`, `reconcile.ts`, tests, docs
-  (~70 SQL references, mechanical).
-- **Risk:** medium (wide, mechanical diff). Analytics views and triggers survive renames (Postgres
-  tracks objects by id, and triggers get the type as an argument).
-- **Regression tests:** full suite on new names; new: old-name views accept the
-  `INSERT … RETURNING`, `UPDATE … RETURNING` and `INSERT … ON CONFLICT` statements the code uses
-  (to be verified, not assumed); `analytics.*` unchanged.
-- **Rollback:** before 6b, revert the code only (the views keep old names working).
+### Phase 6 — Personal data retention (after review) · ADR 0015
+- **Solves:** §2.6 (retention part).
+- **Before building:** the data-use review and the PM's decision on the period.
+- **Files:** a separate job (own endpoint or command, own schedule), `withdrawals/receipt.ts`
+  (masked values), `config.ts`, runbook.
+- **Risk:** low–medium (irreversible masking). **Tests:** only final cash-outs older than the
+  period are masked; recent ones untouched; receipts still render; idempotent re-runs; bounded run
+  like §5.4. **Depends on:** phase 5 and the decision. **Optional now**, essential before real data.
+
+### Phase 7 — Naming (requested, last) · spec 006 · `012_rename.sql`, `013_drop_compat_views.sql`
+- **7a:** rename tables (§3) and columns (§4); create **compatibility views with the old names and
+  old columns**; move code, tests (`tests/global-setup.ts` `TRUNCATE` list), `openapi.yaml` and docs
+  to the new names.
+- **7b:** after one successful production deploy, drop the old views.
+- **Validation in an isolated database** (e.g. local `offramp_compat`, never dev or Railway):
+  1. Inventory every SQL statement in `src/` and `scripts/` (~70) by kind: `SELECT`,
+     `INSERT … RETURNING`, `UPDATE … RETURNING`, `INSERT … ON CONFLICT DO UPDATE/NOTHING`,
+     `DELETE`, advisory locks.
+  2. **Old code against the new schema:** check out the commit before 7a and run its whole test
+     suite against a database migrated to `012` (only the views have the old names). This proves the
+     compatibility views during the deploy overlap and for rollback.
+  3. **New code against the new schema:** the full suite on the 7a commit.
+  4. Explicit tests per statement kind through the views, especially `ON CONFLICT` (Postgres
+     support through auto-updatable views is **to be verified, not assumed**) and `RETURNING`
+     column names.
+  5. `analytics.*` and the `operation_events` triggers give the same results before and after.
+- **Risk:** medium (wide, mechanical diff). **Rollback:** before 7b, revert the code only.
 - **Depends on:** phases 1–5 done and deployed.
 
 ### After implementation (not now)
 `DATA_ARCHITECTURE.md`, final ERD, data-flow diagrams and the simplified public version.
 
-## 7. Summary table
+## 7. Summary
 
 | Phase | Change | Essential now? | Complexity | Risk | Code change | Migration |
 |---|---|---|---|---|---|---|
 | 0 | Pre-flight + backup | Yes | Low | None | No | — |
 | 1 | Integrity guards | Yes | Low | Low | No | 008 |
 | 2 | Cash-out idempotency | Yes | Low | Low | Small | 009 |
-| 3 | `operation_events` | Yes (traceability) | Medium | Low–Med | No | 010 |
-| 4 | Scheduled reconcile + retention | Yes, before dashboards | Medium | Medium | Yes | — |
-| 5 | Analytics views + read-only role | Yes, for the portfolio | Low–Med | Low | No | 011 |
-| 6 | Renames + compat views | Optional | Medium | Medium | Wide, mechanical | 012, 013 |
+| 3 | `operation_events` | Yes | Medium | Low–Med | No | 010 |
+| 4 | Scheduled reconciliation | Yes, before dashboards | Medium | Medium | Yes | — |
+| 5 | Analytics + read-only role | Yes, for the portfolio | Medium | Low | No | 011 |
+| 6 | Retention | After review | Low–Med | Low–Med | Yes | — |
+| 7 | Renames + compat views | Requested, last | Medium | Medium | Wide, mechanical | 012, 013 |
 
-## 8. Decisions needed from the PM
-1. Approve the plan and the phase order.
-2. Table names where the recommendation differs from the PM proposal (`offramp_cop_orders`,
-   `offramp_mxn_orders`, `mural_simulator_state`, keeping `card_accounts` and `card_payments`).
-3. Retention period N for Bre-B recipient data (proposal: 90 days).
-4. Reconciliation: option 1 (internal route + secret, needs an ADR) and frequency (proposal: 5 min).
-5. Include `analytics.daily_operations` or let Metabase aggregate.
+## 8. Pending decisions
+1. **Retention period** and masking rule (phase 6), after the data-use review.
+2. **Abandoned onramp and Colombia orders:** keep deriving `abandoned` in analytics (this plan) or
+   later give them a real state in the app (product change, own spec).
+3. **`analytics.daily_operations`:** include it or let Metabase aggregate.
+4. **To verify with Railway** (not in `docs/providers/`): cron schedules for a service, backups,
+   `CREATE ROLE` permission, whether the public TCP proxy is enabled.
+5. **ADR 0014** (machine-authenticated reconcile route) needs PM approval when phase 4 starts.
