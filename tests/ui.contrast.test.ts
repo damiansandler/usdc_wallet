@@ -35,18 +35,20 @@ describe('UI text contrast', () => {
     expect(offenders).toEqual([]);
   });
 
-  // Blanco translúcido sobre el azul #1B4E9B: /70 da 4,8:1 (mínimo para texto chico); sobre las cajas
-  // con bg-white/10 (pasos de una operación) hace falta /80 (4,7:1). Más claro, solo texto grande o adorno.
+  // Blanco translúcido sobre el azul #1B4E9B: /70 da 4,8:1 (mínimo para texto chico). Sobre las cajas
+  // con bg-white/10 hace falta /80 (4,7:1) y sobre bg-white/15, /85 (4,5:1). Más claro, solo texto grande o adorno.
+  // La caja se detecta en la misma línea, o en todo progress.tsx (sus pasos van siempre en una caja /10).
   it('translucent white text on the blue keeps 4.5:1', () => {
     const files = tsxFiles(path.resolve(import.meta.dirname, '../src'));
     const low = (line: string, min: number) =>
       [...line.matchAll(/\btext-white\/(\d+)\b/g)].some((m) => Number(m[1]) < min) && !/aria-hidden|text-\[(2[4-9]|[3-9]\d)px\]/.test(line);
     const offenders = files.flatMap((f) => {
-      const minimum = /ui\/progress\.tsx$/.test(f) ? 80 : 70;
+      const fileMinimum = /ui\/progress\.tsx$/.test(f) ? 80 : 70;
+      const minimumFor = (line: string) => (/\bbg-white\/(1[5-9]|2\d)\b/.test(line) ? 85 : /\bbg-white\/1\d\b/.test(line) ? 80 : fileMinimum);
       return readFileSync(f, 'utf8')
         .split('\n')
         .map((line, i) => ({ line, at: `${path.relative(process.cwd(), f)}:${i + 1}` }))
-        .filter(({ line }) => low(line, minimum))
+        .filter(({ line }) => low(line, minimumFor(line)))
         .map(({ at }) => at);
     });
     expect(offenders).toEqual([]);

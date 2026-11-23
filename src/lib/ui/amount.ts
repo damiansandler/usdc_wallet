@@ -3,8 +3,8 @@
  * Teclados en español escriben "12,50"; en EE. UU. se escribe "1,000" o se pega "$1,234.56". Reglas:
  * - Con punto y coma a la vez, el último que aparece es el decimal y el otro separa miles
  *   (si arma grupos de 3; si no, vale el primer separador).
- * - Con solo comas: separan miles si hay más de una o si la única tiene exactamente 3 dígitos detrás
- *   ("1,000"); si no, es la coma decimal ("12,50").
+ * - Con solo comas: separan miles si el primer grupo tiene 1–3 cifras sin 0 adelante y todos los demás
+ *   tienen 3 ("1,000", "12,345,678"); si no, la primera coma es la decimal ("12,50", "0,500").
  * - Con solo puntos: separan miles si hay más de uno y todos los grupos tienen 3 dígitos ("1.000.000");
  *   si no, vale el primero ("1.2.3" → "1.23").
  * - Se cortan los decimales de más (USDC tiene 6).
@@ -24,8 +24,10 @@ export function sanitizeAmount(raw: string, maxDecimals = 6): string {
     s = validThousands ? s.split(thousands).join('').replace(',', '.') : s.replace(/,/g, '.');
   } else if (lastComma !== -1) {
     const groups = s.split(',');
-    const isThousands = groups.length > 2 || groups[1].length === 3;
-    s = isThousands ? groups.join('') : groups.join('.');
+    // Miles solo con un primer grupo de 1–3 cifras que no empieza en 0 y grupos de 3 detrás:
+    // "0,500" y ",500" son decimales (0.5), "1,000,5" no arma miles (vale la primera coma).
+    const isThousands = /^[1-9]\d{0,2}$/.test(groups[0]) && groups.slice(1).every((g) => g.length === 3);
+    s = isThousands ? groups.join('') : `${groups[0]}.${groups.slice(1).join('')}`;
   } else if (lastDot !== -1) {
     const groups = s.split('.');
     if (groups.length > 2 && groups.slice(1).every((g) => g.length === 3)) s = groups.join('');

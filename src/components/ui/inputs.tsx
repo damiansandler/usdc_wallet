@@ -35,7 +35,13 @@ export function AmountInput({
   // Se muestra lo que escribió el usuario y se interpreta el texto completo: tecla por tecla,
   // "1," se volvería "1." antes de que llegue "000" y "1,000" terminaría siendo 1.
   const [raw, setRaw] = useState(value);
-  if (sanitizeAmount(raw, maxDecimals) !== value) setRaw(value); // cambio desde afuera (ej. un monto sugerido)
+  // Si el monto cambia desde afuera (un monto sugerido, "Max"), se muestra ese. Se compara contra el valor
+  // anterior, no contra el texto: así un valor que no quedaría igual al limpiarlo no redibuja sin fin.
+  const [prevValue, setPrevValue] = useState(value);
+  if (value !== prevValue) {
+    setPrevValue(value);
+    if (sanitizeAmount(raw, maxDecimals) !== value) setRaw(value);
+  }
   const chars = Math.max(1, raw.length);
   return (
     <div className="flex flex-col items-center">

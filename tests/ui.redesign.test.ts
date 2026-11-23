@@ -71,7 +71,7 @@ describe('UI redesign rules', () => {
 
   it('has no bottom-sheet look on content areas', () => {
     // Solo las esquinas de arriba redondeadas (físicas o lógicas, en clase o en style).
-    expect(offenders(/\brounded-(t|tl|tr|ss|se|s)-|borderTop(Left|Right)?Radius|borderStart(Start|End)Radius|borderRadius:\s*['"`][^'"`]*\s0(px)?\s+0(px)?['"`]/)).toEqual([]);
+    expect(offenders(/\brounded-(t|tl|tr|ss|se|s)-(?!none\b)|borderTop(Left|Right)?Radius|borderStart(Start|End)Radius|borderRadius:\s*['"`][^'"`]*\s0(px)?\s+0(px)?['"`]/)).toEqual([]);
     // La "manija" para arrastrar: una barrita (alto ≤ 6 px, ancho 32–64 px) redondeada, en cualquier orden.
     const handle = (cls: string) => {
       const t = cls.split(/\s+/);
