@@ -30,3 +30,18 @@
   row counts equal for all 11 tables and every row identical to the backup (compared as JSON in UTC); pre-flight on the
   restored copy: 0 on all 14 checks. Scratch database dropped.
 - Phase 0 criteria 3, 4 and 5: met (criterion 4 with the JSON backup instead of a dump, per the ruling above).
+
+## Phase 1 build (2026-11-23)
+- Ruling: `tests/migrate-until.ts` migrates a scratch database only up to a given file, so the pre-flight test and
+  the 008 tests can build the "before 008" state — `scripts/migrate.mjs` is unchanged — cost if wrong: none (test only).
+- Ruling: the pre-flight test now stops its scratch database at `007`, because the check is meant to run before
+  `008` and `008` itself rejects the bad rows the test seeds — cost if wrong: none.
+- Ruling: rollback lives in `specs/005-database-audit/rollback-008.sql` (outside `db/migrations`, so it never runs on
+  its own); it also removes the `schema_migrations` row so the runner would re-apply `008` — tested in
+  `tests/db.migration-008.test.ts` — cost if wrong: low.
+- Ruling: the fakes in `purchases.flow`, `transfers.flow` and `transfers.http` tests now produce unique hashes and
+  payout ids (random), like the real chain and provider; no assertion depended on the old fixed values — cost if wrong: none.
+- **Rehearsal with real data (T8):** the phase 0 JSON backup of Railway loaded into a local scratch database at `007`,
+  then `008` applied with the real runner (`scripts/migrate.mjs`): `migrated: 008_integrity_guards.sql`, all rows kept
+  (drips 1, purchases 8, transfers 3, card_payments 1, mx_withdrawals 6, webhooks 12, card_accounts 2). Scratch dropped.
+  Nothing touched Railway.
