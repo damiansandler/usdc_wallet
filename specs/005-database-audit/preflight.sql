@@ -44,7 +44,7 @@ SELECT kind, check_name, count, detail FROM (
 
   -- withdrawals: status values and consistency between the column and the JSON
   UNION ALL
-  SELECT 'must_be_zero', 'withdrawals_unknown_status', count(*), string_agg(DISTINCT status, ', ')
+  SELECT 'must_be_zero', 'withdrawals_unknown_status', count(*), string_agg(id::text || '=' || status, ', ')
   FROM withdrawals
   WHERE status NOT IN ('quoted', 'payout_created', 'awaiting_deposit', 'deposit_confirmed', 'executed_pending', 'completed', 'failed')
   UNION ALL
