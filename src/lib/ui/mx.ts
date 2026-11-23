@@ -39,7 +39,9 @@ export function mxFailure(reason: string | null): { text: string; moved?: boolea
   if (/couldn't complete the order\. Your USDC was delivered/i.test(reason))
     return { text: "Transak couldn't complete the order. Your dollars already reached Transak; if they don't come back to your wallet, contact support with the order number.", moved: true };
   if (/closed the order after receiving/i.test(reason)) return { text: 'Transak closed the order after receiving your dollars. Contact support with the order number.', moved: true };
-  if (/closed the order before/i.test(reason)) return { text: 'Transak closed the order before your dollars reached it. Contact support to get them back.' };
+  // Los dólares ya salieron de la wallet (quedaron en la tesorería, flow.ts): se dice con todas las letras.
+  if (/closed the order before/i.test(reason))
+    return { text: 'Transak closed the order before your dollars reached it. Your dollars left your wallet; contact support to get them back.', moved: true };
   return { text: reason.replace(/\bUSDC\b/g, 'dollars') };
 }
 

@@ -31,7 +31,8 @@ describe('withdraw to Mexico: words', () => {
     const r = mxFailure("Transak couldn't complete the order. Your USDC was delivered to Transak; if it doesn't come back to your wallet, contact support with the order number.");
     expect(r.moved).toBe(true);
     expect(r.text).not.toMatch(/USDC/);
-    expect(mxFailure('Transak closed the order before your USDC reached it. Your USDC is safe; contact support to get it back.').moved).toBeUndefined();
+    // Cerrada antes de llegar a Transak: los dólares quedaron en la tesorería, ya no en la wallet.
+    expect(mxFailure('Transak closed the order before your USDC reached it. Your USDC is safe; contact support to get it back.').moved).toBe(true);
   });
 
   it('does not repeat the title in a long wait', () => {
