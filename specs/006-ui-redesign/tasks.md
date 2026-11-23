@@ -84,7 +84,7 @@ Covers criteria 2, 4, 6, 7, 8.
 1. `src/components/add-funds.tsx`: amount (presets, fees, limits), checkout frame around the
    Coinflow iframe, status (3 steps) → receipt ticket; declined / refunded / charged back / delayed.
 
-## T8 · Withdraw to Mexico ⬜
+## T8 · Withdraw to Mexico ⚠️ (done; visual check pending a signed-in session)
 Covers criteria 2, 4, 6, 7, 8.
 1. `src/components/withdraw-mx.tsx`: where to (rows), amount (quote loading), details form,
    Transak frame with first-time guide / returning tip, confirm (order check, Sign and withdraw,

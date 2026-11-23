@@ -176,6 +176,19 @@ export function DoneScreen({
   );
 }
 
+/** Capa blanca con ruedita para esperas cortas del servidor dentro de un flujo ("Checking your order…"). */
+export function BusyOverlay({ label }: { label: string }) {
+  return (
+    <div role="status" aria-live="polite" className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-4 bg-white/95 backdrop-blur-[2px]">
+      <svg aria-hidden className="animate-spin" width="48" height="48" viewBox="0 0 48 48" fill="none">
+        <circle cx="24" cy="24" r="20" stroke="#EDF0F5" strokeWidth="4" />
+        <path d="M24 4a20 20 0 0 1 20 20" stroke="#1B4E9B" strokeWidth="4" strokeLinecap="round" />
+      </svg>
+      <p className="text-base font-semibold text-ink">{label}…</p>
+    </div>
+  );
+}
+
 export type NoticeKind = 'delayed' | 'failed' | 'cancelled';
 
 export function NoticeScreen({

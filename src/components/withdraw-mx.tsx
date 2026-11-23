@@ -4,8 +4,19 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSignTypedData } from '@privy-io/react-auth';
 import { ApiError, useApi } from '@/lib/api';
 import { message, withDomainType, type TypedData } from '@/lib/ui/flow';
-import { DownloadReceiptButton, inputCls, PrimaryButton, ProcessingOverlay, ReceiptRow, Spinner, StatusBadge, TxRow } from './legacy-flow';
-import { SheetFrame, UsdcLogo } from './sheet';
+import { mxSteps } from '@/lib/ui/steps';
+import { AvailableBalance, SheetFrame } from './sheet';
+import { Button, Pill } from './ui/button';
+import { AlertIcon, CardIcon, ChevronDownIcon, ChevronRightIcon, Flag, GlobeIcon, InfoIcon, LockIcon, Spinner } from './ui/icons';
+import { AmountInput, TextField } from './ui/inputs';
+import { BusyOverlay, DoneScreen, NoticeScreen, WaitingScreen } from './ui/outcome';
+import { StatusSteps } from './ui/progress';
+import { useReceiptDownload } from './ui/use-receipt';
+
+const EXPLORER = 'https://amoy.polygonscan.com';
+const usd = (v: string) => Number(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const num2 = (v: string | null | undefined) => (v ? Number(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '—');
+const short = (v: string) => (v.length > 16 ? `${v.slice(0, 8)}…${v.slice(-5)}` : v);
 
 /**
  * Withdraw → México (specs/003-cash-out-mexico-transak): el usuario vende sus USDC con Transak y cobra
@@ -46,7 +57,6 @@ const ACTIVE = ['sending', 'processing', 'on_hold'];
 const SLOW_MS = 2 * 60 * 1000;
 const WAITING_CONFIRMATION = 'waiting_confirmation';
 
-const mxn = (v: string | null | undefined) => (v ? `${Number(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} MXN` : '—');
 
 export function WithdrawMxSheet({ balance, onClose }: { balance: string | null; onClose: () => void }) {
   const api = useApi();
@@ -65,6 +75,8 @@ export function WithdrawMxSheet({ balance, onClose }: { balance: string | null; 
   const [error, setError] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const idempotencyKey = useRef<string | null>(null);
+  // Primera vez con Transak (se pidieron los datos): la guía de Transak muestra todos los pasos.
+  const [firstTime, setFirstTime] = useState(false);
 
   const loadLimits = useCallback(() => api<Limits>('/api/mx-withdrawals/limits').then(setLimits).catch((e) => setError(message(e))), [api]);
   useEffect(() => {
@@ -76,9 +88,9 @@ export function WithdrawMxSheet({ balance, onClose }: { balance: string | null; 
   const amountError = (() => {
     if (!amount || !limits) return null;
     if (!/^\d+(\.\d{1,2})?$/.test(amount) || Number(amount) <= 0) return 'Enter a valid amount (up to 2 decimals).';
-    if (balance !== null && Number(amount) > Number(balance)) return `You only have ${Number(balance).toFixed(2)} USDC.`;
-    if (Number(amount) < Number(limits.minUsdc)) return `The minimum withdrawal is ${limits.minUsdc} USDC.`;
-    if (Number(amount) > Number(limits.remainingUsdc)) return `You can withdraw up to ${limits.remainingUsdc} USDC more in the next 24 h (limit ${limits.maxPerDayUsdc} USDC).`;
+    if (balance !== null && Number(amount) > Number(balance)) return 'More than your balance';
+    if (Number(amount) < Number(limits.minUsdc)) return `The minimum is $${limits.minUsdc}`;
+    if (Number(amount) > Number(limits.remainingUsdc)) return `You can withdraw up to $${limits.remainingUsdc} more in the next 24 hours`;
     return null;
   })();
 
@@ -109,6 +121,7 @@ export function WithdrawMxSheet({ balance, onClose }: { balance: string | null; 
   // ------------------------------------------------------------------ inicio y Transak
 
   async function start(withDetails: boolean) {
+    setFirstTime(withDetails);
     setError(null);
     setFieldErrors({});
     idempotencyKey.current ??= crypto.randomUUID();
@@ -223,48 +236,61 @@ export function WithdrawMxSheet({ balance, onClose }: { balance: string | null; 
 
   // ------------------------------------------------------------------ pantallas
 
-  const overlay = busy && busy !== WAITING_CONFIRMATION ? <ProcessingOverlay detail={busy} /> : null;
-  const errorBox = error ? <p className="mt-4 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</p> : null;
+  const overlay = busy && busy !== WAITING_CONFIRMATION ? <BusyOverlay label={busy} /> : null;
+  const errorBox = error ? <ErrorBox text={error} /> : null;
+  const sub = <AvailableBalance balance={balance} />;
+  // Pasos visibles: monto → (datos, solo la primera vez) → Transak → confirmar.
+  const total = limits?.needsDetails || firstTime ? 4 : 3;
+  const stepNo = (s: 'amount' | 'details' | 'transak' | 'sign'): [number, number] =>
+    total === 4 ? [{ amount: 1, details: 2, transak: 3, sign: 4 }[s], 4] : [{ amount: 1, details: 1, transak: 2, sign: 3 }[s], 3];
 
   if (step === 'country') {
     // Un retiro que quedó en "created" (Transak abierto sin confirmar) no bloquea: el servidor lo reemplaza.
     const blocked = !!limits?.active && limits.active.status !== 'created';
     return (
-      <SheetFrame title="Withdraw" subtitle="Move your USDC to your own card or account" onClose={onClose} overlay={overlay}>
+      <SheetFrame title="Withdraw" subtitle={sub} mobileTitle="large" aside={sub} onClose={onClose} overlay={overlay}>
+        <p className="-mt-3 text-base leading-relaxed text-muted lg:mt-0">Move your dollars to a card or account in your name.</p>
         {blocked && (
-          <p className="mb-4 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
-            You already have a withdrawal in progress.{' '}
-            <button type="button" onClick={openActive} className="font-semibold underline">
-              See it
-            </button>{' '}
-            — you can start a new one when it finishes.
-          </p>
+          <div role="status" className="mt-5 flex gap-2.5 rounded-[18px] bg-amber-tint px-3.5 py-3 text-amber">
+            <InfoIcon className="mt-0.5 w-[18px] h-[18px] shrink-0" />
+            <span className="text-sm text-body">
+              You already have a withdrawal in progress. You can start a new one when it finishes.{' '}
+              <button type="button" onClick={openActive} className="inline-flex min-h-11 items-center font-semibold text-hero underline">
+                See it
+              </button>
+            </span>
+          </div>
         )}
-        <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-2">Where to</p>
-        <button
-          type="button"
-          disabled={blocked || !limits}
-          onClick={() => setStep('amount')}
-          className="w-full flex items-center gap-4 rounded-2xl bg-white border border-slate-200 px-5 py-4 text-left hover:border-usdc disabled:opacity-50 disabled:hover:border-slate-200"
-        >
-          <span className="text-3xl" aria-hidden>
-            🇲🇽
-          </span>
-          <span className="min-w-0">
-            <span className="block font-semibold text-slate-900">Mexico</span>
-            <span className="block text-xs text-slate-500">Mexican pesos to a debit card in your name · via Transak</span>
-          </span>
-          <span className="ml-auto text-slate-500">{limits ? '→' : <Spinner />}</span>
-        </button>
-        <div className="mt-3 flex items-center gap-4 rounded-2xl bg-white/60 border border-dashed border-slate-200 px-5 py-4 text-slate-500">
-          <span className="text-3xl grayscale" aria-hidden>
-            🌎
-          </span>
-          <span>
-            <span className="block font-semibold">More countries</span>
-            <span className="block text-xs">Soon</span>
-          </span>
-        </div>
+        <ul className="mt-6 flex flex-col gap-2.5">
+          <li>
+            <button
+              type="button"
+              disabled={blocked || !limits}
+              onClick={() => setStep('amount')}
+              className="b-press flex w-full items-center gap-3.5 rounded-[20px] border-[1.5px] border-line-strong bg-white p-4 text-left shadow-card transition-colors hover:border-hero disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:border-line-strong"
+            >
+              <Flag country="MX" size={40} />
+              <span className="flex min-w-0 flex-1 flex-col">
+                <span className="text-[17px] font-semibold text-ink">Mexico</span>
+                <span className="text-sm text-muted">To your own debit card · via Transak</span>
+              </span>
+              {limits ? <ChevronRightIcon className="w-5 h-5 text-hero" strokeWidth={2.2} /> : <Spinner className="w-4 h-4 text-muted" />}
+            </button>
+          </li>
+          <li>
+            <div aria-disabled className="flex items-center gap-3.5 rounded-[20px] bg-surface p-4">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white text-muted">
+                <GlobeIcon className="w-5 h-5" />
+              </span>
+              <span className="flex min-w-0 flex-1 flex-col">
+                <span className="text-[17px] font-semibold text-muted">More countries</span>
+                <span className="text-sm text-muted">We&apos;re adding new destinations</span>
+              </span>
+              <Pill tone="muted">Soon</Pill>
+            </div>
+          </li>
+        </ul>
+        <p className="mt-5 px-1 text-sm text-muted">Want to send pesos to someone else? Use Send → Cash.</p>
         {errorBox}
       </SheetFrame>
     );
@@ -273,157 +299,160 @@ export function WithdrawMxSheet({ balance, onClose }: { balance: string | null; 
   if (step === 'amount') {
     const ready = !!amount && !amountError && quote.state === 'ok';
     const max = limits && balance !== null ? Math.min(Number(balance), Number(limits.remainingUsdc)) : null;
+    const q = quote.state === 'ok' ? quote.quote : undefined;
     return (
       <SheetFrame
         title="Withdraw to Mexico"
-        subtitle="To a Mexican debit card in your name"
+        subtitle={sub}
         onBack={() => setStep('country')}
         onClose={onClose}
         overlay={overlay}
+        progress={stepNo('amount')}
         footer={
-          <>
-            <PrimaryButton onClick={() => (limits?.needsDetails ? setStep('details') : start(false))} disabled={!ready || !!busy}>
-              Continue
-            </PrimaryButton>
-            {limits && <p className="mt-3 text-center text-xs text-slate-500">Min {limits.minUsdc} USDC · max {limits.maxPerDayUsdc} USDC per 24 h</p>}
-          </>
+          <Button onClick={() => (limits?.needsDetails ? setStep('details') : start(false))} disabled={!ready || !!busy} className="w-full">
+            Continue
+          </Button>
         }
       >
-        <div className="rounded-3xl bg-white border border-slate-200 p-6">
-          <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Amount</p>
-          <div className="mt-2 flex items-baseline gap-2">
-            <input
-              inputMode="decimal"
-              autoFocus
-              value={amount}
-              onChange={(e) => {
-                setAmount(e.target.value.replace(',', '.').trim());
-                idempotencyKey.current = null;
-              }}
-              placeholder="0.00"
-              aria-label="Amount in USDC"
-              className="w-full min-w-0 text-5xl font-extrabold tracking-tighter tabular-nums bg-transparent focus:outline-none placeholder:text-slate-300"
-            />
-            <span className="text-xl font-bold text-usdc">USDC</span>
-          </div>
-          <div className="mt-3 flex items-center justify-between text-xs text-slate-500">
-            <span>
-              Available: <b className="text-slate-700">{balance === null ? '—' : `${Number(balance).toFixed(2)} USDC`}</b>
-            </span>
-            {max !== null && max > 0 && (
-              <button type="button" onClick={() => setAmount((Math.floor(max * 100) / 100).toFixed(2))} className="font-semibold text-usdc">
-                Max
-              </button>
-            )}
-          </div>
-          {amountError && <p className="mt-3 text-sm text-rose-600">{amountError}</p>}
-        </div>
+        <section className="flex flex-col items-center pt-2">
+          <AmountInput
+            label="You withdraw"
+            value={amount}
+            onChange={(v) => {
+              setAmount(v);
+              idempotencyKey.current = null;
+            }}
+            maxDecimals={2}
+            invalid={!!amountError}
+            autoFocus
+          />
+          <p className={`mt-2 min-h-5 text-center text-sm ${amountError ? 'font-semibold text-danger' : 'text-muted'}`} aria-live="polite">
+            {amountError ?? (limits ? `Min $${limits.minUsdc} · up to $${limits.maxPerDayUsdc} per 24 hours` : '')}
+          </p>
+          {balance !== null && (
+            <div className="mt-1.5 flex items-center gap-2 text-sm text-muted tabular-nums">
+              Balance ${usd(balance)}
+              {max !== null && max > 0 && (
+                <button type="button" onClick={() => setAmount((Math.floor(max * 100) / 100).toFixed(2))} className="-my-2 inline-flex min-h-11 items-center">
+                  <span className="rounded-full bg-surface px-3 py-1.5 text-[13px] font-bold text-hero">Max</span>
+                </button>
+              )}
+            </div>
+          )}
+        </section>
 
-        <div className="mt-4">
+        <div className="mt-7" aria-live="polite">
           {quote.state === 'loading' && (
-            <p className="flex items-center gap-2 py-4 text-sm text-slate-500">
-              <Spinner /> Getting a quote from Transak…
+            <p className="flex items-center justify-center gap-2 rounded-[22px] bg-surface px-5 py-5 text-sm text-muted">
+              <Spinner className="w-4 h-4" /> Getting a quote from Transak…
             </p>
           )}
-          {quote.state === 'error' && <p className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{quote.error}</p>}
-          {quote.state === 'ok' && quote.quote && (
+          {quote.state === 'error' && <ErrorBox text={quote.error ?? 'Could not get a quote. Try again.'} />}
+          {q && (
             <>
-              <div className="rounded-2xl bg-white border border-slate-200 divide-y divide-slate-100">
-                <ReceiptRow label="You withdraw" value={`${quote.quote.amountUsdc} USDC`} />
-                <ReceiptRow label="Rate" value={`1 USDC ≈ ${quote.quote.rateMxn} MXN`} />
-                <ReceiptRow label="Transak fee" value={mxn(quote.quote.feeMxn)} />
-                <ReceiptRow label="Network fee" value="Free — the app pays it" />
-                <ReceiptRow label="You receive (approx.)" value={mxn(quote.quote.receiveMxn)} strong />
-              </div>
-              <p className="mt-2 text-xs text-slate-500">The final peso amount is set by Transak when it receives your USDC and may vary slightly.</p>
+              <dl className="b-rise flex flex-col divide-y divide-line-strong/60 rounded-[22px] bg-surface px-[18px] py-1">
+                <Line label="Rate" value={`$1 ≈ ${q.rateMxn ?? '—'} MXN`} />
+                <Line label="Transak fee" value={`${num2(q.feeMxn)} MXN`} />
+                <Line label="Network fee" value="Covered by the app" positive />
+                <Line label="You receive about" value={`${num2(q.receiveMxn)} MXN`} strong />
+              </dl>
+              <p className="mt-2.5 px-1 text-[13px] text-muted">Transak sets the final peso amount when it receives your dollars. It may vary slightly.</p>
             </>
           )}
         </div>
-        <p className="mt-4 rounded-2xl border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-800">
-          <b>How it works:</b> Transak, our payments partner, converts your USDC to pesos and pays them to <b>your own</b> Mexican debit card. The first time, Transak will
-          send you an email code and ask you to add your card.
-          <span className="mt-2 block">
-            When Transak asks <i>&quot;Where are you sending funds from?&quot;</i>, choose <b>Private Wallet</b>: your USDC Wallet is your own wallet.
-          </span>
-        </p>
+
+        <ol className="mt-6 flex flex-col gap-3 rounded-[22px] border border-line px-[18px] py-4">
+          {[
+            'Our partner Transak converts your dollars to pesos',
+            'The first time, you add your debit card with them',
+            'Pesos land on your card',
+          ].map((t, i) => (
+            <li key={t} className="flex items-center gap-3 text-[15px] text-body">
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-tint text-[13px] font-bold text-hero">{i + 1}</span>
+              {t}
+            </li>
+          ))}
+        </ol>
         {errorBox}
       </SheetFrame>
     );
   }
 
   if (step === 'details') {
-    const set = (k: keyof Details) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
-      setDetails((d) => ({ ...d, [k]: e.target.value }));
+    const set = (k: keyof Details) => (v: string) => {
+      setDetails((d) => ({ ...d, [k]: v }));
       setFieldErrors((errs) => {
         const rest = { ...errs };
         delete rest[k];
         return rest;
       });
     };
-    const F = ({ k, label, cls = '', ...rest }: { k: keyof Details; label: string; cls?: string } & React.InputHTMLAttributes<HTMLInputElement>) => (
-      <label className={`flex flex-col gap-1 ${cls}`}>
-        <span className="text-xs font-semibold text-slate-600">{label}</span>
-        <input {...rest} value={details[k]} onChange={set(k)} className={`${inputCls} ${fieldErrors[k] ? 'border-rose-400' : ''}`} />
-        {fieldErrors[k] && <span className="text-[11px] font-medium text-rose-600">{fieldErrors[k]}</span>}
-      </label>
+    const field = (k: keyof Details, label: string, props: React.InputHTMLAttributes<HTMLInputElement> = {}) => (
+      <TextField {...props} label={label} value={details[k]} onChange={(e) => set(k)(e.target.value)} error={fieldErrors[k] ?? null} />
     );
     return (
       <SheetFrame
         title="Your details"
-        subtitle="Needed by Transak to pay you · only the first time"
+        subtitle="Only the first time"
+        aside={<Pill tone="tint">Only the first time</Pill>}
         onBack={() => setStep('amount')}
         onClose={onClose}
         overlay={overlay}
+        progress={stepNo('details')}
         footer={
-          <PrimaryButton onClick={() => start(true)} disabled={!!busy}>
+          <Button onClick={() => start(true)} busy={!!busy} className="w-full">
             Continue to Transak
-          </PrimaryButton>
+          </Button>
         }
       >
-        <div className="rounded-3xl bg-white border border-slate-200 p-6">
-          <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">About you</p>
-          <p className="mt-1 text-xs text-slate-500">Exactly as on your ID. The debit card must be in this name.</p>
-          <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-3">
-            {F({ k: 'firstName', label: 'First name(s)', autoComplete: 'given-name' })}
-            {F({ k: 'lastName', label: 'Last name(s)', autoComplete: 'family-name' })}
-            <label className="flex flex-col gap-1">
-              <span className="text-xs font-semibold text-slate-600">Mobile phone</span>
-              <span className="flex">
-                <span className="shrink-0 whitespace-nowrap rounded-l-xl border border-r-0 border-slate-200 bg-slate-50 px-3 text-sm flex items-center">🇲🇽 +52</span>
-                <input
-                  inputMode="tel"
-                  autoComplete="tel-national"
-                  placeholder="33 1234 5678"
-                  value={details.mobile}
-                  onChange={set('mobile')}
-                  className={`${inputCls} rounded-l-none ${fieldErrors.mobile ? 'border-rose-400' : ''}`}
-                />
-              </span>
-              {fieldErrors.mobile && <span className="text-[11px] font-medium text-rose-600">{fieldErrors.mobile}</span>}
-            </label>
-            {F({ k: 'dob', label: 'Date of birth', type: 'date', autoComplete: 'bday' })}
-          </div>
-          <p className="mt-6 text-[11px] font-bold uppercase tracking-wider text-slate-500">Home address in Mexico</p>
-          <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-3">
-            {F({ k: 'addressLine1', label: 'Street and number', cls: 'sm:col-span-2', autoComplete: 'address-line1', placeholder: 'Av. Chapultepec 123, Int. 4' })}
-            {F({ k: 'addressLine2', label: 'Neighborhood (colonia) — optional', autoComplete: 'address-line2' })}
-            {F({ k: 'city', label: 'City', autoComplete: 'address-level2' })}
-            <label className="flex flex-col gap-1">
-              <span className="text-xs font-semibold text-slate-600">State</span>
-              <select value={details.state} onChange={set('state')} className={`${inputCls} ${fieldErrors.state ? 'border-rose-400' : ''}`}>
+        <p className="-mt-2 text-[15px] leading-relaxed text-muted lg:mt-0">Exactly as on your ID. Transak needs them to pay you, and the card must be in this name.</p>
+        <div className="mt-5 grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+          {field('firstName', 'First name(s)', { autoComplete: 'given-name' })}
+          {field('lastName', 'Last name(s)', { autoComplete: 'family-name' })}
+          <TextField
+            label="Mobile phone"
+            inputMode="tel"
+            autoComplete="tel-national"
+            placeholder="33 1234 5678"
+            value={details.mobile}
+            onChange={(e) => set('mobile')(e.target.value)}
+            error={fieldErrors.mobile ?? null}
+            trailing={<span className="order-first -ml-1 mr-1 shrink-0 text-[15px] font-semibold text-muted">+52</span>}
+          />
+          {field('dob', 'Date of birth', { type: 'date', autoComplete: 'bday' })}
+        </div>
+        <h3 className="mt-7 text-[15px] font-semibold text-ink">Home address in Mexico</h3>
+        <div className="mt-3 grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+          <div className="sm:col-span-2">{field('addressLine1', 'Street and number', { autoComplete: 'address-line1', placeholder: 'Av. Chapultepec 123, Int. 4' })}</div>
+          {field('addressLine2', 'Colonia (optional)', { autoComplete: 'address-line2' })}
+          {field('city', 'City', { autoComplete: 'address-level2' })}
+          <label className="flex flex-col gap-1.5">
+            <span className="px-1 text-sm font-semibold text-ink">State</span>
+            <span
+              className={`relative flex h-14 items-center rounded-2xl border-[1.5px] bg-white transition-shadow focus-within:border-hero focus-within:shadow-[0_0_0_4px_rgba(27,78,155,0.12)] ${
+                fieldErrors.state ? 'border-danger' : 'border-line-strong'
+              }`}
+            >
+              <select
+                value={details.state}
+                onChange={(e) => set('state')(e.target.value)}
+                aria-invalid={!!fieldErrors.state || undefined}
+                className="h-full w-full appearance-none rounded-2xl bg-transparent pl-4 pr-10 text-base text-ink outline-none"
+              >
                 <option value="">Choose…</option>
                 {MX_STATES.map((s) => (
                   <option key={s}>{s}</option>
                 ))}
               </select>
-              {fieldErrors.state && <span className="text-[11px] font-medium text-rose-600">{fieldErrors.state}</span>}
-            </label>
-            {F({ k: 'postCode', label: 'Postal code', inputMode: 'numeric', maxLength: 5, autoComplete: 'postal-code', placeholder: '44160' })}
-          </div>
+              <ChevronDownIcon className="pointer-events-none absolute right-3.5 w-[18px] h-[18px] text-muted" strokeWidth={2.2} />
+            </span>
+            {fieldErrors.state && <span className="px-1 text-[13px] font-semibold text-danger">{fieldErrors.state}</span>}
+          </label>
+          {field('postCode', 'Postal code', { inputMode: 'numeric', maxLength: 5, autoComplete: 'postal-code', placeholder: '44160' })}
         </div>
-        <p className="mt-4 rounded-2xl border border-slate-200 bg-slate-100 px-4 py-3 text-sm text-slate-700">
-          🔒 We send these details only to Transak, so you don&apos;t have to type them again there. We don&apos;t keep them. For small amounts this is usually all
-          Transak needs; it may also ask for an ID and a selfie.
+        <p className="mt-5 flex gap-2.5 rounded-[18px] bg-surface px-4 py-3 text-sm text-body">
+          <LockIcon className="mt-0.5 w-4 h-4 shrink-0 text-hero" strokeWidth={2.2} />
+          We send these details only to Transak, so you don&apos;t type them again there. We don&apos;t keep them. Transak may also ask for an ID and a selfie.
         </p>
         {errorBox}
       </SheetFrame>
@@ -431,59 +460,118 @@ export function WithdrawMxSheet({ balance, onClose }: { balance: string | null; 
   }
 
   if (step === 'transak' && widgetUrl) {
+    const guide = firstTime
+      ? [
+          'Enter the code Transak emails you',
+          'Verify your identity (ID and a selfie)',
+          'Wallet type: choose Private Wallet',
+          'Add your debit card in your name',
+          'Check the order and tap Confirm order',
+        ]
+      : ['Wallet type: choose Private Wallet. This wallet is yours.', 'Check your card and tap Confirm order.'];
     return (
-      <SheetFrame title="Withdraw to Mexico" subtitle="Complete the steps with Transak" onClose={() => cancel('closed')} overlay={overlay}>
+      <SheetFrame
+        title="Complete in Transak"
+        subtitle={firstTime ? 'First time with Transak · about 5 minutes' : 'Secure screen · Transak'}
+        onClose={() => cancel('closed')}
+        overlay={overlay}
+        progress={stepNo('transak')}
+      >
+        <ol className="flex flex-col gap-2.5 rounded-[22px] bg-surface px-[18px] py-4">
+          {guide.map((t, i) => (
+            <li key={t} className="flex items-start gap-3 text-sm text-body">
+              <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-white text-xs font-bold text-hero">{i + 1}</span>
+              <span className="pt-0.5">{t}</span>
+            </li>
+          ))}
+        </ol>
+        {firstTime && (
+          <p className="mt-3 flex gap-2 px-1 text-[13px] leading-relaxed text-muted">
+            <InfoIcon className="mt-0.5 w-4 h-4 shrink-0" />
+            If Transak can&apos;t use your camera, tap Open Link there and finish the selfie in your browser. This screen updates by itself.
+          </p>
+        )}
+        {/* La pantalla es de Transak (iframe): su contenido no se puede rediseñar desde acá. */}
         <TransakFrame url={widgetUrl} onOrder={(id) => attach(id)} onClose={() => cancel('closed')} />
-        <p className="mt-3 text-center text-xs text-slate-500">This is Transak&apos;s secure screen. Your card goes straight to Transak; USDC Wallet never sees it.</p>
+        <p className="mt-3 flex items-center justify-center gap-1.5 text-center text-[13px] text-muted">
+          <LockIcon className="w-3.5 h-3.5" strokeWidth={2.2} />
+          Your card goes straight to Transak. We&apos;ll continue as soon as Transak confirms.
+        </p>
         {errorBox}
       </SheetFrame>
     );
   }
 
   if (step === 'sign' && withdrawal) {
+    const signing = busy === WAITING_CONFIRMATION;
     return (
       <SheetFrame
         title="Confirm withdrawal"
-        subtitle="Last step: sign to send your USDC"
+        subtitle={sub}
         onClose={() => cancel('not_signed')}
+        disabled={!!busy && !signing}
         overlay={overlay}
+        progress={stepNo('sign')}
         footer={
-          <>
-            <PrimaryButton onClick={signAndSubmit} disabled={!!busy}>
-              {busy === WAITING_CONFIRMATION ? (
-                <>
-                  <Spinner /> Waiting for your signature…
-                </>
-              ) : (
-                'Sign and withdraw'
-              )}
-            </PrimaryButton>
-            <button type="button" onClick={() => cancel('not_signed')} disabled={!!busy} className="mt-3 w-full py-3 rounded-2xl text-sm font-semibold bg-white border border-slate-200 hover:bg-slate-100">
+          <div className="flex flex-col gap-1.5">
+            <Button onClick={signAndSubmit} busy={!!busy} className="w-full">
+              {signing ? 'Waiting for your signature…' : 'Sign and withdraw'}
+            </Button>
+            <Button variant="ghost" size="md" onClick={() => cancel('not_signed')} disabled={!!busy} className="w-full">
               Cancel
-            </button>
-            <p className="mt-3 text-center text-xs text-slate-500">Signing is free. Your USDC only leaves your wallet after you sign.</p>
-          </>
+            </Button>
+            <p className="text-center text-[13px] text-muted">Signing is free. Your dollars only leave your wallet after you sign.</p>
+          </div>
         }
       >
-        <div className="rounded-3xl bg-white border border-slate-200 p-6 text-center">
-          <UsdcLogo className="w-14 h-14 mx-auto" />
-          <p className="mt-4 text-4xl font-extrabold tracking-tighter tabular-nums">
-            {withdrawal.amountUsdc} <span className="text-lg text-usdc">USDC</span>
+        <section className="flex flex-col items-center text-center">
+          <span className="text-sm font-medium text-muted">You receive about</span>
+          <p className="mt-1.5 text-[52px] font-semibold leading-none tracking-[-0.05em] tabular-nums">
+            {num2(withdrawal.quote?.receiveMxn)}
+            <span className="ml-1.5 text-xl font-bold tracking-normal text-hero">MXN</span>
           </p>
-          <p className="mt-1 text-sm text-slate-500">≈ {mxn(withdrawal.quote?.receiveMxn)} to your card</p>
-        </div>
-        <div className="mt-4 rounded-2xl bg-white border border-slate-200 divide-y divide-slate-100">
-          <ReceiptRow label="Transak order" value={withdrawal.transakOrderId ?? '—'} mono />
-          <ReceiptRow label="Rate" value={`1 USDC ≈ ${withdrawal.quote?.rateMxn ?? '—'} MXN`} />
-          <ReceiptRow label="Transak fee" value={mxn(withdrawal.quote?.feeMxn)} />
-          <ReceiptRow label="Network fee" value="Free — the app pays it" />
-        </div>
+          <p className="mt-2.5 text-[15px] text-muted">
+            for <span className="font-semibold text-ink">${usd(withdrawal.amountUsdc)}</span> from your balance
+          </p>
+        </section>
+        {withdrawal.cardLast4 && (
+          <div className="mt-6 flex items-center gap-3 rounded-[18px] border border-line px-4 py-3">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-tint text-hero">
+              <CardIcon className="w-5 h-5" />
+            </span>
+            <span className="flex flex-col">
+              <span className="text-[15px] font-semibold text-ink">Your debit card •••• {withdrawal.cardLast4}</span>
+              <span className="text-[13px] text-muted">Added in Transak</span>
+            </span>
+          </div>
+        )}
+        <dl className="mt-3 flex flex-col divide-y divide-line-strong/60 rounded-[22px] bg-surface px-[18px] py-1">
+          <Line label="Rate" value={`$1 ≈ ${withdrawal.quote?.rateMxn ?? '—'} MXN`} />
+          <Line label="Transak fee" value={`${num2(withdrawal.quote?.feeMxn)} MXN`} />
+          <Line label="Network fee" value="Covered by the app" positive />
+          {withdrawal.transakOrderId && <Line label="Transak order" value={short(withdrawal.transakOrderId)} mono />}
+        </dl>
+        <p className="mt-3 flex gap-2 px-1 text-[13px] leading-relaxed text-muted">
+          <InfoIcon className="mt-0.5 w-4 h-4 shrink-0" />
+          Transak sets the final peso amount when it receives your dollars. It may vary slightly.
+        </p>
         {errorBox}
       </SheetFrame>
     );
   }
 
-  return <StatusScreen withdrawal={withdrawal} now={now} onClose={onClose} onRetry={() => (setWithdrawal(null), setTypedData(null), setStep('amount'))} />;
+  return (
+    <StatusScreen
+      withdrawal={withdrawal}
+      now={now}
+      onClose={onClose}
+      onRetry={() => {
+        setWithdrawal(null);
+        setTypedData(null);
+        setStep('amount');
+      }}
+    />
+  );
 }
 
 /** Iframe de Transak: escucha sus eventos (orden creada / cerrar). Solo acepta mensajes del propio iframe. */
@@ -513,48 +601,67 @@ function TransakFrame({ url, onOrder, onClose }: { url: string; onOrder: (orderI
     return () => window.removeEventListener('message', onMessage);
   }, [onOrder, onClose]);
   return (
-    <div className="rounded-3xl bg-white border border-slate-200 overflow-hidden">
-      <iframe ref={ref} src={url} title="Transak" allow="camera;microphone;payment" className="w-full h-[640px] border-0" />
+    <div className="-mx-5 mt-4 overflow-hidden bg-white lg:mx-0 lg:rounded-3xl lg:border lg:border-line">
+      <iframe ref={ref} src={url} title="Transak" allow="camera;microphone;payment" className="h-[640px] w-full border-0" />
     </div>
   );
 }
 
+const CANCEL_COPY: Record<'closed' | 'not_signed' | 'expired', [string, string]> = {
+  closed: ['Withdrawal cancelled', 'You closed Transak before confirming.'],
+  not_signed: ['Withdrawal not completed', "You didn't confirm the withdrawal in time."],
+  expired: ['Withdrawal expired', "It wasn't confirmed within a few minutes, so it was cancelled."],
+};
+
 function StatusScreen({ withdrawal: w, now, onClose, onRetry }: { withdrawal: Withdrawal | null; now: number; onClose: () => void; onRetry: () => void }) {
+  const receipt = useReceiptDownload();
   if (!w) return null;
-  const done = (
-    <PrimaryButton onClick={onClose} disabled={false}>
-      Done
-    </PrimaryButton>
+  const retryActions = (
+    <>
+      <Button onClick={onRetry} className="w-full">
+        Try again
+      </Button>
+      <Button variant="ghost" size="md" onClick={onClose} className="w-full">
+        Back to home
+      </Button>
+    </>
   );
+  const technical =
+    w.transakOrderId || w.depositTxHash ? (
+      <details className="rounded-3xl border border-line bg-white px-5 text-left">
+        <summary className="flex min-h-12 cursor-pointer list-none items-center text-sm font-semibold text-ink">Technical details</summary>
+        <dl className="border-t border-line">
+          {w.transakOrderId && (
+            <div className="flex min-h-11 items-center justify-between gap-4">
+              <dt className="text-sm text-muted">Transak order</dt>
+              <dd className="truncate font-mono text-sm font-semibold text-ink">{w.transakOrderId}</dd>
+            </div>
+          )}
+          {w.depositTxHash && (
+            <div className="flex min-h-11 items-center justify-between gap-4">
+              <dt className="text-sm text-muted">Transaction</dt>
+              <dd>
+                <a href={`${EXPLORER}/tx/${w.depositTxHash}`} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center font-mono text-sm font-semibold text-hero">
+                  {short(w.depositTxHash)} ↗
+                </a>
+              </dd>
+            </div>
+          )}
+        </dl>
+      </details>
+    ) : undefined;
 
   if (w.status === 'cancelled' || w.status === 'created' || w.status === 'awaiting_signature') {
-    const why =
+    const [title, why] =
       w.status !== 'cancelled'
-        ? "We couldn't resume it. Try again in a moment. If you don't sign it, it expires on its own in a few minutes."
-        : w.cancelReason === 'closed'
-          ? 'You closed Transak before confirming.'
-          : w.cancelReason === 'not_signed'
-            ? "You didn't sign the withdrawal."
-            : w.cancelReason === 'expired'
-              ? 'The withdrawal expired.'
-              : (w.failureReason ?? 'The withdrawal was cancelled.');
+        ? ['Withdrawal not completed', "We couldn't resume it. Try again in a moment. If you don't sign it, it expires on its own in a few minutes."]
+        : w.cancelReason
+          ? CANCEL_COPY[w.cancelReason]
+          : ['Withdrawal cancelled', w.failureReason ?? 'The withdrawal was cancelled.'];
     return (
-      <SheetFrame title="Withdraw to Mexico" onClose={onClose}>
-        <div className="flex flex-col items-center text-center pt-6">
-          <div className="w-20 h-20 rounded-full bg-slate-200 text-slate-600 text-3xl flex items-center justify-center">✕</div>
-          <p className="mt-5 text-2xl font-bold tracking-tight text-slate-900">{w.status === 'cancelled' ? 'Withdrawal cancelled' : 'Withdrawal not completed'}</p>
-          <p className="mt-2 text-sm text-slate-500">
-            {why} <b>No money was moved.</b>
-          </p>
-        </div>
-        <div className="mt-8 grid grid-cols-2 gap-3">
-          <button type="button" onClick={onClose} className="py-4 rounded-2xl text-sm font-semibold bg-white border border-slate-200 hover:bg-slate-100">
-            Back to home
-          </button>
-          <PrimaryButton onClick={onRetry} disabled={false}>
-            Try again
-          </PrimaryButton>
-        </div>
+      <SheetFrame title="Withdraw to Mexico" onClose={onClose} mobileTitle="none">
+        {/* Antes de la firma no sale plata de la wallet: cancelado nunca movió dinero. */}
+        <NoticeScreen kind="cancelled" title={title} body={why} moneyMoved={false} actions={retryActions} />
       </SheetFrame>
     );
   }
@@ -562,97 +669,115 @@ function StatusScreen({ withdrawal: w, now, onClose, onRetry }: { withdrawal: Wi
   if (w.status === 'failed' || w.status === 'refunded') {
     const refunded = w.status === 'refunded';
     return (
-      <SheetFrame title="Withdraw to Mexico" onClose={onClose} footer={done}>
-        <div className="flex flex-col items-center text-center pt-6">
-          {refunded ? <div className="w-20 h-20 rounded-full bg-amber-500 text-white text-4xl flex items-center justify-center">↺</div> : <StatusBadge state="failed" />}
-          <p className="mt-5 text-2xl font-bold tracking-tight text-slate-900">{refunded ? 'Transak is returning your USDC' : 'The withdrawal failed'}</p>
-          <p className="mt-2 max-w-md text-sm text-slate-500">
-            {refunded
-              ? `Transak couldn't pay your card, so it is sending the ${w.amountUsdc} USDC back. If they don't reach your wallet, contact support with the order number.`
-              : (w.failureReason ?? 'Something went wrong.')}
-          </p>
-        </div>
-        <div className="mt-6 rounded-2xl bg-white border border-slate-200 divide-y divide-slate-100">
-          <ReceiptRow label="Amount" value={`${w.amountUsdc} USDC`} />
-          {w.transakOrderId && <ReceiptRow label="Transak order" value={w.transakOrderId} mono />}
-          {w.depositTxHash && <TxRow hash={w.depositTxHash} />}
-        </div>
+      <SheetFrame title="Withdraw to Mexico" onClose={onClose} mobileTitle="none">
+        <NoticeScreen
+          kind="failed"
+          title={refunded ? 'Transak is returning your dollars' : 'The withdrawal failed'}
+          body={
+            refunded
+              ? `Transak couldn't pay your card, so it is sending the $${usd(w.amountUsdc)} back. If they don't reach your wallet, contact support with the order number.`
+              : (w.failureReason ?? 'Something went wrong.')
+          }
+          details={technical}
+          actions={
+            <Button onClick={onClose} className="w-full">
+              Back to home
+            </Button>
+          }
+        />
       </SheetFrame>
     );
   }
 
   if (w.status === 'completed') {
     const f = w.final ?? w.quote;
+    const card = w.cardLast4 ? `•••• ${w.cardLast4}` : 'Your card';
     return (
-      <SheetFrame
-        title="Withdraw to Mexico"
-        onClose={onClose}
-        footer={
-          <div className="flex flex-col gap-3">
-            <DownloadReceiptButton url={`/api/mx-withdrawals/${w.id}/receipt`} filename={`withdrawal-receipt-${w.id.slice(0, 8)}.pdf`} />
-            {done}
-          </div>
-        }
-      >
-        <div className="flex flex-col items-center text-center pt-6">
-          <StatusBadge state="done" />
-          <p className="mt-5 text-2xl font-bold tracking-tight text-slate-900">Pesos sent to your card</p>
-          <p className="mt-1 text-sm text-slate-500">
-            {mxn(f?.receiveMxn)} to {w.cardLast4 ? `card •••• ${w.cardLast4}` : 'your card'}
-          </p>
-          {w.testnetAssumed && (
-            <p className="mt-3 rounded-xl bg-amber-50 border border-amber-200 px-3 py-2 text-xs text-amber-800">
-              Testnet: Transak staging didn&apos;t confirm the payment, so the app marked it as sent after 30 seconds. No real pesos were paid.
-            </p>
-          )}
-        </div>
-        <div className="mt-8 rounded-2xl bg-white border border-slate-200 divide-y divide-slate-100">
-          <ReceiptRow label="Withdrawn" value={`${w.amountUsdc} USDC`} />
-          <ReceiptRow label="Received" value={mxn(f?.receiveMxn)} strong />
-          <ReceiptRow label="Rate" value={`1 USDC = ${f?.rateMxn ?? '—'} MXN`} />
-          <ReceiptRow label="Transak fee" value={mxn(f?.feeMxn)} />
-          <ReceiptRow label="Network fee" value="Free — paid by the app" />
-          <ReceiptRow label="Card" value={w.cardLast4 ? `•••• ${w.cardLast4}` : 'Your card'} />
-          {w.transakOrderId && <ReceiptRow label="Transak order" value={w.transakOrderId} mono />}
-          {w.depositTxHash && <TxRow hash={w.depositTxHash} />}
-          <ReceiptRow label="Date" value={new Date(w.completedAt ?? w.updatedAt).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' })} />
-        </div>
+      <SheetFrame title="Pesos sent" onClose={onClose} hero>
+        <DoneScreen
+          title="Pesos sent"
+          subtitle={w.cardLast4 ? `to your card •••• ${w.cardLast4}` : 'to your card'}
+          ticket={{
+            label: 'You received',
+            amount: num2(f?.receiveMxn),
+            unit: 'MXN',
+            // Transak no confirmó el pago y la app lo dio por enviado: se dice, sin hablar de testnet.
+            pill: w.testnetAssumed ? 'Not confirmed by Transak' : undefined,
+            rows: [
+              { label: 'Withdrawn', value: `$${usd(w.amountUsdc)}` },
+              { label: 'Rate', value: `$1 = ${f?.rateMxn ?? '—'} MXN` },
+              { label: 'Transak fee', value: `${num2(f?.feeMxn)} MXN` },
+              { label: 'Network fee', value: 'Covered', tone: 'positive' },
+              { label: 'Card', value: card },
+              ...(w.transakOrderId ? [{ label: 'Transak order', value: short(w.transakOrderId), mono: true, copy: w.transakOrderId }] : []),
+              ...(w.depositTxHash
+                ? [{ label: 'Transaction', value: `${w.depositTxHash.slice(0, 6)}…${w.depositTxHash.slice(-6)}`, href: `${EXPLORER}/tx/${w.depositTxHash}`, copy: w.depositTxHash }]
+                : []),
+              { label: 'Date', value: new Date(w.completedAt ?? w.updatedAt).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' }) },
+            ],
+          }}
+          onDone={onClose}
+          onDownload={() => receipt.download(`/api/mx-withdrawals/${w.id}/receipt`, `withdrawal-receipt-${w.id.slice(0, 8)}.pdf`)}
+          downloading={receipt.downloading}
+          downloadError={receipt.error}
+        />
       </SheetFrame>
     );
   }
 
-  // En curso
-  const steps = ['Sending your USDC', 'Transak is processing', 'Pesos sent to your card'];
-  const doneSteps = w.status === 'sending' ? 0 : 1;
+  // En curso (sending, processing, on_hold)
+  const status = w.status === 'sending' || w.status === 'processing' || w.status === 'on_hold' ? w.status : 'processing';
+  const steps = mxSteps(status);
   const slow = now - w.updatedAt > SLOW_MS;
-  const notice = w.status === 'on_hold' ? w.notice : w.notice ?? (slow ? 'This is taking longer than usual. Your withdrawal is still on its way — no need to do anything.' : null);
+  if (w.status === 'on_hold' || w.notice || slow) {
+    return (
+      <SheetFrame title="Withdraw to Mexico" onClose={onClose} mobileTitle="none">
+        <NoticeScreen
+          kind="delayed"
+          title={w.status === 'on_hold' ? 'Transak is reviewing it' : 'Taking longer than usual'}
+          body={
+            <>
+              {w.notice ?? 'Your withdrawal is still on its way. No need to do anything.'} You can close this; it keeps going and shows in Activity.
+            </>
+          }
+          details={
+            <div className="flex flex-col gap-3">
+              <StatusSteps steps={steps} tone="light" />
+              {technical}
+            </div>
+          }
+          actions={
+            <Button onClick={onClose} className="w-full">
+              Back to home
+            </Button>
+          }
+        />
+      </SheetFrame>
+    );
+  }
   return (
-    <SheetFrame title="Withdrawal in progress" subtitle={`${w.amountUsdc} USDC → Mexico`} onClose={onClose}>
-      <div className="rounded-3xl bg-white border border-slate-200 p-6">
-        <ol className="space-y-5">
-          {steps.map((s, i) => {
-            const state = i < doneSteps ? 'done' : i === doneSteps ? 'now' : 'todo';
-            return (
-              <li key={s} className="flex items-center gap-3">
-                {state === 'done' ? (
-                  <span className="w-7 h-7 rounded-full bg-emerald-500 text-white flex items-center justify-center text-sm">✓</span>
-                ) : state === 'now' ? (
-                  <span className="w-7 h-7 rounded-full bg-usdc/10 text-usdc flex items-center justify-center">
-                    <Spinner />
-                  </span>
-                ) : (
-                  <span className="w-7 h-7 rounded-full border-2 border-slate-200" />
-                )}
-                <span className={state === 'todo' ? 'text-slate-500' : 'font-semibold text-slate-900'}>{s}</span>
-              </li>
-            );
-          })}
-        </ol>
-      </div>
-      {notice && <p className="mt-4 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">{notice}</p>}
-      <button type="button" onClick={onClose} className="mt-6 w-full py-3 rounded-2xl text-sm font-semibold bg-white border border-slate-200 hover:bg-slate-100">
-        Back to home
-      </button>
+    <SheetFrame title="Withdraw to Mexico" onClose={onClose} hero>
+      <WaitingScreen title={`Withdrawing $${usd(w.amountUsdc)}`} subtitle="To your card in Mexico. Usually 1–3 minutes." steps={steps} onClose={onClose} />
     </SheetFrame>
+  );
+}
+
+function Line({ label, value, positive, strong, mono }: { label: string; value: string; positive?: boolean; strong?: boolean; mono?: boolean }) {
+  return (
+    <div className="flex items-center justify-between gap-4 py-[13px]">
+      <dt className={`text-[15px] ${strong ? 'font-semibold text-ink' : 'text-muted'}`}>{label}</dt>
+      <dd className={`text-right tabular-nums ${strong ? 'text-lg font-semibold text-ink' : 'text-[15px] font-semibold'} ${positive ? 'text-positive' : 'text-ink'} ${mono ? 'font-mono' : ''}`}>
+        {value}
+      </dd>
+    </div>
+  );
+}
+
+function ErrorBox({ text }: { text: string }) {
+  return (
+    <p role="alert" className="mt-4 flex gap-2 rounded-2xl bg-danger-tint px-3.5 py-3 text-sm font-medium text-danger">
+      <AlertIcon className="mt-0.5 w-4 h-4 shrink-0" strokeWidth={2.2} />
+      {text}
+    </p>
   );
 }
