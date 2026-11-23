@@ -44,13 +44,18 @@ export function activityStatus(status: ActivityItem['status'], description = '')
  * - Envío de USDC (`tr_`): queda failed solo si revirtió o si el contrato confirma que la autorización
  *   no se usó → no salió plata.
  * - Salida sin transacción en la red (tarjeta rechazada, retiro sin depósito) → no salió plata.
- * - Entrada fallida sin transacción → no entró USDC.
+ * - Entrada fallida sin transacción (y sin reembolso ni contracargo) → no entró USDC.
  * Una salida con hash no prueba nada: el servidor guarda el hash aunque el depósito haya revertido
  * (retiros, retiros a México, compras con tarjeta no cobradas), así que ahí no se afirma nada.
  */
 export function moneyNote(item: ActivityItem): { moved: false; text: string } | null {
   if (item.status !== 'failed') return null;
-  if (item.type === 'deposit') return item.txHash ? null : { moved: false, text: 'No USDC was added to your wallet.' };
+  if (item.type === 'deposit') {
+    // Una compra reembolsada o con contracargo pudo tener el reenvío ya transmitido (sin hash confirmado
+    // todavía): no hay certeza. Una compra `failed` sin esas notas falló antes de pagarse: nunca hubo reenvío.
+    if (item.txHash || /· (refunded|charged back)\b/.test(item.description)) return null;
+    return { moved: false, text: 'No USDC was added to your wallet.' };
+  }
   if (item.id.startsWith('tr_') || !item.txHash) return { moved: false, text: 'No money left your wallet.' };
   return null;
 }

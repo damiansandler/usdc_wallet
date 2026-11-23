@@ -58,6 +58,9 @@ describe('activity view helpers', () => {
     expect(moneyNote(item({ id: 'card_1', type: 'transfer', status: 'failed', txHash: '0xabc' }))).toBeNull();
     expect(moneyNote(item({ id: 'buy_1', type: 'deposit', status: 'failed', txHash: null }))).toEqual({ moved: false, text: 'No USDC was added to your wallet.' });
     expect(moneyNote(item({ id: 'buy_1', status: 'confirmed' }))).toBeNull();
+    // Reembolso o contracargo: el reenvío pudo haber salido, no se afirma nada.
+    expect(moneyNote(item({ id: 'buy_2', type: 'deposit', status: 'failed', txHash: null, description: 'Bought with card · refunded' }))).toBeNull();
+    expect(moneyNote(item({ id: 'buy_3', type: 'deposit', status: 'failed', txHash: null, description: 'Bought with card · charged back' }))).toBeNull();
   });
 
   it('shows a delayed or in-review operation as taking longer, not just processing', () => {
