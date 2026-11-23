@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { activityStatus, filterActivity, groupByDay, moneyNote, receiptFor, shortReference, type ActivityItem } from '@/lib/ui/activity';
-import { balanceParts, clock, groupAddress, secondsLeft } from '@/lib/ui/format';
+import { balanceParts, clock, groupAddress, secondsLeft, sentence } from '@/lib/ui/format';
 
 // Spec 006 (Activity): filtros, agrupado por día, estados sin jerga y comprobante cuando existe.
 const at = (iso: string) => Date.parse(iso);
@@ -83,6 +83,12 @@ describe('format helpers', () => {
 
   it('groups a wallet address in blocks of 4 without the 0x', () => {
     expect(groupAddress('0x3bEf550Ffec2b425')).toBe('3bEf 550F fec2 b425');
+  });
+
+  it('ends a server message with a period before adding another sentence', () => {
+    expect(sentence('Not enough USDC: available to spend 5.00')).toBe('Not enough USDC: available to spend 5.00.');
+    expect(sentence('Card is frozen.')).toBe('Card is frozen.');
+    expect(sentence(' Done! ')).toBe('Done!');
   });
 
   it('counts down the wait before a new sign-in code can be requested', () => {

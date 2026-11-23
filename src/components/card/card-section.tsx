@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useSignTypedData } from '@privy-io/react-auth';
 import { ApiError, useApi } from '@/lib/api';
 import { withDomainType, type TypedData } from '@/lib/ui/flow';
-import { secondsLeft } from '@/lib/ui/format';
+import { secondsLeft, sentence } from '@/lib/ui/format';
 import { SheetFrame } from '../sheet';
 import { Button, Pill } from '../ui/button';
 import { AlertIcon, BagIcon, CheckIcon, ChevronDownIcon, ChevronRightIcon, EyeIcon, InfoIcon, LockIcon, SnowflakeIcon, Spinner, WalletIcon } from '../ui/icons';
@@ -578,12 +578,6 @@ function TestPurchase({ card, available, onDone, onClose }: { card: NonNullable<
       {result && !result.ok && <ErrorBox text={result.text} />}
     </SheetFrame>
   );
-}
-
-/** Agrega el punto final si falta (los mensajes del servidor no siempre lo traen). */
-function sentence(text: string) {
-  const t = text.trim();
-  return /[.!?]$/.test(t) ? t : `${t}.`;
 }
 
 function ErrorBox({ text }: { text: string }) {

@@ -16,6 +16,12 @@ export function secondsLeft(until: number, now: number) {
   return Math.max(0, Math.ceil((until - now) / 1000));
 }
 
+/** Agrega el punto final si falta (los mensajes del servidor no siempre lo traen). */
+export function sentence(text: string) {
+  const t = text.trim();
+  return /[.!?]$/.test(t) ? t : `${t}.`;
+}
+
 /** 7 → "0:07", 75 → "1:15". */
 export function clock(seconds: number) {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
