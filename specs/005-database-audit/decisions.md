@@ -45,3 +45,8 @@
   then `008` applied with the real runner (`scripts/migrate.mjs`): `migrated: 008_integrity_guards.sql`, all rows kept
   (drips 1, purchases 8, transfers 3, card_payments 1, mx_withdrawals 6, webhooks 12, card_accounts 2). Scratch dropped.
   Nothing touched Railway.
+- Known limit (refuter, low): hash uniqueness is case-sensitive (`0xABC…` ≠ `0xabc…` for the index), the same as the
+  existing unique hashes since `003`/`006`/`007`; viem always returns lowercase, so no app path produces both forms.
+  Not changed in this phase.
+- Note: Postgres 18 (Railway) makes generated columns `VIRTUAL` by default; `008` declares them `STORED` explicitly,
+  which the unique indexes need. The local rehearsal ran on 17; the pre-flight is re-run on Railway right before deploy.

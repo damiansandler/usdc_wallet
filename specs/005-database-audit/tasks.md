@@ -60,7 +60,7 @@ backup and restore check, record the results and Railway facts in `decisions.md`
 Scope: migration `008_integrity_guards.sql`, test fakes, tests. Local only: `008` is not applied to Railway and
 nothing is deployed until the PM approves the results.
 
-## T5 — Integrity and amount tests, written first ⬜
+## T5 — Integrity and amount tests, written first ✅
 Covers: phase 1 criteria 1–4 (spec §1.1–1.3) and the `NULL`/missing-key table.
 1. `tests/db.integrity.test.ts` (runs against `offramp_test`, own ids/hashes so it doesn't clash with other files):
    unique hashes and payout ids; `withdrawals` status known / matches `data`; `NULL`, missing and non-string
@@ -71,7 +71,7 @@ Covers: phase 1 criteria 1–4 (spec §1.1–1.3) and the `NULL`/missing-key tab
    valid amounts compared with `usdcToOnchainUnits()`.
 3. Run them before the migration exists: they must fail for the right reason (no constraint / no column).
 
-## T6 — Migration `008_integrity_guards.sql` and unique test fakes ⬜
+## T6 — Migration `008_integrity_guards.sql` and unique test fakes ✅
 Covers: phase 1 criteria 1–4 and 6; spec §1.4.
 1. `db/migrations/008_integrity_guards.sql` exactly as spec §1.1–1.3 (NULL-safe `coalesce(…, false)` checks,
    `amount_usdc_units … STORED NOT NULL`).
@@ -80,14 +80,22 @@ Covers: phase 1 criteria 1–4 and 6; spec §1.4.
    `tests/transfers.flow.test.ts`, `tests/transfers.http.test.ts` fixtures.
 3. Full suite green.
 
-## T7 — Existing data kept, rollback documented and tested ⬜
+## T7 — Existing data kept, rollback documented and tested ✅
 Covers: phase 1 criteria 5 and 8.
 1. `tests/db.migration-008.test.ts`: in a scratch database migrated to `007`, insert one row per table (including
    a Colombia cash-out), apply `008`, check every row is unchanged and the generated columns are computed; then
    run `specs/005-database-audit/rollback-008.sql` and check every object `008` added is gone and the data is intact.
 2. `specs/005-database-audit/rollback-008.sql`: drops what `008` adds (not a migration file, so it never runs by itself).
 
-## T8 — Rehearsal with the real Railway data (local) ⬜
+## T8 — Rehearsal with the real Railway data (local) ✅
 Covers: phase 1 criterion 7 (the Railway pre-flight already ran in phase 0).
 Load the phase 0 JSON backup into a scratch database at `007`, apply `008`, confirm it succeeds and every row is
 kept. Recorded in `decisions.md`; the scratch database is dropped. Nothing touches Railway.
+
+## Phase 1 result (2026-11-23)
+- T5/T6: `tests/db.integrity.test.ts` (21), `tests/db.amounts.test.ts` (21), written first and seen failing for the
+  right reason; refuter approved. Fakes made unique, no assertion changed.
+- T7: `tests/db.migration-008.test.ts` (2): existing rows unchanged by `008`; rollback removes all 12 constraints,
+  4 indexes and 3 columns and keeps every row; `008` re-applies after rollback.
+- T8: real Railway data (phase 0 backup) migrated locally to `008` with every row kept.
+- Not done on purpose: `008` is NOT applied to Railway; waiting for the PM.
