@@ -120,9 +120,10 @@ function Empty({ text }: { text: string }) {
 /** Últimos movimientos en la Home. */
 export function RecentActivity({ refreshKey }: { refreshKey: number }) {
   const { items, error } = useActivity(4, refreshKey);
-  // Se guarda el id, no una copia: el detalle se actualiza cuando la lista se recarga.
-  const [openId, setOpenId] = useState<string | null>(null);
-  const open = items?.find((i) => i.id === openId) ?? null;
+  // El detalle toma la versión más nueva de la lista; si el movimiento ya no está en ella
+  // (la Home muestra solo 4), sigue abierto con la última copia.
+  const [opened, setOpened] = useState<ActivityItem | null>(null);
+  const open = opened ? (items?.find((i) => i.id === opened.id) ?? opened) : null;
   return (
     <section className="rounded-3xl border border-line bg-white px-5 pb-3 pt-5 lg:px-7 lg:pt-6">
       <div className="flex items-center justify-between">
@@ -141,11 +142,11 @@ export function RecentActivity({ refreshKey }: { refreshKey: number }) {
       ) : (
         <ul className="mt-1">
           {items.map((it) => (
-            <Row key={it.id} item={it} when={timeAgo(it.createdAt)} onOpen={() => setOpenId(it.id)} />
+            <Row key={it.id} item={it} when={timeAgo(it.createdAt)} onOpen={() => setOpened(it)} />
           ))}
         </ul>
       )}
-      {open && <ActivityDetail item={open} onClose={() => setOpenId(null)} />}
+      {open && <ActivityDetail item={open} onClose={() => setOpened(null)} />}
     </section>
   );
 }
@@ -160,8 +161,8 @@ const FILTERS: { id: ActivityFilter; label: string }[] = [
 export function ActivityView({ refreshKey }: { refreshKey: number }) {
   const { items, error } = useActivity(50, refreshKey);
   const [filter, setFilter] = useState<ActivityFilter>('all');
-  const [openId, setOpenId] = useState<string | null>(null);
-  const open = items?.find((i) => i.id === openId) ?? null;
+  const [opened, setOpened] = useState<ActivityItem | null>(null);
+  const open = opened ? (items?.find((i) => i.id === opened.id) ?? opened) : null;
   const groups = useMemo(() => (items ? groupByDay(filterActivity(items, filter)) : []), [items, filter]);
 
   return (
@@ -194,14 +195,14 @@ export function ActivityView({ refreshKey }: { refreshKey: number }) {
               <h2 className="pt-2 text-[13px] font-semibold text-muted">{g.label}</h2>
               <ul>
                 {g.items.map((it) => (
-                  <Row key={it.id} item={it} when={timeOf(it.createdAt)} onOpen={() => setOpenId(it.id)} />
+                  <Row key={it.id} item={it} when={timeOf(it.createdAt)} onOpen={() => setOpened(it)} />
                 ))}
               </ul>
             </div>
           ))
         )}
       </section>
-      {open && <ActivityDetail item={open} onClose={() => setOpenId(null)} />}
+      {open && <ActivityDetail item={open} onClose={() => setOpened(null)} />}
     </>
   );
 }
@@ -265,7 +266,7 @@ export function ActivityDetail({ item, onClose }: { item: ActivityItem; onClose:
         <p className="mt-2 text-sm font-semibold text-hero">USDC</p>
         <span className={`mt-3 rounded-full px-3 py-1 text-[13px] font-semibold ${pill}`}>{st.label}</span>
         {note && (
-          <p className={`mt-3 text-sm font-semibold ${note.moved ? 'text-body' : 'text-positive'}`} role="status">
+          <p className="mt-3 text-sm font-semibold text-positive" role="status">
             {note.text}
           </p>
         )}

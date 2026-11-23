@@ -49,7 +49,10 @@ describe('activity view helpers', () => {
     // Un envío de USDC solo queda failed si el contrato confirma que la autorización no se usó, o si revirtió.
     expect(moneyNote(item({ id: 'tr_1', type: 'transfer', status: 'failed', txHash: '0xabc' }))).toEqual({ moved: false, text: 'No money left your wallet.' });
     expect(moneyNote(item({ id: 'card_1', type: 'transfer', status: 'failed', txHash: null }))).toEqual({ moved: false, text: 'No money left your wallet.' });
-    expect(moneyNote(item({ id: 'wd_1', type: 'transfer', status: 'failed', txHash: '0xabc' }))?.moved).toBe(true);
+    // Con hash pero sin certeza (el depósito pudo revertir): no se afirma nada.
+    expect(moneyNote(item({ id: 'wd_1', type: 'transfer', status: 'failed', txHash: '0xabc' }))).toBeNull();
+    expect(moneyNote(item({ id: 'mx_1', type: 'transfer', status: 'failed', txHash: '0xabc' }))).toBeNull();
+    expect(moneyNote(item({ id: 'card_1', type: 'transfer', status: 'failed', txHash: '0xabc' }))).toBeNull();
     expect(moneyNote(item({ id: 'buy_1', type: 'deposit', status: 'failed', txHash: null }))).toEqual({ moved: false, text: 'No USDC was added to your wallet.' });
     expect(moneyNote(item({ id: 'buy_1', status: 'confirmed' }))).toBeNull();
   });
