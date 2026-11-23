@@ -5,6 +5,7 @@ import { useSignTypedData } from '@privy-io/react-auth';
 import { useApi } from '@/lib/api';
 import { formatCop } from '@/lib/format';
 import { floor2, message, withDomainType, type TypedData } from '@/lib/ui/flow';
+import { cashFailureMoney, cashNoticeKind, cleanProviderText, exactUsd } from '@/lib/ui/cash';
 import { cashSteps } from '@/lib/ui/steps';
 import { AvailableBalance, SheetFrame } from './sheet';
 import { Button } from './ui/button';
@@ -250,7 +251,7 @@ export function CashOutSheet({
               rows: [
                 { label: 'You sent', value: `$${usd(w.amountUsdc)}` },
                 { label: 'Rate', value: `$1 = ${rate} COP` },
-                { label: 'Fees', value: `$${usd(w.quote.feeTotalUsdc)}` },
+                { label: 'Fees', value: `$${exactUsd(w.quote.feeTotalUsdc)}` },
                 { label: 'Network fee', value: 'Covered', tone: 'positive' },
                 { label: 'Bre-B key', value: w.keyValue, mono: true },
                 ...(w.depositTxHash
@@ -269,21 +270,30 @@ export function CashOutSheet({
     }
 
     if (w.status === 'failed') {
+      // Qué pasó con la plata, solo con certeza (src/lib/ui/cash.ts, probado).
+      const money = cashFailureMoney(w);
       return (
         <SheetFrame title="Cash to Colombia" onClose={onClose} mobileTitle="none">
           <NoticeScreen
             kind="failed"
             title="The payout didn't go through"
-            body={w.failureReason ?? 'The transfer could not be completed.'}
-            // Sin depósito, seguro no salió plata. Con depósito, lo dice el motivo que manda el servidor.
-            moneyMoved={w.depositTxHash ? undefined : false}
+            body={
+              <>
+                {cleanProviderText(w.failureReason ?? 'The transfer could not be completed.')}
+                {money?.moved && <span className="mt-2 block font-semibold text-ink">{money.text}</span>}
+              </>
+            }
+            moneyMoved={money?.moved === false ? false : undefined}
             details={<StatusSteps steps={steps} tone="light" />}
             actions={
               <>
-                <Button onClick={tryAgain} className="w-full">
-                  Try again
-                </Button>
-                <Button variant="ghost" size="md" onClick={onClose} className="w-full">
+                {/* Reintentar solo si no salió plata: si no, invitaría a mandarla dos veces. */}
+                {money?.moved === false && (
+                  <Button onClick={tryAgain} className="w-full">
+                    Try again
+                  </Button>
+                )}
+                <Button variant={money?.moved === false ? 'ghost' : 'primary'} size={money?.moved === false ? 'md' : 'lg'} onClick={onClose} className="w-full">
                   Back to home
                 </Button>
               </>
@@ -293,16 +303,25 @@ export function CashOutSheet({
       );
     }
 
-    if (w.notice) {
+    const noticeKind = cashNoticeKind(w.notice);
+    if (w.notice && noticeKind !== 'waiting') {
+      const refund = noticeKind === 'refund';
       return (
         <SheetFrame title="Cash to Colombia" onClose={onClose} mobileTitle="none">
           <NoticeScreen
-            kind="delayed"
-            title="Taking longer than usual"
+            kind={refund ? 'failed' : 'delayed'}
+            title={refund ? 'The payout is being refunded' : 'Taking longer than usual'}
             body={
-              <>
-                {w.notice}. We&apos;re still checking. You can close this; it keeps going and shows in Activity.
-              </>
+              refund ? (
+                <>
+                  {cleanProviderText(w.notice)}. The bank didn&apos;t accept the payout.
+                  <span className="mt-2 block font-semibold text-ink">Your ${usd(w.amountUsdc)} already left your wallet. Contact support if you need help.</span>
+                </>
+              ) : (
+                <>
+                  {cleanProviderText(w.notice)}. We&apos;re still checking. You can close this; it keeps going and shows in Activity.
+                </>
+              )
             }
             details={<StatusSteps steps={steps} tone="light" />}
             actions={
@@ -317,7 +336,13 @@ export function CashOutSheet({
 
     return (
       <SheetFrame title="Cash to Colombia" onClose={onClose} hero>
-        <WaitingScreen title={`Sending $${usd(w.amountUsdc)}`} subtitle={`${cop} COP on its way to ${recipient}.`} steps={steps} onClose={onClose} />
+        <WaitingScreen
+          title={`Sending $${usd(w.amountUsdc)}`}
+          // Una espera normal del proveedor ("Waiting for the provider…") se cuenta acá, sin patrón de demora.
+          subtitle={w.notice ? `${cleanProviderText(w.notice)}.` : `${cop} COP on its way to ${recipient}.`}
+          steps={steps}
+          onClose={onClose}
+        />
       </SheetFrame>
     );
   }
@@ -357,7 +382,7 @@ export function CashOutSheet({
         </div>
         <dl className="mt-3 flex flex-col divide-y divide-line-strong/60 rounded-[22px] bg-surface px-[18px] py-1">
           <Line label="You send" value={`$${usd(form.amountUsdc)}`} />
-          <Line label="Fees" value={`$${usd(quote.feeTotalUsdc)}`} note={`(${quote.exchangeFeePercent}% + $${quote.transactionFeeUsdc})`} />
+          <Line label="Fees" value={`$${exactUsd(quote.feeTotalUsdc)}`} note={`(${quote.exchangeFeePercent}% + $${quote.transactionFeeUsdc})`} />
           <Line label="Rate" value={`$1 = ${formatCop(quote.exchangeRate)} COP`} />
           <Line label="Network fee" value="Covered by the app" positive />
           <Line label="Arrives" value="In minutes" />
