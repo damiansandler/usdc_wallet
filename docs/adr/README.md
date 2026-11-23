@@ -20,3 +20,4 @@ when a decision changes, a new ADR supersedes it. Minor decisions taken during a
 | [0011](0011-testnet-bridge-to-transak-test-token.md) | On testnet, the treasury bridges USDC to Transak's test token | accepted |
 | [0012](0012-immersve-card-via-wallet-login-public-sandbox.md) | Virtual cards through Immersve, logging in with each user's wallet | accepted |
 | [0013](0013-testnet-card-mirrors-wallet-balance.md) | On testnet, the card balance mirrors the wallet's USDC | accepted |
+| [0014](0014-visual-language-direction-b.md) | The app uses visual language “B · Blue hour” | accepted |

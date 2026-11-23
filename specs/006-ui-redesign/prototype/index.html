@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>006 · UI redesign — prototype index</title>
+<style>
+  body { margin: 0; font-family: -apple-system, "Helvetica Neue", sans-serif; color: #0C1220; background: #F7F9FC; }
+  main { max-width: 760px; margin: 0 auto; padding: 48px 24px 64px; }
+  h1 { font-size: 32px; letter-spacing: -0.03em; margin: 0; }
+  p { color: #3B4352; line-height: 1.5; }
+  h2 { font-size: 18px; margin: 32px 0 8px; }
+  ul { margin: 0; padding-left: 20px; line-height: 1.9; }
+  a { color: #1B4E9B; font-weight: 600; }
+  .note { padding: 14px 16px; border-radius: 14px; background: #EAF0FA; }
+</style>
+</head>
+<body>
+<main>
+  <h1>006 · UI redesign — prototype</h1>
+  <p class="note">The prototype for this spec is the design canvas built and reviewed with the PM:
+    <a href="https://claude.ai/artifact/9LDQQ44GcJksjttZP2nD48">open the canvas</a> (page “B · Screens”).
+    Every screen is an artboard; most are interactive (inputs, toggles, timers) and linked to each other —
+    use <b>Play</b> on an artboard to click through a flow. “Tweaks” on some artboards switch states
+    (processing / done, delayed / failed, first time / returning).</p>
+
+  <h2>Entry &amp; home</h2>
+  <ul>
+    <li><a href="https://claude.ai/artifact/9LDQQ44GcJksjttZP2nD48#artboard-b-SignIn">Sign in</a> · <a href="https://claude.ai/artifact/9LDQQ44GcJksjttZP2nD48#artboard-b-SignInCode">Sign in · code</a></li>
+    <li><a href="https://claude.ai/artifact/9LDQQ44GcJksjttZP2nD48#artboard-b-Home">Home</a> (account menu, refresh, Borrow, activity) · <a href="https://claude.ai/artifact/9LDQQ44GcJksjttZP2nD48#artboard-b-HomeEmpty">Home · no card yet</a> (Tweaks: new / funded)</li>
+    <li><a href="https://claude.ai/artifact/9LDQQ44GcJksjttZP2nD48#artboard-b-Receive">Receive</a></li>
+  </ul>
+  <h2>Send USDC by email</h2>
+  <ul><li>Recipient · Amount · Review · Sending → sent (ticket)</li></ul>
+  <h2>Send cash to Colombia</h2>
+  <ul><li>Send (choose) · Country · Amount &amp; Bre-B key · Review · Sending · Sent (ticket) · Delayed &amp; failed</li></ul>
+  <h2>Add money</h2>
+  <ul><li>Amount · Card checkout (first time) · Card checkout (saved card) · Processing → added (ticket)</li></ul>
+  <h2>Withdraw to Mexico</h2>
+  <ul><li>Where to · Amount · Your details · Transak (first time) · Transak (returning) · Confirm · In progress → done (ticket) · Cancelled</li></ul>
+  <h2>Card</h2>
+  <ul><li>Card (single screen) · Change PIN · Test purchase</li></ul>
+  <h2>Get your card (first time)</h2>
+  <ul><li>Intro · Verify identity (Tweaks: start / checking / verified / rejected) · Details · Set PIN · Card ready</li></ul>
+  <h2>Activity</h2>
+  <ul><li>Transactions · Receipt</li></ul>
+  <h2>Desktop</h2>
+  <ul><li>Sign in (split) · Home (production layout) · Send (flow pattern for every flow)</li></ul>
+</main>
+</body>
+</html>
