@@ -59,7 +59,7 @@ Covers criteria 2, 3, 8.
 4. `src/components/card/card-widget.tsx`, `borrow-widget.tsx`: full-width card art / Borrow card
    (icon, APR pill, inner box); no-card state = compact “Get your virtual card” banner.
 
-## T4 · Sign in ⬜
+## T4 · Sign in ✅ (code step not seen in the browser: it needs a real email)
 Covers criteria 2, 3, 4.
 1. `src/components/sign-in.tsx`: mobile = blue top with floating cards + headline, white form at
    the bottom (straight edge); desktop = split screen. Email step + code step with `CodeInput`
@@ -114,3 +114,6 @@ Covers criteria 12 and conventions.
 - Contrast: StatusSteps pending labels and details on blue use white/85 (≥ 4.5:1 on the step box).
 - Touch targets 44 px (see decisions.md); AmountInput comma handling (`src/lib/ui/amount.ts`, `tests/ui.amount.test.ts`); CodeInput focus-driven highlight, `aria-invalid`, paste without `maxLength` truncation.
 - Rule tests hardened: notices as whole words (incl. "Test card", "test mode", "testnet"), receipts in `src/server/**/receipt*.ts`, more bottom-sheet patterns (top-only radii, drag handles), all 17 tokens, reduced-motion rule incl. `animation-delay`, true line numbers.
+
+## Notes for T5–T8 (from the T1 review)
+- AmountInput shows the user's own text and reports the interpreted value. A flow must not "reject" a typed amount by keeping the previous value: show an error instead, or the field and the flow can disagree.

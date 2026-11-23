@@ -24,6 +24,8 @@ export function sanitizeAmount(raw: string, maxDecimals = 6): string {
     s = validThousands ? s.split(thousands).join('').replace(',', '.') : s.replace(/,/g, '.');
   } else if (lastComma !== -1) {
     const groups = s.split(',');
+    // Una coma suelta al final ("1,000," mientras se escribe "1,000,000") no cuenta como grupo.
+    if (groups.length > 2 && groups[groups.length - 1] === '') groups.pop();
     // Miles solo con un primer grupo de 1–3 cifras que no empieza en 0 y grupos de 3 detrás:
     // "0,500" y ",500" son decimales (0.5), "1,000,5" no arma miles (vale la primera coma).
     const isThousands = /^[1-9]\d{0,2}$/.test(groups[0]) && groups.slice(1).every((g) => g.length === 3);

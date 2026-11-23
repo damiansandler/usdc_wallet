@@ -35,6 +35,7 @@ describe('sanitizeAmount', () => {
     expect(sanitizeAmount(',500')).toBe('0.500');
     expect(sanitizeAmount('0,123')).toBe('0.123');
     expect(sanitizeAmount('1,000,5')).toBe('1.0005');
+    expect(sanitizeAmount('1,000,')).toBe('1000');
   });
 
   it('adds a leading zero when the user starts with the separator', () => {
