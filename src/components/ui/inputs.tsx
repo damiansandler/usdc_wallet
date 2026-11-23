@@ -1,0 +1,160 @@
+'use client';
+
+import { useId, useRef } from 'react';
+
+/**
+ * Monto grande con el teclado del dispositivo (spec 006, regla 3): un input real, sin botonera propia.
+ * El ancho sigue a lo escrito para que el número quede centrado junto al símbolo.
+ */
+export function AmountInput({
+  value,
+  onChange,
+  label,
+  prefix = '$',
+  suffix,
+  invalid = false,
+  autoFocus = false,
+  disabled = false,
+  ariaLabel = 'Amount',
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  label?: string;
+  prefix?: string;
+  suffix?: string;
+  invalid?: boolean;
+  autoFocus?: boolean;
+  disabled?: boolean;
+  ariaLabel?: string;
+}) {
+  const id = useId();
+  const chars = Math.max(1, value.length);
+  return (
+    <div className="flex flex-col items-center">
+      {label && (
+        <label htmlFor={id} className="text-sm font-medium text-muted">
+          {label}
+        </label>
+      )}
+      <div className="mt-1.5 flex items-baseline justify-center">
+        {prefix && (
+          <span aria-hidden className="text-[64px] font-semibold leading-tight tracking-[-0.05em] text-faint">
+            {prefix}
+          </span>
+        )}
+        <input
+          id={id}
+          type="text"
+          inputMode="decimal"
+          autoComplete="off"
+          autoFocus={autoFocus}
+          disabled={disabled}
+          aria-label={label ? undefined : ariaLabel}
+          aria-invalid={invalid || undefined}
+          placeholder="0"
+          value={value}
+          onChange={(e) => onChange(e.target.value.replace(/[^0-9.]/g, ''))}
+          style={{ width: `${chars * 0.62 + 0.1}em` }}
+          className={`min-w-[0.7em] max-w-[6.5em] border-0 bg-transparent p-0 text-[64px] font-semibold leading-tight tracking-[-0.05em] outline-none tabular-nums placeholder:text-line-strong ${invalid ? 'text-danger' : 'text-ink'}`}
+        />
+        {suffix && <span className="ml-2 text-2xl font-bold text-hero">{suffix}</span>}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Código de N dígitos (ingreso con email, PIN de la tarjeta): casillas visibles sobre un input real,
+ * así el teléfono abre su teclado numérico y funciona el autocompletado del código.
+ */
+export function CodeInput({
+  length,
+  value,
+  onChange,
+  masked = false,
+  invalid = false,
+  autoFocus = false,
+  disabled = false,
+  label,
+  boxSize = 'md',
+}: {
+  length: number;
+  value: string;
+  onChange: (v: string) => void;
+  masked?: boolean;
+  invalid?: boolean;
+  autoFocus?: boolean;
+  disabled?: boolean;
+  label: string;
+  boxSize?: 'md' | 'lg';
+}) {
+  const ref = useRef<HTMLInputElement>(null);
+  const id = useId();
+  const box = boxSize === 'lg' ? 'h-[68px] w-16 rounded-[18px]' : 'h-[60px] rounded-[14px]';
+  return (
+    <div className={`relative ${invalid ? 'b-shake' : ''}`}>
+      <label htmlFor={id} className="sr-only">
+        {label}
+      </label>
+      <div aria-hidden className={boxSize === 'lg' ? 'flex justify-center gap-3' : 'grid gap-2'} style={boxSize === 'lg' ? undefined : { gridTemplateColumns: `repeat(${length}, minmax(0, 1fr))` }}>
+        {Array.from({ length }, (_, i) => {
+          const ch = value[i];
+          const active = !disabled && i === value.length;
+          return (
+            <span
+              key={i}
+              className={`flex items-center justify-center border-[1.5px] bg-white text-[26px] font-semibold tabular-nums transition-colors ${box} ${
+                invalid ? 'border-danger' : active ? 'border-hero shadow-[0_0_0_4px_rgba(27,78,155,0.12)]' : ch ? 'border-ink' : 'border-line-strong'
+              }`}
+            >
+              {ch ? masked ? <span className="h-3.5 w-3.5 rounded-full bg-ink" /> : ch : active ? <span className="b-caret h-[26px] w-0.5 rounded bg-hero" /> : null}
+            </span>
+          );
+        })}
+      </div>
+      <input
+        ref={ref}
+        id={id}
+        type={masked ? 'password' : 'text'}
+        inputMode="numeric"
+        autoComplete={masked ? 'off' : 'one-time-code'}
+        maxLength={length}
+        autoFocus={autoFocus}
+        disabled={disabled}
+        value={value}
+        onChange={(e) => onChange(e.target.value.replace(/\D/g, '').slice(0, length))}
+        className="absolute inset-0 h-full w-full cursor-text opacity-0"
+      />
+    </div>
+  );
+}
+
+/** Campo de texto de la dirección B (56 px, borde suave, foco azul). */
+export function TextField({
+  label,
+  hint,
+  error,
+  trailing,
+  className = '',
+  ...rest
+}: React.InputHTMLAttributes<HTMLInputElement> & { label?: string; hint?: React.ReactNode; error?: string | null; trailing?: React.ReactNode }) {
+  const id = useId();
+  return (
+    <div className={`flex flex-col gap-1.5 ${className}`}>
+      {label && (
+        <label htmlFor={rest.id ?? id} className="px-1 text-sm font-semibold text-ink">
+          {label}
+        </label>
+      )}
+      <div
+        className={`flex h-14 items-center gap-2 rounded-2xl border-[1.5px] bg-white pl-4 pr-2 transition-shadow focus-within:border-hero focus-within:shadow-[0_0_0_4px_rgba(27,78,155,0.12)] ${
+          error ? 'border-danger' : 'border-line-strong'
+        }`}
+      >
+        <input id={rest.id ?? id} aria-invalid={!!error || undefined} {...rest} className="min-w-0 flex-1 border-0 bg-transparent text-base text-ink outline-none placeholder:text-faint disabled:text-muted" />
+        {trailing}
+      </div>
+      {error ? <p className="px-1 text-[13px] font-semibold text-danger">{error}</p> : hint ? <p className="px-1 text-[13px] text-muted">{hint}</p> : null}
+    </div>
+  );
+}

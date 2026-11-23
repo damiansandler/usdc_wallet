@@ -20,4 +20,16 @@ describe('UI text contrast', () => {
     );
     expect(offenders).toEqual([]);
   });
+
+  // El gris "faint" (#8A92A1) da ~3,2:1 sobre blanco: sirve para íconos y adornos, no para texto.
+  it('the faint gray is only used on icons, decoration or placeholders', () => {
+    const offenders = tsxFiles(path.resolve(import.meta.dirname, '../src')).flatMap((f) =>
+      readFileSync(f, 'utf8')
+        .split('\n')
+        .map((line, i) => ({ line, at: `${path.relative(process.cwd(), f)}:${i + 1}` }))
+        .filter(({ line }) => /(text-faint|#8A92A1)/i.test(line) && !/<svg|aria-hidden|placeholder:|stroke=|disabled/.test(line))
+        .map(({ at }) => at),
+    );
+    expect(offenders).toEqual([]);
+  });
 });

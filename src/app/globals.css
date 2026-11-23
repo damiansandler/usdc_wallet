@@ -1,9 +1,31 @@
 @import "tailwindcss";
 
 @theme inline {
-  --font-sans: var(--font-geist-sans), -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif;
-  --font-mono: var(--font-jetbrains-mono), "SF Mono", Menlo, monospace;
+  --font-sans: var(--font-hanken), -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif;
+  --font-mono: "SF Mono", ui-monospace, Menlo, monospace;
   --color-usdc: #2775ca;
+  /* Dirección B (spec 006, ADR 0014): azul para los "momentos de plata", flujos blancos. */
+  --color-hero: #1b4e9b;
+  --color-hero-deep: #0e2a57;
+  --color-ink: #0c1220;
+  --color-body: #3b4352;
+  --color-muted: #5e6676;
+  /* faint (~3,2:1) solo para íconos y adornos: nunca para texto (tests/ui.contrast.test.ts). */
+  --color-faint: #8a92a1;
+  --color-surface: #f3f6fb;
+  --color-canvas: #f7f9fc;
+  --color-tint: #eaf0fa;
+  --color-line: #edf0f5;
+  --color-line-strong: #dce3ee;
+  --color-positive: #12784a;
+  --color-positive-tint: #eaf6ef;
+  --color-danger: #b42318;
+  --color-danger-tint: #fdecea;
+  --color-amber: #8a5a00;
+  --color-amber-tint: #fff5e0;
+  --shadow-lift: 0 24px 48px -30px rgba(12, 18, 32, 0.35);
+  --shadow-card: 0 1px 0 rgba(255, 255, 255, 0.2) inset, 0 26px 44px -26px rgba(3, 10, 28, 0.6);
+  --shadow-dialog: 0 40px 80px -30px rgba(3, 10, 28, 0.55);
   --shadow-glow-blue: 0 12px 30px -8px rgba(39, 117, 202, 0.08), 0 4px 6px -4px rgba(39, 117, 202, 0.03);
   --shadow-card-subtle: 0 1px 2px 0 rgba(0, 0, 0, 0.03), 0 1px 6px -1px rgba(0, 0, 0, 0.02);
   --shadow-popover: 0 10px 30px -5px rgba(15, 23, 42, 0.12), 0 4px 12px -2px rgba(15, 23, 42, 0.06);
@@ -11,7 +33,34 @@
 
 body {
   font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
 }
+
+/* Animaciones del rediseño: momentos puntuales, nunca decoración permanente. */
+@keyframes b-pop { 0% { transform: scale(.6); opacity: 0; } 60% { transform: scale(1.08); opacity: 1; } 100% { transform: scale(1); } }
+@keyframes b-ring { 0% { transform: scale(1); opacity: .5; } 100% { transform: scale(2.3); opacity: 0; } }
+@keyframes b-rise { from { transform: translateY(10px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes b-ticket { from { transform: translateY(-14px) scale(.98); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes b-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
+@keyframes b-shimmer { 0% { background-position: -200px 0; } 100% { background-position: 200px 0; } }
+@keyframes b-float-a { 0%, 100% { transform: translateY(0) rotate(-12deg); } 50% { transform: translateY(-10px) rotate(-10deg); } }
+@keyframes b-float-b { 0%, 100% { transform: translateY(0) rotate(8deg); } 50% { transform: translateY(9px) rotate(6deg); } }
+@keyframes b-blink { 0%, 49% { opacity: 1; } 50%, 100% { opacity: 0; } }
+@keyframes b-shake { 0%, 100% { transform: translateX(0); } 20% { transform: translateX(-10px); } 40% { transform: translateX(9px); } 60% { transform: translateX(-6px); } 80% { transform: translateX(4px); } }
+.b-pop { animation: b-pop .5s cubic-bezier(.2,.9,.3,1.2) both; }
+.b-ring { animation: b-ring 1.6s ease-out .2s infinite; }
+.b-rise { animation: b-rise .45s ease-out both; }
+.b-ticket { animation: b-ticket .6s cubic-bezier(.16,.9,.25,1) .25s both; }
+.b-pulse { animation: b-pulse 1.2s ease-in-out infinite; }
+.b-shimmer { background: linear-gradient(90deg, #eef2f7 0, #f7f9fc 50%, #eef2f7 100%); background-size: 400px 100%; animation: b-shimmer 1.4s linear infinite; }
+.b-float-a { animation: b-float-a 6s ease-in-out infinite; }
+.b-float-b { animation: b-float-b 7s ease-in-out infinite; }
+.b-caret { animation: b-blink 1s steps(1) infinite; }
+.b-shake { animation: b-shake .4s ease; }
+.b-press { transition: transform .15s ease; }
+.b-press:active { transform: scale(.97); }
+/* El check que se dibuja en las pantallas de éxito. */
+.b-draw { stroke-dasharray: 30; stroke-dashoffset: 30; animation: draw .45s ease-out .3s forwards; }
 
 .glass-card {
   background: #ffffff;
