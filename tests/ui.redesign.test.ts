@@ -53,7 +53,7 @@ describe('UI redesign rules', () => {
   it('text the server builds for the user (receipts, activity) carries no sandbox notices either', () => {
     const receipts = [
       'server/receipt-pdf.ts', 'server/withdrawals/receipt.ts', 'server/mx-withdrawals/receipt.ts', 'server/purchases/receipt.ts',
-      'server/activity.ts', 'server/transfers/activity.ts', 'server/cards/activity.ts',
+      'server/activity.ts', 'server/transfers/activity.ts', 'server/cards/activity.ts', 'server/transfers/receipt.ts',
     ];
     const words = /(?<![.\w/-])(testnet|sandbox|staging|simulated|test card\w*|test money|test mode|test faucet|fake money|no real (money|pesos|value)|polygon amoy)(?!\w)/i;
     const found = receipts.flatMap((rel) =>

@@ -35,10 +35,13 @@ describe('activity view helpers', () => {
     expect(groups[0].items.map((i) => i.id)).toEqual(['t1', 't2']);
   });
 
-  it('offers the PDF receipt only for finished purchases, cash-outs and withdrawals', () => {
+  it('offers the PDF receipt only for finished purchases, USDC sends, cash-outs and withdrawals', () => {
     expect(receiptFor(item({ id: 'buy_abc', status: 'confirmed' }))?.url).toBe('/api/purchases/abc/receipt');
     expect(receiptFor(item({ id: 'wd_abc', type: 'transfer', status: 'sent_sandbox' }))?.url).toBe('/api/withdrawals/abc/receipt');
     expect(receiptFor(item({ id: 'mx_abc', type: 'transfer', status: 'delivered' }))?.url).toBe('/api/mx-withdrawals/abc/receipt');
+    expect(receiptFor(item({ id: 'tr_abc', type: 'transfer', status: 'confirmed' }))?.url).toBe('/api/transfers/abc/receipt');
+    // Un envío recibido (tr_ de tipo deposit) no es del usuario: la ruta solo sirve a quien lo envió.
+    expect(receiptFor(item({ id: 'tr_abc', type: 'deposit', status: 'confirmed' }))).toBeNull();
     expect(receiptFor(item({ id: 'buy_abc', status: 'processing' }))).toBeNull();
     expect(receiptFor(item({ id: 'drip_1', status: 'confirmed' }))).toBeNull();
     // El admin ve los depósitos de cash-out a la tesorería con id wd_: no son su retiro, no hay comprobante.

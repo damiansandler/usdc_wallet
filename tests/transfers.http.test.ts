@@ -19,6 +19,7 @@ vi.mock('@/server/auth', async (orig) => {
 const MARIA: DirectoryUser = { id: 'did:privy:maria', email: 'maria.gomez@example.com', walletAddress: '0x2222222222222222222222222222222222222222', isAdmin: false };
 const submitted: TransferAuthorization[] = [];
 const limitState = { maxPerDay: 500_000_000n };
+const chainState = { tx: 'pending' as 'pending' | 'confirmed' };
 const findMaria = async (email: string) => (email === MARIA.email ? MARIA : null);
 const deps: TransferDeps = {
   directory: { findByEmail: findMaria },
@@ -30,7 +31,7 @@ const deps: TransferDeps = {
       submitted.push(auth);
       return { state: 'broadcast' as const, hash };
     },
-    txStatus: async () => 'pending' as const,
+    txStatus: async () => chainState.tx,
     authorizationUsed: async () => false,
   },
   limits: () => ({ min: 1_000_000n, maxPerDay: limitState.maxPerDay }),
@@ -45,6 +46,7 @@ const { GET: limits } = await import('@/app/api/transfers/limits/route');
 const { GET: getOne } = await import('@/app/api/transfers/[id]/route');
 const { POST: submit } = await import('@/app/api/transfers/[id]/submit/route');
 const { GET: recents } = await import('@/app/api/send/recents/route');
+const { GET: receipt } = await import('@/app/api/transfers/[id]/receipt/route');
 
 const post = (body: unknown) => new Request('http://localhost/api', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
 const get = () => new Request('http://localhost/api');
@@ -55,6 +57,7 @@ beforeEach(() => {
   session.user = { id: `did:privy:${randomUUID()}`, email: 'carlos@example.com', walletAddress: privateKeyToAccount(keys.sender).address, isAdmin: false };
   submitted.length = 0;
   limitState.maxPerDay = 500_000_000n;
+  chainState.tx = 'pending';
   deps.directory.findByEmail = findMaria;
 });
 
@@ -197,3 +200,33 @@ function breBWithdrawal(userId: string): Withdrawal {
     updatedAt: createdAt,
   };
 }
+
+// Spec 006, criterio 6: el envío de USDC también termina con "Download receipt".
+describe('comprobante PDF de un envío de USDC', () => {
+  async function sentTransfer() {
+    const { transfer, typedData } = await (await createTransfer(post({ email: MARIA.email, amountUsdc: '5', idempotencyKey: randomUUID() }))).json();
+    await submit(post({ signature: await sign(typedData.message) }), ctx(transfer.id));
+    return transfer.id as string;
+  }
+
+  it('solo cuando está confirmado en la red: antes responde 409', async () => {
+    const id = await sentTransfer();
+    expect((await receipt(get(), ctx(id))).status).toBe(409);
+    chainState.tx = 'confirmed';
+    const pdf = await receipt(get(), ctx(id));
+    expect(pdf.status).toBe(200);
+    expect(pdf.headers.get('content-type')).toBe('application/pdf');
+    expect(pdf.headers.get('content-disposition')).toBe(`attachment; filename="usdc-receipt-${id.slice(0, 8)}.pdf"`);
+    expect(Buffer.from(await pdf.arrayBuffer()).subarray(0, 5).toString()).toBe('%PDF-');
+  });
+
+  it('otro usuario no lo ve y la cuenta admin recibe 403', async () => {
+    const id = await sentTransfer();
+    chainState.tx = 'confirmed';
+    session.user = { ...session.user, id: `did:privy:${randomUUID()}` };
+    expect((await receipt(get(), ctx(id))).status).toBe(404);
+    session.user.isAdmin = true;
+    expect((await receipt(get(), ctx(id))).status).toBe(403);
+  });
+});
+

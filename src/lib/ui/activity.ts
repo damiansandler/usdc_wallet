@@ -91,8 +91,8 @@ export function groupByDay(items: ActivityItem[], now = new Date()) {
 const DONE = new Set<ActivityItem['status']>(['confirmed', 'sent_sandbox', 'delivered']);
 
 /**
- * Comprobante PDF del movimiento, si la API lo tiene: compras depositadas, envíos a Colombia y
- * retiros a México completados (las rutas devuelven 409 antes de eso).
+ * Comprobante PDF del movimiento, si la API lo tiene: compras depositadas, envíos de USDC hechos por
+ * el usuario, envíos a Colombia y retiros a México completados (las rutas devuelven 409 antes de eso).
  */
 export function receiptFor(item: ActivityItem): { url: string; filename: string } | null {
   if (!DONE.has(item.status)) return null;
@@ -102,6 +102,7 @@ export function receiptFor(item: ActivityItem): { url: string; filename: string 
   if (prefix === 'buy' && item.type === 'deposit') return { url: `/api/purchases/${id}/receipt`, filename: `purchase-receipt-${short}.pdf` };
   // Del lado del admin, `wd_` con tipo deposit es el depósito a la tesorería de otro usuario: sin comprobante.
   if (prefix === 'wd' && item.type === 'transfer') return { url: `/api/withdrawals/${id}/receipt`, filename: `transfer-receipt-${short}.pdf` };
+  if (prefix === 'tr' && item.type === 'transfer') return { url: `/api/transfers/${id}/receipt`, filename: `usdc-receipt-${short}.pdf` };
   if (prefix === 'mx' && item.type === 'transfer') return { url: `/api/mx-withdrawals/${id}/receipt`, filename: `withdrawal-receipt-${short}.pdf` };
   return null;
 }
