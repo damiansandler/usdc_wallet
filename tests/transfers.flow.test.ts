@@ -503,11 +503,11 @@ function fakeWithdrawal(userId: string, keyValue: string, createdAt: number): Wi
     recipient: { firstName: 'Rosa', lastName: 'Pérez' },
     quote: { ok: true } as Withdrawal['quote'],
     status: 'completed',
-    providerPayoutId: 'p1',
+    providerPayoutId: `p-${randomUUID()}`, // único: la base no admite dos retiros con el mismo payout
     idempotencyKey: randomUUID(),
     depositAddress: '0x64Aa32E78CaAa86B6154dB5895C6465c38CFeDD5',
     authorization: null,
-    depositTxHash: `0x${'ab'.repeat(32)}`,
+    depositTxHash: `0x${randomUUID().replace(/-/g, '')}${randomUUID().replace(/-/g, '')}`, // único, como en la red real
     depositSubmittedAt: createdAt,
     depositCredited: true,
     providerBalanceBefore: null,

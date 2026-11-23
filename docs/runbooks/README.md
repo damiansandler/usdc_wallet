@@ -12,6 +12,7 @@ is at stake, but the steps are the ones a production version would need.
 | [card-refund-stuck.md](card-refund-stuck.md) | A card test refund stays *Refunding…*; `refund_tx_missing` in `logs/cards.jsonl` |
 | [immersve-sandbox-unavailable.md](immersve-sandbox-unavailable.md) | Every card screen says *The card service is unavailable* |
 | [mx-withdrawal-stuck-or-failed.md](mx-withdrawal-stuck-or-failed.md) | A Mexico withdrawal is slow, failed after the deposit, or was refunded |
+| [database-backup-and-restore.md](database-backup-and-restore.md) | Before a migration on Railway: pre-flight check, backup, restore check, emergency restore |
 
 ## Where to look
 - **Database (Railway):** project → `Postgres` service → *Data* tab (or `railway connect Postgres`).
