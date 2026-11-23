@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { migrate } from '../scripts/migrate.mjs';
+import { migrateUntil } from './migrate-until';
 
 // Spec 005, fase 0, criterio 1: el chequeo previo corre, no cambia nada y detecta cada problema.
 // Usa su propia base (no offramp_test): necesita filas inválidas a propósito.
@@ -77,7 +77,8 @@ async function recreate() {
     await c.query(`DROP DATABASE IF EXISTS ${DB} WITH (FORCE)`);
     await c.query(`CREATE DATABASE ${DB}`);
   });
-  await migrate(URL, { log: () => undefined });
+  // El chequeo previo corre ANTES de la 008: la base de prueba queda en la 007 para poder cargar datos inválidos.
+  await migrateUntil(URL, '007_mx_withdrawals.sql');
 }
 
 const NOW = `'2026-11-22T12:00:00Z'`;
