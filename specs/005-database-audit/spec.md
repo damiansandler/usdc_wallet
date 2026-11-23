@@ -1,4 +1,4 @@
-Status: approved — phase 0 only (PM, 2026-11-22). Phases 1 and 2 start only after the PM approves the phase 0 results.
+Status: approved — phases 0 and 1 (PM, 2026-11-22 and 2026-11-23). Phase 2 starts only after the PM approves the phase 1 results.
 
 # SPEC 005 (phases 0–2): Database preparation, integrity guards and Colombia cash-out idempotency
 
