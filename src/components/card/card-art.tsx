@@ -35,6 +35,11 @@ export function CardDetailsList({ details }: { details: SecureDetails }) {
     ['CVV', details.cvv, details.cvv],
   ];
   return (
+    <>
+    {/* El aria-label del botón no cambia: este aviso es el que el lector de pantalla anuncia al copiar. */}
+    <span className="sr-only" aria-live="polite">
+      {copied ? `${copied} copied` : ''}
+    </span>
     <ul className="divide-y divide-white/15 rounded-[20px] bg-white/10 px-4">
       {rows.map(([label, shown, value]) => (
         <li key={label} className="flex min-h-12 items-center justify-between gap-3">
@@ -48,6 +53,7 @@ export function CardDetailsList({ details }: { details: SecureDetails }) {
         </li>
       ))}
     </ul>
+    </>
   );
 }
 

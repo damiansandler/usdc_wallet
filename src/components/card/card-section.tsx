@@ -160,6 +160,20 @@ function CardScreen({
       after?.();
     });
 
+  const [editError, setEditError] = useState<string | null>(null);
+  const saveName = async () => {
+    setBusy('edit');
+    setEditError(null);
+    try {
+      onChange((await api<{ state: CardState }>('/api/card', { method: 'PATCH', body: JSON.stringify({ nickname }) })).state);
+      setEditing(false);
+    } catch (e) {
+      setEditError(e instanceof ApiError ? e.message : 'Could not save the name. Try again.');
+    } finally {
+      setBusy(null);
+    }
+  };
+
   const toggleAddress = () => {
     if (address !== undefined) return setAddress(undefined);
     void act('address', async () => setAddress((await api<{ address: string | null }>('/api/card/billing-address')).address));
@@ -211,7 +225,7 @@ function CardScreen({
         </div>
       </section>
 
-      {error && !editing && <ErrorBox text={error} />}
+      {error && <ErrorBox text={error} />}
 
       <section className="rounded-3xl border border-line bg-white px-5 py-4">
         <p className="text-sm text-muted">Available to spend</p>
@@ -236,29 +250,32 @@ function CardScreen({
         <div className="flex min-h-14 flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2">
           <dt className="text-[15px] text-muted">Card name</dt>
           {editing ? (
-            <dd className="flex min-w-0 flex-1 items-center justify-end gap-2">
+            // El campo en su propia línea y los botones debajo: en el celular, todo en una fila lo dejaba sin ancho.
+            <dd className="flex basis-full flex-col gap-2 pb-1">
               <input
                 aria-label="Card name"
                 autoFocus
                 value={nickname}
                 onChange={(e) => setNickname(e.target.value)}
                 maxLength={20}
-                className="h-11 min-w-0 flex-1 rounded-xl border-[1.5px] border-line-strong px-3 text-[15px] text-ink outline-none focus:border-hero"
+                className="h-11 w-full rounded-xl border-[1.5px] border-line-strong px-3 text-[15px] text-ink outline-none focus:border-hero"
               />
-              <Button size="sm" busy={busy === 'edit'} onClick={() => update('edit', '/api/card', { method: 'PATCH', body: JSON.stringify({ nickname }) }, () => setEditing(false))}>
-                Save
-              </Button>
-              <Button
-                size="sm"
-                variant="ghost"
-                disabled={busy === 'edit'}
-                onClick={() => {
-                  setEditing(false);
-                  setError(null);
-                }}
-              >
-                Cancel
-              </Button>
+              <span className="flex justify-end gap-2">
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  disabled={busy === 'edit'}
+                  onClick={() => {
+                    setEditing(false);
+                    setEditError(null);
+                  }}
+                >
+                  Cancel
+                </Button>
+                <Button size="sm" busy={busy === 'edit'} onClick={saveName}>
+                  Save
+                </Button>
+              </span>
             </dd>
           ) : (
             <dd className="flex min-w-0 items-center gap-1">
@@ -275,10 +292,10 @@ function CardScreen({
               </button>
             </dd>
           )}
-          {/* El error de guardar el nombre se ve junto al campo, no arriba de la pantalla. */}
-          {editing && error && (
+          {/* El error de guardar el nombre se ve junto al campo; los demás errores siguen arriba. */}
+          {editing && editError && (
             <dd role="alert" className="basis-full pb-1 text-[13px] font-semibold text-danger">
-              {error}
+              {editError}
             </dd>
           )}
         </div>
@@ -424,7 +441,7 @@ function TestPurchase({ card, available, onDone, onClose }: { card: NonNullable<
       setConfirm({ payment: r.payment, typedData: r.typedData });
     } catch (e) {
       // Antes de firmar no sale plata de la wallet.
-      setResult({ ok: false, text: `${e instanceof ApiError ? e.message : 'Could not start the payment.'} Nothing was charged.` });
+      setResult({ ok: false, text: `${sentence(e instanceof ApiError ? e.message : 'Could not start the payment')} Nothing was charged.` });
     } finally {
       setBusy(false);
     }
@@ -456,7 +473,8 @@ function TestPurchase({ card, available, onDone, onClose }: { card: NonNullable<
       setKey(crypto.randomUUID());
       await onDone();
     } catch (e) {
-      const cancelled = e instanceof Error && !(e instanceof ApiError) && /reject|denied|cancel/i.test(e.message);
+      // Solo antes de firmar puede ser "cancelaste la firma".
+      const cancelled = !didSign && e instanceof Error && !(e instanceof ApiError) && /reject|denied|cancel/i.test(e.message);
       // Después de firmar, el resultado puede no conocerse: no se afirma nada y se manda a mirar los movimientos.
       const unsure = 'Check Card transactions before trying again.';
       setResult({
@@ -464,9 +482,11 @@ function TestPurchase({ card, available, onDone, onClose }: { card: NonNullable<
         text: cancelled
           ? 'You cancelled the signature. Nothing was charged.'
           : !didSign && e instanceof ApiError
-            ? `${e.message} Nothing was charged.`
-            : `${e instanceof ApiError ? e.message : "We couldn't confirm the payment."} ${unsure}`,
+            ? `${sentence(e.message)} Nothing was charged.`
+            : `${sentence(e instanceof ApiError ? e.message : "We couldn't confirm the payment")} ${unsure}`,
       });
+      // Si ya firmó, se recargan los movimientos: el mensaje manda a mirarlos.
+      if (didSign) void onDone().catch(() => undefined);
       // Misma clave: volver a tocar Pay retoma el mismo pago (si no cambió el monto ni la tienda).
       setConfirm(null);
     } finally {
@@ -558,6 +578,12 @@ function TestPurchase({ card, available, onDone, onClose }: { card: NonNullable<
       {result && !result.ok && <ErrorBox text={result.text} />}
     </SheetFrame>
   );
+}
+
+/** Agrega el punto final si falta (los mensajes del servidor no siempre lo traen). */
+function sentence(text: string) {
+  const t = text.trim();
+  return /[.!?]$/.test(t) ? t : `${t}.`;
 }
 
 function ErrorBox({ text }: { text: string }) {
