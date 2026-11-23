@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useApi } from '@/lib/api';
-import { activityStatus, filterActivity, groupByDay, moneyNote, receiptFor, shortReference, type ActivityFilter, type ActivityItem } from '@/lib/ui/activity';
+import { activityStatus, activityTitle, filterActivity, groupByDay, moneyNote, receiptFor, shortReference, type ActivityFilter, type ActivityItem } from '@/lib/ui/activity';
 import { SheetFrame } from '../sheet';
 import { Button } from '../ui/button';
 import { AlertIcon, ChevronRightIcon, CopyIcon, DepositIcon, DownloadIcon, ExternalIcon, ListIcon, SendIcon } from '../ui/icons';
@@ -55,7 +55,7 @@ function useActivity(limit: number, refreshKey: number) {
   return { items, error };
 }
 
-const titleOf = (it: ActivityItem) => it.title ?? (it.type === 'deposit' ? 'Money in' : 'Money out');
+const titleOf = activityTitle;
 
 function ItemIcon({ item }: { item: ActivityItem }) {
   const st = activityStatus(item.status, item.description);
@@ -65,13 +65,10 @@ function ItemIcon({ item }: { item: ActivityItem }) {
         <AlertIcon className="w-5 h-5" strokeWidth={2.1} />
       </span>
     );
-  return item.type === 'deposit' ? (
-    <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-positive-tint text-positive">
-      <DepositIcon className="w-5 h-5" strokeWidth={2.1} />
-    </span>
-  ) : (
-    <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-surface text-ink">
-      <SendIcon className="w-5 h-5" strokeWidth={2.1} />
+  // Lienzo: todos los íconos en un recuadro celeste con el azul de la marca.
+  return (
+    <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[14px] bg-tint text-hero">
+      {item.type === 'deposit' ? <DepositIcon className="w-5 h-5" strokeWidth={2} /> : <SendIcon className="w-5 h-5" strokeWidth={2} />}
     </span>
   );
 }
@@ -83,22 +80,21 @@ function Row({ item, when, onOpen }: { item: ActivityItem; when: string; onOpen:
     <li>
       <button type="button" onClick={onOpen} className="-mx-2 flex w-[calc(100%+1rem)] items-center gap-3 rounded-2xl px-2 py-3 text-left transition-colors hover:bg-surface">
         <ItemIcon item={item} />
-        <span className="flex min-w-0 flex-1 flex-col">
+        {/* Como el lienzo: detalle y cuándo a la izquierda; monto y estado (con su punto) a la derecha. */}
+        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="truncate text-[15px] font-semibold text-ink">{titleOf(item)}</span>
-          <span className="truncate text-[13px] text-muted">{item.description}</span>
+          <span className="truncate text-[13px] text-muted">
+            {item.description} · {when}
+          </span>
         </span>
-        <span className="flex shrink-0 flex-col items-end">
+        <span className="flex shrink-0 flex-col items-end gap-0.5">
           <span className={`text-[15px] font-semibold tabular-nums ${st.tone === 'danger' ? 'text-muted line-through' : deposit ? 'text-positive' : 'text-ink'}`}>
             {deposit ? '+' : '−'}${formatAmount(item.amountUsdc)}
           </span>
-          {st.tone === 'done' ? (
-            <span className="text-[13px] text-muted">{when}</span>
-          ) : (
-            <span className={`flex items-center gap-1.5 text-[13px] font-semibold ${st.tone === 'danger' ? 'text-danger' : 'text-amber'}`}>
-              <span className={`h-1.5 w-1.5 rounded-full ${st.tone === 'danger' ? 'bg-danger' : 'b-pulse bg-amber'}`} />
-              {st.label}
-            </span>
-          )}
+          <span className={`flex items-center gap-1.5 text-xs font-medium ${st.tone === 'danger' ? 'text-danger' : st.tone === 'pending' ? 'text-hero' : 'text-positive'}`}>
+            <span className={`h-1.5 w-1.5 rounded-full ${st.tone === 'danger' ? 'bg-danger' : st.tone === 'pending' ? 'b-pulse bg-hero' : 'bg-positive'}`} />
+            {st.label}
+          </span>
         </span>
       </button>
     </li>
@@ -125,11 +121,12 @@ export function RecentActivity({ refreshKey }: { refreshKey: number }) {
   const [opened, setOpened] = useState<ActivityItem | null>(null);
   const open = opened ? (items?.find((i) => i.id === opened.id) ?? opened) : null;
   return (
-    <section className="rounded-3xl border border-line bg-white px-5 pb-3 pt-5 lg:px-7 lg:pt-6">
+    // Celular: sin caja, sobre el fondo blanco (lienzo). Escritorio: en su tarjeta blanca.
+    <section className="pt-3 lg:rounded-3xl lg:border lg:border-line lg:bg-white lg:px-7 lg:pb-3 lg:pt-6">
       <div className="flex items-center justify-between">
         <h2 className="text-lg font-semibold tracking-[-0.02em] text-ink">Recent activity</h2>
         <Link href="/transactions" className="inline-flex min-h-11 items-center gap-0.5 text-sm font-semibold text-hero">
-          View all
+          See all
           <ChevronRightIcon className="w-4 h-4" strokeWidth={2.2} />
         </Link>
       </div>

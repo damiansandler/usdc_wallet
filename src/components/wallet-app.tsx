@@ -202,7 +202,8 @@ function AppShell({ view, address, email, onLogout }: { view: AppView; address: 
   const account = (tone: 'light' | 'onHero') => <AccountMenu email={email} isAdmin={isAdmin} tone={tone} onManageWallet={() => setSheet('wallet')} onLogout={onLogout} />;
 
   return (
-    <div className="min-h-screen w-full bg-canvas lg:pl-64">
+    // Celular: fondo blanco debajo del azul (lienzo); escritorio: el gris muy claro de producción.
+    <div className="min-h-screen w-full bg-white lg:bg-canvas lg:pl-64">
       {/* Menú lateral (escritorio) */}
       <aside className="fixed inset-y-0 left-0 hidden w-64 flex-col border-r border-line bg-white px-5 py-7 lg:flex">
         <Link href="/" className="flex items-center gap-3 px-2">

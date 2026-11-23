@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { ApiError, useApi } from '@/lib/api';
 import { Pill } from '../ui/button';
-import { AlertIcon, CardIcon, ChevronRightIcon, Mark } from '../ui/icons';
+import { AlertIcon, CardIcon, ChevronRightIcon } from '../ui/icons';
 import { MastercardMark } from './card-art';
 import { formatMoney, type CardState } from './types';
 
@@ -49,30 +49,37 @@ export function CardWidget({ refreshKey }: { refreshKey: number }) {
       <Link
         href="/card"
         aria-label={`Open your card ending in ${card.last4}`}
-        className={`b-press group relative flex aspect-[330/206] w-full flex-col justify-between overflow-hidden rounded-[22px] bg-gradient-to-br from-hero via-hero to-hero-deep p-5 text-white shadow-lift transition-transform hover:-translate-y-0.5 lg:aspect-auto lg:h-full lg:min-h-[206px] ${
-          card.frozen ? 'grayscale-[.75]' : ''
+        // Como el lienzo: 330×206 centrada en el celular, azul oscuro (gris si está congelada).
+        className={`b-press group relative mx-auto flex aspect-[330/206] w-full max-w-[330px] flex-col justify-between overflow-hidden rounded-[20px] px-[22px] py-5 text-white shadow-[0_24px_40px_-22px_rgba(3,10,28,0.6)] transition-transform hover:-translate-y-0.5 lg:aspect-auto lg:h-full lg:min-h-[206px] lg:max-w-none ${
+          card.frozen ? 'bg-[#5B6577]' : 'bg-hero-deep'
         }`}
       >
         <svg aria-hidden className="pointer-events-none absolute -right-24 -top-28" width="340" height="340" viewBox="0 0 340 340" fill="none">
-          <g stroke="#FFFFFF" strokeOpacity="0.09">
+          <g stroke="#FFFFFF" strokeOpacity="0.08">
             {[60, 100, 140, 170].map((r) => (
               <circle key={r} cx="170" cy="170" r={r} />
             ))}
           </g>
         </svg>
         <div className="relative flex items-center justify-between">
-          <span className="flex items-center gap-2.5">
-            <Mark size={30} tone="onHero" />
-            <span className="text-[15px] font-semibold">{card.nickname ?? 'Virtual card'}</span>
+          <span className="flex items-center gap-2">
+            <span aria-hidden className="flex h-[26px] w-[26px] items-center justify-center rounded-lg bg-white/20">
+              <span className="h-2.5 w-2.5 rounded-full border-[2.2px] border-white" />
+            </span>
+            {card.nickname && <span className="truncate text-[13px] font-semibold">{card.nickname}</span>}
           </span>
-          {card.frozen ? <Pill tone="onHero">Frozen</Pill> : <ChevronRightIcon className="w-5 h-5 text-white/80 transition-transform group-hover:translate-x-0.5" strokeWidth={2.2} />}
+          {card.frozen ? (
+            <span className="rounded-full bg-white px-2.5 py-1 text-[11px] font-bold tracking-[0.06em] text-ink">FROZEN</span>
+          ) : (
+            <span className="text-[11px] font-semibold tracking-[0.08em] text-white/85">VIRTUAL</span>
+          )}
         </div>
-        <div className="relative">
-          <p className="text-[13px] font-medium text-white/85">Available to spend</p>
-          <p className="mt-0.5 text-[30px] font-semibold leading-tight tracking-[-0.04em] tabular-nums">${formatMoney(state.availableUsdc)}</p>
-        </div>
-        <div className="relative flex items-end justify-between">
-          <span className="font-mono text-[15px] tracking-[0.18em] text-white/90">•••• {card.last4}</span>
+        <div className="relative flex items-end justify-between gap-3">
+          <span className="flex flex-col gap-0.5">
+            <span className="text-xs text-white/85">Available to spend</span>
+            <span className="text-[22px] font-semibold leading-tight tracking-[-0.03em] tabular-nums">${formatMoney(state.availableUsdc)}</span>
+            <span className="text-[13px] font-medium tracking-[0.08em] tabular-nums text-white/85">•••• {card.last4}</span>
+          </span>
           <MastercardMark className="h-7" />
         </div>
       </Link>

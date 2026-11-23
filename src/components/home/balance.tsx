@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { balanceParts } from '@/lib/ui/format';
-import { IconButton, Pill } from '../ui/button';
+import { Pill } from '../ui/button';
 import { DepositIcon, PlusIcon, ReceiveIcon, RefreshIcon, SendIcon, ShieldIcon } from '../ui/icons';
 
 /**
@@ -30,13 +30,17 @@ export function BalanceCard(props: {
       className="relative overflow-hidden bg-hero text-white lg:rounded-[28px] lg:shadow-lift"
     >
       <Rings />
-      <div className="relative flex flex-col gap-7 px-5 pb-7 pt-4 lg:flex-row lg:items-end lg:justify-between lg:gap-10 lg:px-10 lg:py-10">
-        <div className="min-w-0">
-          <div className="flex items-center gap-2">
-            <span className="text-sm font-medium text-white/85">Balance</span>
-            <IconButton label="Refresh balance" tone="onHero" onClick={props.onSync} disabled={props.syncing} className="-my-2 !bg-transparent hover:!bg-white/10">
-              <RefreshIcon className={`w-4 h-4 ${props.syncing ? 'animate-spin' : ''}`} strokeWidth={2.2} />
-            </IconButton>
+      {/* Celular: saldo centrado (como el lienzo). Escritorio: saldo a la izquierda y acciones a la derecha. */}
+      <div className="relative flex flex-col items-center gap-8 px-5 pb-8 pt-6 lg:flex-row lg:items-center lg:justify-between lg:gap-10 lg:px-9 lg:py-9">
+        <div className="flex min-w-0 flex-col items-center lg:items-start">
+          <div className="flex items-center gap-1">
+            <span className="text-sm font-medium text-white/85 lg:text-[15px]">Total balance</span>
+            {/* El círculo se ve de 26 px; el área que se toca mide 44 px. */}
+            <button type="button" aria-label="Refresh balance" title="Refresh balance" onClick={props.onSync} disabled={props.syncing} className="-my-2.5 flex h-11 w-11 items-center justify-center disabled:opacity-60">
+              <span className="flex h-[26px] w-[26px] items-center justify-center rounded-full bg-white/15 transition-colors hover:bg-white/20">
+                <RefreshIcon className={`w-3.5 h-3.5 ${props.syncing ? 'animate-spin' : ''}`} strokeWidth={2.4} />
+              </span>
+            </button>
             {props.isAdmin && (
               <Link href="/admin" className="ml-1 inline-flex min-h-11 items-center">
                 <Pill tone="onHero">
@@ -46,35 +50,44 @@ export function BalanceCard(props: {
               </Link>
             )}
           </div>
-          <p className="mt-1 flex items-baseline text-[52px] font-semibold leading-none tracking-[-0.05em] tabular-nums lg:text-[64px]" aria-live="polite">
+          {/* El "$" va del mismo tamaño y en la misma línea que los números (estaba más chico y desalineado). */}
+          <p className="mt-2 flex items-baseline text-[58px] font-semibold leading-none tracking-[-0.045em] tabular-nums lg:text-[64px] lg:tracking-[-0.05em]" aria-live="polite">
             {parts ? (
               <>
-                <span className="mr-0.5 text-[0.62em] font-medium text-white/75">$</span>
-                {parts.whole}
+                <span>${parts.whole}</span>
                 <span className="text-white/70">{parts.cents}</span>
               </>
             ) : (
               <span className="text-white/70" aria-label="Loading balance">—</span>
             )}
           </p>
-          <p className="mt-2 text-sm text-white/85">{props.error ?? 'USDC · digital dollars'}</p>
+          {props.error ? (
+            <p className="mt-3 text-sm text-white/85">{props.error}</p>
+          ) : (
+            parts && (
+              <span className="mt-3.5 rounded-full bg-white/15 px-3 py-1 text-[13px] font-medium tabular-nums lg:hidden">
+                {parts.whole}
+                {parts.cents} USDC
+              </span>
+            )
+          )}
         </div>
 
-        <div className="grid grid-cols-4 gap-2 lg:flex lg:gap-6">
+        <div className="grid w-full grid-cols-4 gap-2 lg:flex lg:w-auto lg:gap-2.5">
           <Action label="Add" onClick={props.onDeposit} disabled={!props.canTransact} title={props.canTransact ? 'Add money with a card' : blocked} primary>
-            <PlusIcon className="w-6 h-6" strokeWidth={2.2} />
+            <PlusIcon className="w-5 h-5" strokeWidth={2.2} />
           </Action>
           <Action label="Send" onClick={props.onSend} disabled={!props.canTransact} title={props.canTransact ? 'Send cash or USDC' : blocked}>
-            <SendIcon className="w-6 h-6" strokeWidth={2.1} />
+            <SendIcon className="w-5 h-5" strokeWidth={2} />
           </Action>
           {/* Retirar es solo para usuarios: la tesorería (admin) no lo ve. */}
           {!props.isAdmin && (
             <Action label="Withdraw" onClick={props.onWithdraw} disabled={!props.canTransact} title="Withdraw to your own card">
-              <DepositIcon className="w-6 h-6" strokeWidth={2.1} />
+              <DepositIcon className="w-5 h-5" strokeWidth={2} />
             </Action>
           )}
           <Action label="Receive" onClick={props.onReceive} title="Show your wallet address">
-            <ReceiveIcon className="w-6 h-6" strokeWidth={2.1} />
+            <ReceiveIcon className="w-5 h-5" strokeWidth={2} />
           </Action>
         </div>
       </div>
@@ -84,15 +97,15 @@ export function BalanceCard(props: {
 
 function Action({ label, onClick, disabled, title, primary, children }: { label: string; onClick: () => void; disabled?: boolean; title?: string; primary?: boolean; children: React.ReactNode }) {
   return (
-    <button type="button" onClick={onClick} disabled={disabled} title={title} className="group flex flex-col items-center gap-2 disabled:cursor-not-allowed">
+    <button type="button" onClick={onClick} disabled={disabled} title={title} className="group flex flex-col items-center gap-2 disabled:cursor-not-allowed lg:w-[76px]">
       <span
-        className={`b-press flex h-14 w-14 items-center justify-center rounded-full transition-colors group-disabled:opacity-45 ${
-          primary ? 'bg-white text-hero shadow-[0_12px_24px_-12px_rgba(5,14,35,0.55)] group-hover:bg-white/90' : 'bg-white/15 text-white group-hover:bg-white/25'
+        className={`b-press flex h-12 w-12 items-center justify-center rounded-full transition-colors group-disabled:opacity-45 lg:h-[52px] lg:w-[52px] ${
+          primary ? 'bg-white text-hero group-hover:bg-white/90' : 'bg-white/15 text-white group-hover:bg-white/20'
         }`}
       >
         {children}
       </span>
-      <span className="text-[13px] font-semibold text-white group-disabled:opacity-60">{label}</span>
+      <span className="text-[13px] font-medium text-white group-disabled:opacity-60">{label}</span>
     </button>
   );
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { activityStatus, filterActivity, groupByDay, moneyNote, receiptFor, shortReference, type ActivityItem } from '@/lib/ui/activity';
+import { activityStatus, activityTitle, filterActivity, groupByDay, moneyNote, receiptFor, shortReference, type ActivityItem } from '@/lib/ui/activity';
 import { balanceParts, clock, groupAddress, secondsLeft, sentence } from '@/lib/ui/format';
 
 // Spec 006 (Activity): filtros, agrupado por día, estados sin jerga y comprobante cuando existe.
@@ -13,6 +13,16 @@ describe('activity view helpers', () => {
     expect(activityStatus('sent_sandbox').label).toBe('Sent');
     expect(activityStatus('failed').tone).toBe('danger');
     expect(activityStatus('processing').tone).toBe('pending');
+  });
+
+  it('names each movement like the canvas does', () => {
+    expect(activityTitle(item({ id: 'buy_1', type: 'deposit' }))).toBe('Added with card');
+    expect(activityTitle(item({ id: 'wd_1', type: 'transfer' }))).toBe('Cash to Colombia');
+    expect(activityTitle(item({ id: 'mx_1', type: 'transfer' }))).toBe('Withdrawal to Mexico');
+    expect(activityTitle(item({ id: 'tr_1', type: 'transfer' }))).toBe('Sent USDC');
+    expect(activityTitle(item({ id: 'tr_1', type: 'deposit' }))).toBe('Received USDC');
+    expect(activityTitle(item({ id: 'drip_1', type: 'deposit' }))).toBe('Faucet');
+    expect(activityTitle(item({ id: 'card_1', type: 'transfer', title: 'Card purchase' }))).toBe('Card purchase');
   });
 
   it('filters money in and money out', () => {
