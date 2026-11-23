@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useApi } from '@/lib/api';
-import { activityStatus, filterActivity, groupByDay, receiptFor, type ActivityFilter, type ActivityItem } from '@/lib/ui/activity';
+import { activityStatus, filterActivity, groupByDay, moneyNote, receiptFor, shortReference, type ActivityFilter, type ActivityItem } from '@/lib/ui/activity';
 import { SheetFrame } from '../sheet';
 import { Button } from '../ui/button';
 import { AlertIcon, ChevronRightIcon, CopyIcon, DepositIcon, DownloadIcon, ExternalIcon, ListIcon, SendIcon } from '../ui/icons';
@@ -58,7 +58,7 @@ function useActivity(limit: number, refreshKey: number) {
 const titleOf = (it: ActivityItem) => it.title ?? (it.type === 'deposit' ? 'Money in' : 'Money out');
 
 function ItemIcon({ item }: { item: ActivityItem }) {
-  const st = activityStatus(item.status);
+  const st = activityStatus(item.status, item.description);
   if (st.tone === 'danger')
     return (
       <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-danger-tint text-danger">
@@ -77,7 +77,7 @@ function ItemIcon({ item }: { item: ActivityItem }) {
 }
 
 function Row({ item, when, onOpen }: { item: ActivityItem; when: string; onOpen: () => void }) {
-  const st = activityStatus(item.status);
+  const st = activityStatus(item.status, item.description);
   const deposit = item.type === 'deposit';
   return (
     <li>
@@ -120,7 +120,9 @@ function Empty({ text }: { text: string }) {
 /** Últimos movimientos en la Home. */
 export function RecentActivity({ refreshKey }: { refreshKey: number }) {
   const { items, error } = useActivity(4, refreshKey);
-  const [open, setOpen] = useState<ActivityItem | null>(null);
+  // Se guarda el id, no una copia: el detalle se actualiza cuando la lista se recarga.
+  const [openId, setOpenId] = useState<string | null>(null);
+  const open = items?.find((i) => i.id === openId) ?? null;
   return (
     <section className="rounded-3xl border border-line bg-white px-5 pb-3 pt-5 lg:px-7 lg:pt-6">
       <div className="flex items-center justify-between">
@@ -139,11 +141,11 @@ export function RecentActivity({ refreshKey }: { refreshKey: number }) {
       ) : (
         <ul className="mt-1">
           {items.map((it) => (
-            <Row key={it.id} item={it} when={timeAgo(it.createdAt)} onOpen={() => setOpen(it)} />
+            <Row key={it.id} item={it} when={timeAgo(it.createdAt)} onOpen={() => setOpenId(it.id)} />
           ))}
         </ul>
       )}
-      {open && <ActivityDetail item={open} onClose={() => setOpen(null)} />}
+      {open && <ActivityDetail item={open} onClose={() => setOpenId(null)} />}
     </section>
   );
 }
@@ -158,7 +160,8 @@ const FILTERS: { id: ActivityFilter; label: string }[] = [
 export function ActivityView({ refreshKey }: { refreshKey: number }) {
   const { items, error } = useActivity(50, refreshKey);
   const [filter, setFilter] = useState<ActivityFilter>('all');
-  const [open, setOpen] = useState<ActivityItem | null>(null);
+  const [openId, setOpenId] = useState<string | null>(null);
+  const open = items?.find((i) => i.id === openId) ?? null;
   const groups = useMemo(() => (items ? groupByDay(filterActivity(items, filter)) : []), [items, filter]);
 
   return (
@@ -191,14 +194,14 @@ export function ActivityView({ refreshKey }: { refreshKey: number }) {
               <h2 className="pt-2 text-[13px] font-semibold text-muted">{g.label}</h2>
               <ul>
                 {g.items.map((it) => (
-                  <Row key={it.id} item={it} when={timeOf(it.createdAt)} onOpen={() => setOpen(it)} />
+                  <Row key={it.id} item={it} when={timeOf(it.createdAt)} onOpen={() => setOpenId(it.id)} />
                 ))}
               </ul>
             </div>
           ))
         )}
       </section>
-      {open && <ActivityDetail item={open} onClose={() => setOpen(null)} />}
+      {open && <ActivityDetail item={open} onClose={() => setOpenId(null)} />}
     </>
   );
 }
@@ -221,16 +224,17 @@ function Skeleton({ rows }: { rows: number }) {
 
 /** Línea de tiempo simple a partir del estado (la API no guarda la hora de cada paso). */
 function timeline(item: ActivityItem): Step[] {
-  const st = activityStatus(item.status);
+  const st = activityStatus(item.status, item.description);
   const first = item.type === 'deposit' ? 'Started' : 'Submitted';
   if (st.tone === 'danger') return [{ label: first, state: 'done' }, { label: 'Failed', state: 'failed' }];
   if (st.tone === 'pending') return [{ label: first, state: 'done' }, { label: st.label, state: 'active' }, { label: 'Completed', state: 'todo' }];
-  return [{ label: first, state: 'done' }, { label: 'On the network', state: 'done' }, { label: st.label, state: 'done' }];
+  return [{ label: first, state: 'done' }, { label: 'Processed', state: 'done' }, { label: st.label, state: 'done' }];
 }
 
 /** Detalle de un movimiento: monto, estado, línea de tiempo, datos técnicos y comprobante. */
 export function ActivityDetail({ item, onClose }: { item: ActivityItem; onClose: () => void }) {
-  const st = activityStatus(item.status);
+  const st = activityStatus(item.status, item.description);
+  const note = moneyNote(item);
   const receipt = receiptFor(item);
   const { download, downloading, error } = useReceiptDownload();
   const [copied, setCopied] = useState(false);
@@ -260,7 +264,11 @@ export function ActivityDetail({ item, onClose }: { item: ActivityItem; onClose:
         </p>
         <p className="mt-2 text-sm font-semibold text-hero">USDC</p>
         <span className={`mt-3 rounded-full px-3 py-1 text-[13px] font-semibold ${pill}`}>{st.label}</span>
-        {st.tone === 'danger' && item.type === 'transfer' && !item.txHash && <p className="mt-3 text-sm text-muted">No money left your wallet.</p>}
+        {note && (
+          <p className={`mt-3 text-sm font-semibold ${note.moved ? 'text-body' : 'text-positive'}`} role="status">
+            {note.text}
+          </p>
+        )}
       </div>
 
       <div className="mt-8">
@@ -270,8 +278,17 @@ export function ActivityDetail({ item, onClose }: { item: ActivityItem; onClose:
       <dl className="mt-6 divide-y divide-line rounded-3xl border border-line bg-white px-5">
         <Detail label="Details" value={item.description} />
         <Detail label="Date" value={dateTimeOf(item.createdAt)} />
-        <Detail label="Reference" value={item.id.split('_').slice(1).join('_').slice(0, 8).toUpperCase() || item.id} mono />
-        {item.txHash && (
+        <Detail label="Reference" value={shortReference(item.id)} mono />
+      </dl>
+
+      {item.txHash && (
+        // Regla 7 del spec: el hash y el explorador van dentro de "Technical details".
+        <details className="mt-4 rounded-3xl border border-line bg-white px-5">
+          <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between text-sm font-semibold text-ink">
+            Technical details
+            <ChevronRightIcon className="w-4 h-4 text-muted" strokeWidth={2.2} />
+          </summary>
+          <dl className="border-t border-line">
           <div className="flex items-center justify-between gap-4 py-3.5">
             <dt className="text-sm text-muted">Transaction</dt>
             <dd className="flex items-center gap-1">
@@ -297,8 +314,9 @@ export function ActivityDetail({ item, onClose }: { item: ActivityItem; onClose:
               </button>
             </dd>
           </div>
-        )}
-      </dl>
+          </dl>
+        </details>
+      )}
     </SheetFrame>
   );
 }

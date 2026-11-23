@@ -1,14 +1,9 @@
 'use client';
 
 import Link from 'next/link';
+import { balanceParts } from '@/lib/ui/format';
 import { IconButton, Pill } from '../ui/button';
 import { DepositIcon, PlusIcon, ReceiveIcon, RefreshIcon, SendIcon, ShieldIcon } from '../ui/icons';
-
-/** "1250.5" → { whole: "1,250", cents: ".50" }: los centavos se muestran atenuados. */
-export function balanceParts(value: string) {
-  const [whole, cents] = Number(value).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).split('.');
-  return { whole, cents: `.${cents}` };
-}
 
 /**
  * Saldo de la Home (dirección B): bloque azul con el saldo grande y las cuatro acciones.
@@ -43,7 +38,7 @@ export function BalanceCard(props: {
               <RefreshIcon className={`w-4 h-4 ${props.syncing ? 'animate-spin' : ''}`} strokeWidth={2.2} />
             </IconButton>
             {props.isAdmin && (
-              <Link href="/admin" className="ml-1">
+              <Link href="/admin" className="ml-1 inline-flex min-h-11 items-center">
                 <Pill tone="onHero">
                   <ShieldIcon className="w-3.5 h-3.5" />
                   Admin

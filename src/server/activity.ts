@@ -93,7 +93,7 @@ export async function activityFor(user: SessionUser, limit: number): Promise<Act
         type: 'deposit',
         amountUsdc: dripAmount(d),
         status: d.status === 'confirmed' ? 'confirmed' : 'pending',
-        description: 'Test faucet',
+        description: 'Faucet',
         txHash: d.tx_hash,
         createdAt: d.created_at,
       });
@@ -163,7 +163,7 @@ export async function activityFor(user: SessionUser, limit: number): Promise<Act
         type: 'transfer',
         amountUsdc: dripAmount(d),
         status: d.status === 'confirmed' ? 'confirmed' : 'pending',
-        description: `Test faucet to ${d.email ?? `${d.address.slice(0, 8)}…`}`,
+        description: `Faucet to ${d.email ?? `${d.address.slice(0, 8)}…`}`,
         txHash: d.tx_hash,
         createdAt: d.created_at,
       });

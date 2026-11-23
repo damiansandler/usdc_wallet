@@ -50,9 +50,12 @@ describe('UI redesign rules', () => {
     expect(offenders(notice)).toEqual([]);
   });
 
-  it('downloadable receipts carry no sandbox or testnet notices either', () => {
-    const receipts = ['server/receipt-pdf.ts', 'server/withdrawals/receipt.ts', 'server/mx-withdrawals/receipt.ts', 'server/purchases/receipt.ts'];
-    const words = /(?<![.\w/-])(testnet|sandbox|staging|simulated|test card\w*|test money|test mode|fake money|no real (money|pesos|value)|polygon amoy)(?!\w)/i;
+  it('text the server builds for the user (receipts, activity) carries no sandbox notices either', () => {
+    const receipts = [
+      'server/receipt-pdf.ts', 'server/withdrawals/receipt.ts', 'server/mx-withdrawals/receipt.ts', 'server/purchases/receipt.ts',
+      'server/activity.ts', 'server/transfers/activity.ts', 'server/cards/activity.ts',
+    ];
+    const words = /(?<![.\w/-])(testnet|sandbox|staging|simulated|test card\w*|test money|test mode|test faucet|fake money|no real (money|pesos|value)|polygon amoy)(?!\w)/i;
     const found = receipts.flatMap((rel) =>
       withoutComments(readFileSync(path.join(SRC, rel), 'utf8'))
         .split('\n')

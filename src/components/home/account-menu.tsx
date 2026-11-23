@@ -55,12 +55,12 @@ export function AccountMenu({
         aria-label={`Account: ${email}`}
         onClick={() => setOpen((v) => !v)}
         className={`b-press flex h-11 items-center gap-2.5 rounded-full pl-1 pr-3 transition-colors ${
-          onHero ? 'bg-white/15 text-white hover:bg-white/25' : 'border border-line-strong bg-white text-ink hover:bg-surface'
+          onHero ? 'bg-white/15 text-white hover:bg-white/20' : 'border border-line-strong bg-white text-ink hover:bg-surface'
         }`}
       >
         <span className={`flex h-9 w-9 items-center justify-center rounded-full text-xs font-bold tracking-wide ${onHero ? 'bg-white text-hero' : 'bg-hero text-white'}`}>{initials(email)}</span>
         <span className="hidden flex-col items-start leading-tight sm:flex">
-          <span className={`text-[11px] font-medium ${onHero ? 'text-white/85' : 'text-muted'}`}>{role}</span>
+          <span className={`text-[11px] font-medium ${onHero ? 'text-white' : 'text-muted'}`}>{role}</span>
           <span className="max-w-[180px] truncate text-[13px] font-semibold">{email}</span>
         </span>
         <ChevronDownIcon className={`w-4 h-4 transition-transform duration-200 ${open ? 'rotate-180' : ''}`} strokeWidth={2.2} />

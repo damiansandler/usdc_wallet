@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { activityStatus, filterActivity, groupByDay, receiptFor, type ActivityItem } from '@/lib/ui/activity';
+import { activityStatus, filterActivity, groupByDay, moneyNote, receiptFor, shortReference, type ActivityItem } from '@/lib/ui/activity';
+import { balanceParts, groupAddress } from '@/lib/ui/format';
 
 // Spec 006 (Activity): filtros, agrupado por día, estados sin jerga y comprobante cuando existe.
 const at = (iso: string) => Date.parse(iso);
@@ -42,5 +43,36 @@ describe('activity view helpers', () => {
     expect(receiptFor(item({ id: 'drip_1', status: 'confirmed' }))).toBeNull();
     // El admin ve los depósitos de cash-out a la tesorería con id wd_: no son su retiro, no hay comprobante.
     expect(receiptFor(item({ id: 'wd_abc', type: 'deposit', status: 'confirmed' }))).toBeNull();
+  });
+
+  it('says whether money moved when something failed (criterion 7)', () => {
+    // Un envío de USDC solo queda failed si el contrato confirma que la autorización no se usó, o si revirtió.
+    expect(moneyNote(item({ id: 'tr_1', type: 'transfer', status: 'failed', txHash: '0xabc' }))).toEqual({ moved: false, text: 'No money left your wallet.' });
+    expect(moneyNote(item({ id: 'card_1', type: 'transfer', status: 'failed', txHash: null }))).toEqual({ moved: false, text: 'No money left your wallet.' });
+    expect(moneyNote(item({ id: 'wd_1', type: 'transfer', status: 'failed', txHash: '0xabc' }))?.moved).toBe(true);
+    expect(moneyNote(item({ id: 'buy_1', type: 'deposit', status: 'failed', txHash: null }))).toEqual({ moved: false, text: 'No USDC was added to your wallet.' });
+    expect(moneyNote(item({ id: 'buy_1', status: 'confirmed' }))).toBeNull();
+  });
+
+  it('shows a delayed or in-review operation as taking longer, not just processing', () => {
+    expect(activityStatus('processing', 'Bought with card · delayed').label).toBe('Taking longer than usual');
+    expect(activityStatus('processing', 'Withdrawal · Mexico · in review').label).toBe('In review');
+    expect(activityStatus('processing', 'Bought with card').label).toBe('Processing');
+  });
+
+  it('shortens the reference to the operation id, whatever its prefix', () => {
+    expect(shortReference('card_refund_9f1c2d3e-aaaa')).toBe('9F1C2D3E');
+    expect(shortReference('buy_3f2b9c1e-7a4d')).toBe('3F2B9C1E');
+  });
+});
+
+describe('format helpers', () => {
+  it('splits the balance so the cents can be dimmed', () => {
+    expect(balanceParts('1250.5')).toEqual({ whole: '1,250', cents: '.50' });
+    expect(balanceParts('0')).toEqual({ whole: '0', cents: '.00' });
+  });
+
+  it('groups a wallet address in blocks of 4 without the 0x', () => {
+    expect(groupAddress('0x3bEf550Ffec2b425')).toBe('3bEf 550F fec2 b425');
   });
 });

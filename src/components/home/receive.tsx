@@ -5,17 +5,13 @@ import Link from 'next/link';
 import QRCode from 'qrcode';
 import type { Address } from 'viem';
 import { ApiError, type FaucetStatus } from '@/lib/api';
+import { groupAddress } from '@/lib/ui/format';
 import { waitForTx } from '@/lib/usdc';
 import { SheetFrame } from '../sheet';
 import { Button } from '../ui/button';
 import { CheckIcon, CopyIcon, DropIcon, ExternalIcon, InfoIcon, ShareIcon, ShieldIcon, Spinner } from '../ui/icons';
 
 const EXPLORER = 'https://amoy.polygonscan.com';
-
-/** "0x3bEf550F…" en grupos de 4 para leerla y compararla más fácil. */
-export function groupAddress(address: string) {
-  return address.replace(/^0x/, '').match(/.{1,4}/g)?.join(' ') ?? address;
-}
 
 /**
  * Receive (y "Manage wallet" del menú): QR de la dirección, Copy / Share, la nota de red Polygon
@@ -97,15 +93,19 @@ export function ReceiveSheet({
           Only send USDC on the Polygon network to this address.
         </p>
 
-        <a
-          href={`${EXPLORER}/address/${address}`}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="mt-3 inline-flex min-h-11 items-center gap-1.5 px-2 text-sm font-semibold text-hero hover:underline"
-        >
-          View on Polygonscan
-          <ExternalIcon className="w-4 h-4" />
-        </a>
+        {/* Regla 7 del spec: lo técnico (el explorador de la red) va dentro de "Technical details". */}
+        <details className="mt-3 w-full max-w-sm text-center">
+          <summary className="inline-flex min-h-11 cursor-pointer list-none items-center px-2 text-sm font-semibold text-muted hover:text-ink">Technical details</summary>
+          <a
+            href={`${EXPLORER}/address/${address}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex min-h-11 items-center gap-1.5 px-2 text-sm font-semibold text-hero hover:underline"
+          >
+            View on Polygonscan
+            <ExternalIcon className="w-4 h-4" />
+          </a>
+        </details>
       </div>
 
       {(faucet || isAdmin) && (

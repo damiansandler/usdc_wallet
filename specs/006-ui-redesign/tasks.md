@@ -44,7 +44,7 @@ Covers criteria 2, 5.
    column with the sidebar visible (production structure). Same props.
 2. `src/components/modal.tsx`: centered dialog, B radius/shadow.
 
-## T3 · Home, shell, account menu, Receive, activity wording ✅ (visual check pending sign-in)
+## T3 · Home, shell, account menu, Receive, activity wording ⚠️ (done; side-by-side visual check pending a signed-in session)
 Covers criteria 2, 3, 8.
 1. `src/server/activity.ts`: display text only — status `sent_sandbox` shown as "Sent", drop the
    " · testnet" suffix (test first in a new `tests/activity.wording.test.ts`).
@@ -59,7 +59,7 @@ Covers criteria 2, 3, 8.
 4. `src/components/card/card-widget.tsx`, `borrow-widget.tsx`: full-width card art / Borrow card
    (icon, APR pill, inner box); no-card state = compact “Get your virtual card” banner.
 
-## T4 · Sign in ✅ (code step not seen in the browser: it needs a real email)
+## T4 · Sign in ⚠️ (done; the code step was not seen in the browser: it needs a real email)
 Covers criteria 2, 3, 4.
 1. `src/components/sign-in.tsx`: mobile = blue top with floating cards + headline, white form at
    the bottom (straight edge); desktop = split screen. Email step + code step with `CodeInput`

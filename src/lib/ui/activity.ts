@@ -27,8 +27,36 @@ const STATUS: Record<ActivityItem['status'], { label: string; tone: StatusTone }
   failed: { label: 'Failed', tone: 'danger' },
 };
 
-export function activityStatus(status: ActivityItem['status']) {
+/**
+ * Estado para mostrar. Si la operación sigue en curso pero el servidor la marcó demorada o en revisión
+ * (lo agrega a la descripción: " · delayed", " · in review"), se usa el patrón "demorado" (spec 006, regla 8).
+ */
+export function activityStatus(status: ActivityItem['status'], description = ''): { label: string; tone: StatusTone } {
+  if (status === 'pending' || status === 'processing') {
+    if (/· delayed\b/.test(description)) return { label: 'Taking longer than usual', tone: 'pending' };
+    if (/· in review\b/.test(description)) return { label: 'In review', tone: 'pending' };
+  }
   return STATUS[status];
+}
+
+/**
+ * Si algo falló, qué pasó con la plata (criterio 7). Solo lo que se sabe con certeza:
+ * - Envío de USDC (`tr_`): queda failed solo si revirtió o si el contrato confirma que la autorización
+ *   no se usó → no salió plata.
+ * - Salida sin transacción en la red (tarjeta rechazada, retiro sin depósito) → no salió plata.
+ * - Salida con depósito en la red (cash-out, retiro) → el USDC salió de la wallet.
+ * - Entrada fallida sin transacción → no entró USDC.
+ */
+export function moneyNote(item: ActivityItem): { moved: boolean; text: string } | null {
+  if (item.status !== 'failed') return null;
+  if (item.type === 'deposit') return item.txHash ? null : { moved: false, text: 'No USDC was added to your wallet.' };
+  if (item.id.startsWith('tr_') || !item.txHash) return { moved: false, text: 'No money left your wallet.' };
+  return { moved: true, text: 'The USDC left your wallet for this operation.' };
+}
+
+/** Referencia corta: el id de la operación sin su prefijo (`card_refund_…`, `buy_…`), 8 caracteres. */
+export function shortReference(id: string) {
+  return (id.split('_').pop() ?? id).slice(0, 8).toUpperCase();
 }
 
 export type ActivityFilter = 'all' | 'in' | 'out';

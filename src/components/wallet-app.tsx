@@ -234,7 +234,7 @@ function AppShell({ view, address, email, onLogout }: { view: AppView; address: 
           home ? 'relative bg-hero text-white' : 'sticky border-b border-line bg-white/95 text-ink backdrop-blur'
         }`}
       >
-        <Link href="/" className="flex items-center gap-2.5 lg:hidden">
+        <Link href="/" className="flex min-h-11 items-center gap-2.5 lg:hidden">
           <Mark size={30} tone={home ? 'onHero' : 'onLight'} />
           <span className="text-[15px] font-semibold tracking-[-0.02em]">{APP_NAME}</span>
         </Link>
