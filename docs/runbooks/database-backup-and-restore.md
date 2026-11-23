@@ -68,6 +68,7 @@ Common errors:
 | `could not connect to the database` | wrong URL, or the TCP proxy is off (section 1) |
 | `pg_dump N is older than the server` | `brew install postgresql@<server version>` |
 | `that URL points to this Mac` | you pasted a local URL; copy `DATABASE_PUBLIC_URL` from Railway |
+| `that URL points to this Mac` with the right Railway URL | unexpected: Railway's proxy reached Postgres through a local address. Don't work around it; tell the build session (the server-side check in `db-backup.sh` would need adjusting) |
 
 **Optional, Railway's own backup:** Postgres service → *Backups* → create a manual backup, if your
 plan shows that tab (*not verified for this project*). It doesn't replace the dump above.
