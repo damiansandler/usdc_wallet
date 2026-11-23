@@ -99,12 +99,12 @@ Covers criteria 2, 4, 9.
 3. `src/components/card/get-card.tsx`: intro (virtual / physical soon), verify (QR, I’ve finished,
    checking, rejected), details (skip), PIN (do this later), ready.
 
-## T10 · Desktop pass and leftovers ⬜
+## T10 · Desktop pass and leftovers ⚠️ (structure checked in code and on Sign in at 1440 px; signed-in screens still need the PM session)
 Covers criteria 2, 10.
 1. Check every screen at 1440 px (sidebar, account, centered columns); fix spacing.
 2. Admin panel only inherits tokens/font (no redesign).
 
-## T11 · Docs, runbook, wrap-up ⬜
+## T11 · Docs, runbook, wrap-up ✅
 Covers criteria 12 and conventions.
 1. `docs/runbooks/ui-redesign-rollback.md`.
 2. AGENTS.md UI convention → ADR 0014; `docs/business.md` card wording; `docs/status.md`.

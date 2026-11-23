@@ -13,6 +13,7 @@ is at stake, but the steps are the ones a production version would need.
 | [immersve-sandbox-unavailable.md](immersve-sandbox-unavailable.md) | Every card screen says *The card service is unavailable* |
 | [mx-withdrawal-stuck-or-failed.md](mx-withdrawal-stuck-or-failed.md) | A Mexico withdrawal is slow, failed after the deposit, or was refunded |
 | [database-backup-and-restore.md](database-backup-and-restore.md) | Before a migration on Railway: pre-flight check, backup, restore check, emergency restore |
+| [ui-redesign-rollback.md](ui-redesign-rollback.md) | The direction B redesign (spec 006) must be undone: revert the merge or redeploy the `pre-redesign` tag |
 
 ## Where to look
 - **Database (Railway):** project → `Postgres` service → *Data* tab (or `railway connect Postgres`).
