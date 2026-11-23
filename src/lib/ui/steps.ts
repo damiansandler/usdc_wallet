@@ -42,3 +42,27 @@ export function cashSteps(status: CashStatus, failedStep: CashFailedStep): UserS
     return { label: todo, state: 'todo' };
   });
 }
+
+/** Estados de una compra con tarjeta (API `/api/purchases`). */
+export type AddStatus = 'created' | 'processing' | 'in_review' | 'paid' | 'forwarding' | 'deposited' | 'failed' | 'delayed' | 'refunded' | 'charged_back';
+
+const ADD: [string, string, string][] = [
+  ['Payment approved', 'Processing your card', 'Approve the payment'],
+  ['USDC received from Coinflow', 'Waiting for the USDC', 'Receive the USDC'],
+  ['In your wallet', 'Sending to your wallet', 'Send to your wallet'],
+];
+
+/**
+ * Compra con tarjeta: tarjeta → llega el USDC de Coinflow → se reenvía a la wallet.
+ * `delayed` = ya se pagó pero el USDC no llegó; reembolso y contracargo no tienen pasos (pantalla propia).
+ */
+export function addSteps(status: AddStatus): UserStep[] {
+  const at =
+    status === 'deposited' ? 3 : status === 'forwarding' ? 2 : status === 'paid' || status === 'delayed' ? 1 : 0;
+  const failed = status === 'failed';
+  return ADD.map(([done, active, todo], i) => {
+    if (i < at) return { label: done, state: 'done' };
+    if (i === at) return { label: active, state: failed ? 'failed' : 'active' };
+    return { label: todo, state: 'todo' };
+  });
+}

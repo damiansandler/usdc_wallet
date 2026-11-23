@@ -79,7 +79,7 @@ Covers criteria 2, 4, 6, 7, 8.
    steps mapped to 3 user steps (`src/lib/ui/steps.ts`, unit-tested in `tests/ui.steps.test.ts`),
    done = receipt ticket with Download receipt; failed / delayed patterns.
 
-## T7 · Add money ⬜
+## T7 · Add money ⚠️ (done; visual check pending a signed-in session)
 Covers criteria 2, 4, 6, 7, 8.
 1. `src/components/add-funds.tsx`: amount (presets, fees, limits), checkout frame around the
    Coinflow iframe, status (3 steps) → receipt ticket; declined / refunded / charged back / delayed.
