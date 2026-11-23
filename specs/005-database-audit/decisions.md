@@ -50,3 +50,13 @@
   Not changed in this phase.
 - Note: Postgres 18 (Railway) makes generated columns `VIRTUAL` by default; `008` declares them `STORED` explicitly,
   which the unique indexes need. The local rehearsal ran on 17; the pre-flight is re-run on Railway right before deploy.
+
+## Phase 1 deployed (2026-11-23)
+- PM approved ("Sí, aplicala"). Pre-flight re-run on Railway right before: all 14 `must_be_zero` = 0, row counts equal
+  to the phase 0 backup.
+- Merged `build/data-model` into `main` (`c5cf4a3`); Railway redeployed; `/` → 200 and `POST /api/purchases/quote`
+  without a session → 401.
+- Checked on Railway (read-only query): last migration `008_integrity_guards.sql` (applied 2026-11-23 03:07:34 UTC);
+  12 constraints, 4 unique indexes and 3 generated columns present; rows drips/purchases/transfers/card_payments/
+  mx_withdrawals/webhooks = 1/8/3/1/6/12, the same as before.
+- The phase 0 backup (`~/Backups/offramp/railway-20261123-pre008.json`) can now be deleted (it holds user emails).
