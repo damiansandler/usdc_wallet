@@ -9,7 +9,7 @@ import { cashFailureMoney, cashNoticeKind, cleanProviderText, exactUsd } from '@
 import { cashSteps } from '@/lib/ui/steps';
 import { AvailableBalance, SheetFrame } from './sheet';
 import { Button } from './ui/button';
-import { AlertIcon, CheckIcon, InfoIcon, Spinner } from './ui/icons';
+import { AlertIcon, CheckIcon, Flag, InfoIcon, Spinner } from './ui/icons';
 import { AmountInput, TextField } from './ui/inputs';
 import { DoneScreen, NoticeScreen, WaitingScreen } from './ui/outcome';
 import { StatusSteps } from './ui/progress';
@@ -402,6 +402,14 @@ export function CashOutSheet({
     <SheetFrame
       title="Cash to Colombia"
       subtitle={sub}
+      // Lienzo: en el celular, una pastilla con la bandera en el centro (sin la X).
+      center={
+        <span className="flex h-10 items-center gap-2 rounded-full bg-surface pl-1.5 pr-3.5">
+          <Flag country="CO" size={28} />
+          <span className="text-sm font-semibold text-ink">Cash to Colombia</span>
+        </span>
+      }
+      aside={<span className="w-11" />}
       onBack={goBack}
       onClose={onClose}
       disabled={!!busy}
