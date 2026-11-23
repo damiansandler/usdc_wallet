@@ -3,7 +3,7 @@
 Scope: pre-flight check, backup / restore-check scripts, runbook. No migrations (`008`/`009`),
 no application code, no deploy. Phases 1 and 2 get their own task list after the PM approves phase 0.
 
-## T1 — Pre-flight check is tested ⬜
+## T1 — Pre-flight check is tested ✅
 Covers: phase 0 criterion 1.
 1. `specs/005-database-audit/preflight.sql` already exists (written during `/spec`).
 2. New test `tests/preflight.test.ts`: runs the file with `psql` against `offramp_test` and checks
@@ -16,7 +16,7 @@ Covers: phase 0 criterion 1.
      and in a clean seeded copy every check returns 0.
 3. Run `npx vitest run tests/preflight.test.ts`, lint.
 
-## T2 — Backup and restore-check scripts ⬜
+## T2 — Backup and restore-check scripts ✅
 Covers: phase 0 criteria 2 (scripts run on the Mac, check tools, create the folder, stop on any
 error incl. `pg_restore`, compare counts automatically).
 1. `scripts/db-backup.sh` and `scripts/db-restore-check.sh` as described in spec §0.2.
@@ -34,7 +34,7 @@ error incl. `pg_restore`, compare counts automatically).
    - the URL never appears in the script output or in any file written.
 3. Run the test, lint (`shellcheck` if installed; otherwise `bash -n`).
 
-## T3 — Runbook ⬜
+## T3 — Runbook ✅
 Covers: phase 0 criterion 2b.
 1. `docs/runbooks/database-backup-and-restore.md`: when to use it, prerequisites, where the URL is
    in Railway, running both scripts, reading the output, private storage and deletion, optional
@@ -42,6 +42,13 @@ Covers: phase 0 criterion 2b.
    on Railway and where to paste its result.
 2. Add it to `docs/runbooks/README.md`.
 
-## T4 — Railway run (PM) ⬜ — not doable by the build
+## T4 — Railway run (PM) ⚠️ — waiting for the PM; not doable by the build
 Covers: phase 0 criteria 3, 4, 5. Needs the PM with Railway access: run the pre-flight, run the
 backup and restore check, record the results and Railway facts in `decisions.md`. Marked ⚠️ until done.
+
+## Result (2026-11-22)
+- T1: `tests/preflight.test.ts` (3 tests); refuter approved. Proven to fail when a check is broken.
+- T2: `tests/db-backup-scripts.test.ts` (8 tests); refuter approved after one round of fixes.
+- T3: runbook linked from `docs/runbooks/README.md`.
+- Full suite 349 passed / 2 skipped (live), `tsc`, `eslint src tests` and `next build` green.
+- T4 pending: phase 0 criteria 3, 4 and 5 need the PM's Railway run.
