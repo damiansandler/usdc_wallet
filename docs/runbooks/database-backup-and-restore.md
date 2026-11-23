@@ -75,8 +75,22 @@ plan shows that tab (*not verified for this project*). It doesn't replace the du
 
 ### 3b. If the database has no public URL (or `pg_dump` is too old): JSON export
 Used on 2026-11-23 (Trial plan, no public URL, server on Postgres 18). In the Postgres service's *Data* tab, run a
-read-only query that returns every table as one JSON document (`json_build_object` of `json_agg` per table; the
-query used is in `specs/005-database-audit/decisions.md`'s history), save the result to
+read-only query that returns every table as one JSON document (add any new table to the list):
+```sql
+SELECT json_build_object('exported_at', now(), 'tables', json_build_object(
+  'schema_migrations', (SELECT coalesce(json_agg(t ORDER BY name), '[]'::json) FROM schema_migrations t),
+  'drips', (SELECT coalesce(json_agg(t ORDER BY id), '[]'::json) FROM drips t),
+  'settings', (SELECT coalesce(json_agg(t ORDER BY key), '[]'::json) FROM settings t),
+  'withdrawals', (SELECT coalesce(json_agg(t ORDER BY created_at, id), '[]'::json) FROM withdrawals t),
+  'sim_mural_kv', (SELECT coalesce(json_agg(t ORDER BY key), '[]'::json) FROM sim_mural_kv t),
+  'purchases', (SELECT coalesce(json_agg(t ORDER BY created_at, id), '[]'::json) FROM purchases t),
+  'coinflow_webhook_events', (SELECT coalesce(json_agg(t ORDER BY id), '[]'::json) FROM coinflow_webhook_events t),
+  'transfers', (SELECT coalesce(json_agg(t ORDER BY created_at, id), '[]'::json) FROM transfers t),
+  'card_accounts', (SELECT coalesce(json_agg(t ORDER BY user_id), '[]'::json) FROM card_accounts t),
+  'card_payments', (SELECT coalesce(json_agg(t ORDER BY created_at, id), '[]'::json) FROM card_payments t),
+  'mx_withdrawals', (SELECT coalesce(json_agg(t ORDER BY created_at, id), '[]'::json) FROM mx_withdrawals t))) AS backup
+```
+Save the result to
 `~/Backups/offramp/railway-<date>-<label>.json` (`chmod 600`) and check its SHA-256 against the one computed in the
 browser. To restore it: create a database, run the migrations up to the same version, then for each table
 `INSERT INTO <table> SELECT * FROM json_populate_recordset(null::<table>, <json>->'tables'->'<table>')` in one
