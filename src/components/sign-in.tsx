@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useLoginWithEmail } from '@privy-io/react-auth';
 import { APP_NAME, APP_TAGLINE } from '@/lib/brand';
+import { clock, secondsLeft } from '@/lib/ui/format';
 import { Button, IconButton } from './ui/button';
 import { AlertIcon, BackIcon, LockIcon, MailIcon, Mark } from './ui/icons';
 import { CodeInput, TextField } from './ui/inputs';
@@ -34,6 +35,8 @@ function useEmailSignIn() {
   const [code, setCode] = useState('');
   const [step, setStep] = useState<'email' | 'code'>('email');
   const [error, setError] = useState<string | null>(null);
+  // Solo un código equivocado pone las casillas en rojo; un problema al reenviar no.
+  const [codeRejected, setCodeRejected] = useState(false);
   const [resent, setResent] = useState(false);
   const [resendAt, setResendAt] = useState(0);
   const [now, setNow] = useState(() => Date.now());
@@ -41,12 +44,16 @@ function useEmailSignIn() {
   const sending = state.status === 'sending-code';
   const verifying = state.status === 'submitting-code';
   const emailOk = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email.trim());
-  const waitS = Math.max(0, Math.ceil((resendAt - now) / 1000));
+  const waitS = secondsLeft(resendAt, now);
 
-  // Cuenta regresiva para "Resend code" (solo mientras haga falta).
+  // Cuenta regresiva para "Resend code": se detiene sola al llegar a 0.
   useEffect(() => {
     if (step !== 'code' || resendAt <= Date.now()) return;
-    const id = setInterval(() => setNow(Date.now()), 1000);
+    const id = setInterval(() => {
+      const t = Date.now();
+      setNow(t);
+      if (t >= resendAt) clearInterval(id);
+    }, 1000);
     return () => clearInterval(id);
   }, [step, resendAt]);
 
@@ -68,16 +75,19 @@ function useEmailSignIn() {
   async function submitCode(value = code) {
     if (value.length !== 6 || verifying) return;
     setError(null);
+    setCodeRejected(false);
     try {
       await loginWithCode({ code: value });
     } catch {
       setError('That code is not valid or has expired. Try again or request a new one.');
+      setCodeRejected(true);
       setCode('');
     }
   }
 
   async function resend() {
     setError(null);
+    setCodeRejected(false);
     try {
       await sendCode({ email: email.trim() });
       setResent(true);
@@ -94,7 +104,7 @@ function useEmailSignIn() {
     setError(null);
   }
 
-  return { email, setEmail, code, setCode, step, error, setError, resent, sending, verifying, emailOk, waitS, submitEmail, submitCode, resend, changeEmail };
+  return { email, setEmail, code, setCode, step, error, setError, codeRejected, setCodeRejected, resent, sending, verifying, emailOk, waitS, submitEmail, submitCode, resend, changeEmail };
 }
 
 /* ------------------------------- Lado azul ------------------------------- */
@@ -140,10 +150,11 @@ function HeroSide({ flow }: { flow: Flow }) {
             <BackIcon className="w-[18px] h-[18px]" strokeWidth={2} />
           </IconButton>
         ) : null}
-        <span className={codeStep ? 'lg:hidden' : ''}>
+        {/* 36 px en el celular, 40 px en escritorio (en los dos pasos). */}
+        <span className="lg:hidden">
           <Mark size={36} tone="onHero" />
         </span>
-        <span className={codeStep ? 'hidden lg:inline-flex' : 'hidden'}>
+        <span className="hidden lg:inline-flex">
           <Mark size={40} tone="onHero" />
         </span>
         {codeStep && <span className="w-11 lg:hidden" />}
@@ -248,11 +259,14 @@ function CodeStep({ flow }: { flow: Flow }) {
         label="6-digit code"
         autoFocus
         value={flow.code}
-        invalid={!!flow.error}
-        disabled={flow.verifying}
+        // Sin `disabled` mientras se verifica: el campo conserva el foco (y el teclado del teléfono)
+        // para escribir otro código si este era incorrecto, como antes del rediseño.
+        invalid={flow.codeRejected}
         onChange={(v) => {
+          if (flow.verifying) return;
           flow.setCode(v);
           flow.setError(null);
+          flow.setCodeRejected(false);
           if (v.length === 6) flow.submitCode(v);
         }}
       />
@@ -269,7 +283,7 @@ function CodeStep({ flow }: { flow: Flow }) {
             Code sent
           </span>
         ) : flow.waitS > 0 ? (
-          <span className="tabular-nums text-muted">Resend in 0:{String(flow.waitS).padStart(2, '0')}</span>
+          <span className="tabular-nums text-muted">Resend in {clock(flow.waitS)}</span>
         ) : (
           <button type="button" onClick={flow.resend} disabled={flow.sending} className="min-h-11 font-semibold text-hero hover:underline disabled:text-muted">
             {flow.sending ? 'Sending…' : 'Resend code'}

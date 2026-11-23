@@ -10,3 +10,13 @@ export function balanceParts(value: string) {
 export function groupAddress(address: string) {
   return address.replace(/^0x/, '').match(/.{1,4}/g)?.join(' ') ?? address;
 }
+
+/** Segundos que faltan para poder reenviar el código (0 si ya se puede). */
+export function secondsLeft(until: number, now: number) {
+  return Math.max(0, Math.ceil((until - now) / 1000));
+}
+
+/** 7 → "0:07", 75 → "1:15". */
+export function clock(seconds: number) {
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+}

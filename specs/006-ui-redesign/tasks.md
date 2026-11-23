@@ -117,3 +117,4 @@ Covers criteria 12 and conventions.
 
 ## Notes for T5–T8 (from the T1 review)
 - AmountInput shows the user's own text and reports the interpreted value. A flow must not "reject" a typed amount by keeping the previous value: show an error instead, or the field and the flow can disagree.
+- Criterion 2 evidence: T10 saves side-by-side screenshots (canvas vs app, 390 px and 1440 px) in `specs/006-ui-redesign/screenshots/`. Screens behind sign-in need the PM's session in the browser pane.
