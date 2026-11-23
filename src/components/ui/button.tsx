@@ -11,7 +11,7 @@ const VARIANTS: Record<Variant, string> = {
   danger: 'bg-surface text-danger hover:bg-danger-tint disabled:text-muted',
 };
 
-/** Botón de la dirección B: píldora de 56 px (o 48 px en `size="md"`), con estado de espera. */
+/** Botón de la dirección B: píldora de 56 px (48 px en `md`, 44 px en `sm`: el mínimo táctil), con estado de espera. */
 export function Button({
   variant = 'primary',
   size = 'lg',
@@ -20,7 +20,7 @@ export function Button({
   children,
   ...rest
 }: React.ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant; size?: 'lg' | 'md' | 'sm'; busy?: boolean }) {
-  const h = size === 'lg' ? 'h-14 text-[17px]' : size === 'md' ? 'h-12 text-[15px]' : 'h-10 px-4 text-sm';
+  const h = size === 'lg' ? 'h-14 text-[17px]' : size === 'md' ? 'h-12 text-[15px]' : 'h-11 px-4 text-sm';
   return (
     <button
       type="button"
@@ -49,11 +49,11 @@ export function ButtonLink({
   );
 }
 
-/** Botón redondo solo con ícono (volver, cerrar, actualizar). Siempre con aria-label. */
+/** Botón redondo solo con ícono (volver, cerrar, actualizar). Siempre con aria-label; 44 px como mínimo táctil. */
 export function IconButton({
   label,
   tone = 'light',
-  size = 40,
+  size = 44,
   className = '',
   children,
   ...rest

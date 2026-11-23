@@ -13,7 +13,6 @@ export function buildPurchaseReceiptPdf(p: Purchase, opts: { now?: Date } = {}):
     headline: 'Funds added',
     amount,
     amountCaption: `added to your wallet, paid with card (USD ${fmtUsd(p.totalCents)})`,
-    note: 'Sandbox: test card and testnet USDC. No real money was charged.',
     detailsTitle: 'PURCHASE DETAILS',
     rows: [
       { label: 'Status', value: 'Deposited' },
@@ -24,8 +23,8 @@ export function buildPurchaseReceiptPdf(p: Purchase, opts: { now?: Date } = {}):
       { label: 'Network fees', value: `USD ${fmtUsd(p.fees.gasCents + p.fees.networkCents + p.fees.fxCents)}` },
       { label: 'Total paid', value: `USD ${fmtUsd(p.totalCents)}`, highlight: true },
       { label: 'To wallet', value: p.walletAddress, style: 'mono' },
-      { label: 'Network', value: 'Polygon Amoy (testnet) - USDC' },
-      { label: 'Card processor', value: 'Coinflow (sandbox)' },
+      { label: 'Network', value: 'Polygon - USDC' },
+      { label: 'Card processor', value: 'Coinflow' },
       { label: 'Payment ID', value: p.coinflowPaymentId ?? '-', style: 'mono' },
       { label: 'Reference', value: p.id, style: 'mono' },
     ],

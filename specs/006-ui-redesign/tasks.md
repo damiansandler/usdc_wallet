@@ -109,3 +109,8 @@ Covers criteria 12 and conventions.
 1. `docs/runbooks/ui-redesign-rollback.md`.
 2. AGENTS.md UI convention → ADR 0014; `docs/business.md` card wording; `docs/status.md`.
 3. Full `tsc`, `eslint`, `npm test`, `npm run build`; push the branch.
+
+## Review fixes on T1 (refuter round 1)
+- Contrast: StatusSteps pending labels and details on blue use white/85 (≥ 4.5:1 on the step box).
+- Touch targets 44 px (see decisions.md); AmountInput comma handling (`src/lib/ui/amount.ts`, `tests/ui.amount.test.ts`); CodeInput focus-driven highlight, `aria-invalid`, paste without `maxLength` truncation.
+- Rule tests hardened: notices as whole words (incl. "Test card", "test mode", "testnet"), receipts in `src/server/**/receipt*.ts`, more bottom-sheet patterns (top-only radii, drag handles), all 17 tokens, reduced-motion rule incl. `animation-delay`, true line numbers.

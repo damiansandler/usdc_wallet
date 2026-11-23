@@ -114,9 +114,10 @@ function TicketLine({ row }: { row: TicketRow }) {
                 /* El portapapeles puede no estar disponible: no es un error para el usuario. */
               }
             }}
-            className="h-[26px] shrink-0 rounded-full bg-surface px-2.5 text-xs font-semibold text-ink"
+            // La píldora se ve de 26 px, pero el área que se toca mide 46 px (mínimo táctil de 44 px).
+            className="-my-2.5 shrink-0 py-2.5"
           >
-            {copied ? 'Copied' : 'Copy'}
+            <span className="flex h-[26px] items-center rounded-full bg-surface px-2.5 text-xs font-semibold text-ink">{copied ? 'Copied' : 'Copy'}</span>
           </button>
         )}
       </dd>

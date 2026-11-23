@@ -1,6 +1,7 @@
 'use client';
 
-import { useId, useRef } from 'react';
+import { useId, useRef, useState } from 'react';
+import { sanitizeAmount } from '@/lib/ui/amount';
 
 /**
  * Monto grande con el teclado del dispositivo (spec 006, regla 3): un input real, sin botonera propia.
@@ -16,6 +17,7 @@ export function AmountInput({
   autoFocus = false,
   disabled = false,
   ariaLabel = 'Amount',
+  maxDecimals = 6,
 }: {
   value: string;
   onChange: (v: string) => void;
@@ -26,9 +28,10 @@ export function AmountInput({
   autoFocus?: boolean;
   disabled?: boolean;
   ariaLabel?: string;
+  /** Decimales permitidos (USDC: 6, centavos: 2). */
+  maxDecimals?: number;
 }) {
   const id = useId();
-  const chars = Math.max(1, value.length);
   return (
     <div className="flex flex-col items-center">
       {label && (
@@ -53,9 +56,9 @@ export function AmountInput({
           aria-invalid={invalid || undefined}
           placeholder="0"
           value={value}
-          onChange={(e) => onChange(e.target.value.replace(/[^0-9.]/g, ''))}
-          style={{ width: `${chars * 0.62 + 0.1}em` }}
-          className={`min-w-[0.7em] max-w-[6.5em] border-0 bg-transparent p-0 text-[64px] font-semibold leading-tight tracking-[-0.05em] outline-none tabular-nums placeholder:text-line-strong ${invalid ? 'text-danger' : 'text-ink'}`}
+          onChange={(e) => onChange(sanitizeAmount(e.target.value, maxDecimals))}
+          // field-sizing: content → el ancho sigue a lo escrito y el número queda pegado al símbolo.
+          className={`field-sizing-content min-w-[0.7em] max-w-[6.5em] border-0 bg-transparent p-0 text-[64px] font-semibold leading-tight tracking-[-0.05em] caret-hero outline-none tabular-nums placeholder:text-faint ${invalid ? 'text-danger' : 'text-ink'}`}
         />
         {suffix && <span className="ml-2 text-2xl font-bold text-hero">{suffix}</span>}
       </div>
@@ -90,6 +93,8 @@ export function CodeInput({
 }) {
   const ref = useRef<HTMLInputElement>(null);
   const id = useId();
+  // La casilla resaltada sigue al foco real: sin foco, ninguna parece activa.
+  const [focused, setFocused] = useState(false);
   const box = boxSize === 'lg' ? 'h-[68px] w-16 rounded-[18px]' : 'h-[60px] rounded-[14px]';
   return (
     <div className={`relative ${invalid ? 'b-shake' : ''}`}>
@@ -99,7 +104,8 @@ export function CodeInput({
       <div aria-hidden className={boxSize === 'lg' ? 'flex justify-center gap-3' : 'grid gap-2'} style={boxSize === 'lg' ? undefined : { gridTemplateColumns: `repeat(${length}, minmax(0, 1fr))` }}>
         {Array.from({ length }, (_, i) => {
           const ch = value[i];
-          const active = !disabled && i === value.length;
+          // Con todas llenas queda resaltada la última, para que se vea dónde sigue el cursor.
+          const active = focused && !disabled && i === Math.min(value.length, length - 1);
           return (
             <span
               key={i}
@@ -118,10 +124,13 @@ export function CodeInput({
         type={masked ? 'password' : 'text'}
         inputMode="numeric"
         autoComplete={masked ? 'off' : 'one-time-code'}
-        maxLength={length}
+        // Sin maxLength: al pegar "123 456" el navegador cortaría antes de quitar el espacio.
         autoFocus={autoFocus}
         disabled={disabled}
+        aria-invalid={invalid || undefined}
         value={value}
+        onFocus={() => setFocused(true)}
+        onBlur={() => setFocused(false)}
         onChange={(e) => onChange(e.target.value.replace(/\D/g, '').slice(0, length))}
         className="absolute inset-0 h-full w-full cursor-text opacity-0"
       />
@@ -151,7 +160,7 @@ export function TextField({
           error ? 'border-danger' : 'border-line-strong'
         }`}
       >
-        <input id={rest.id ?? id} aria-invalid={!!error || undefined} {...rest} className="min-w-0 flex-1 border-0 bg-transparent text-base text-ink outline-none placeholder:text-faint disabled:text-muted" />
+        <input id={rest.id ?? id} aria-invalid={!!error || undefined} {...rest} className="min-w-0 flex-1 border-0 bg-transparent text-base text-ink outline-none placeholder:text-muted disabled:text-muted" />
         {trailing}
       </div>
       {error ? <p className="px-1 text-[13px] font-semibold text-danger">{error}</p> : hint ? <p className="px-1 text-[13px] text-muted">{hint}</p> : null}
