@@ -75,7 +75,8 @@ export function CardArt({
 }) {
   const frozen = !!card?.frozen;
   const small = size === 'sm';
-  const width = { lg: 'max-w-[340px]', md: 'max-w-[320px]', sm: 'max-w-[200px]' }[size];
+  // 330 px como el lienzo (la Home y la pantalla de la tarjeta usan el mismo tamaño).
+  const width = { lg: 'max-w-[330px]', md: 'max-w-[320px]', sm: 'max-w-[200px]' }[size];
   const pan = details ? details.pan.replace(/(\d{4})(?=\d)/g, '$1 ') : null;
   const Tag = onClick ? 'button' : 'div';
 
@@ -96,12 +97,13 @@ export function CardArt({
       </svg>
 
       <div className="relative flex items-center justify-between">
-        <span className="flex items-center gap-2">
-          <Mark size={small ? 20 : 28} tone="onHero" />
-          {!small && <span className="text-[13px] font-semibold tracking-[0.06em] text-white/85">VIRTUAL</span>}
+        {/* Lienzo: la marca con el nombre de la tarjeta a la izquierda; "FROZEN" a la derecha si está congelada. */}
+        <span className="flex min-w-0 items-center gap-2">
+          <Mark size={small ? 20 : 26} tone="onHero" />
+          {!small && <span className="truncate text-[13px] font-semibold text-white/90">{card ? (card.nickname ?? 'My card') : 'VIRTUAL'}</span>}
         </span>
         {/* Congelada: píldora blanca con texto oscuro (sobre el gris, el blanco translúcido no llega a 4,5:1). */}
-        {!small && (frozen ? <span className="rounded-full bg-white px-2.5 py-1 text-[11px] font-bold tracking-[0.06em] text-ink">FROZEN</span> : card?.nickname ? <span className="truncate text-[13px] font-semibold">{card.nickname}</span> : null)}
+        {!small && frozen && <span className="rounded-full bg-white px-2.5 py-1 text-[11px] font-bold tracking-[0.06em] text-ink">FROZEN</span>}
       </div>
 
       {card ? (

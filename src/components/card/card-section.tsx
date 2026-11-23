@@ -6,7 +6,7 @@ import { ApiError, useApi } from '@/lib/api';
 import { withDomainType, type TypedData } from '@/lib/ui/flow';
 import { secondsLeft, sentence } from '@/lib/ui/format';
 import { SheetFrame } from '../sheet';
-import { Button, Pill } from '../ui/button';
+import { Button } from '../ui/button';
 import { AlertIcon, BagIcon, CheckIcon, ChevronDownIcon, ChevronRightIcon, EyeIcon, InfoIcon, LockIcon, SnowflakeIcon, Spinner, WalletIcon } from '../ui/icons';
 import { AmountInput, TextField } from '../ui/inputs';
 import { CardArt, CardDetailsList } from './card-art';
@@ -179,47 +179,48 @@ function CardScreen({
     void act('address', async () => setAddress((await api<{ address: string | null }>('/api/card/billing-address')).address));
   };
 
-  const pill = (active: boolean) => `b-press flex h-11 flex-1 items-center justify-center gap-1.5 rounded-full text-sm font-semibold transition-colors disabled:opacity-60 ${active ? 'bg-white text-hero' : 'bg-white/15 text-white hover:bg-white/20'}`;
-
   return (
     <div className="flex flex-col gap-4 lg:gap-5">
-      <h1 className="text-[28px] font-semibold tracking-[-0.03em] text-ink lg:text-[30px]">Card</h1>
+      <h1 className="hidden text-[30px] font-semibold tracking-[-0.03em] text-ink lg:block">Card</h1>
 
-      {/* La tarjeta y sus acciones: un "momento de plata", en azul. */}
-      <section className="relative overflow-hidden rounded-[28px] bg-hero px-5 pb-5 pt-6 text-white lg:flex lg:items-center lg:gap-8 lg:px-8 lg:py-8">
+      {/*
+        La tarjeta y sus acciones: un "momento de plata", en azul (lienzo). En el celular el azul ocupa
+        todo el ancho, con el título adentro; en el escritorio es un bloque redondeado.
+      */}
+      <section className="relative -mx-5 -mt-5 overflow-hidden bg-hero px-5 pb-7 pt-5 text-white lg:mx-0 lg:mt-0 lg:flex lg:items-center lg:gap-10 lg:rounded-[28px] lg:px-10 lg:py-9">
+        <div className="mb-5 flex items-center justify-between lg:hidden">
+          <h1 className="text-[28px] font-semibold tracking-[-0.03em]">Card</h1>
+          <span className="rounded-full bg-white/15 px-2.5 py-1 text-xs font-semibold">Virtual</span>
+        </div>
         <div className="flex justify-center lg:flex-1">
           <CardArt card={card} details={details} />
         </div>
-        <div className="mt-5 flex flex-col gap-3 lg:mt-0 lg:w-72">
-          <div className="flex gap-2">
+        <div className="mt-6 flex flex-col gap-4 lg:mt-0 lg:w-80">
+          <div className="flex justify-center gap-8">
             {details ? (
-              <button type="button" onClick={() => setDetails(null)} className={pill(true)}>
-                <EyeIcon className="w-4 h-4" />
-                Hide ({left}s)
-              </button>
+              <CardAction label={`Hide (${left}s)`} active onClick={() => setDetails(null)}>
+                <EyeIcon className="w-5 h-5" />
+              </CardAction>
             ) : (
-              <button type="button" onClick={reveal} disabled={busy !== null} className={pill(false)}>
-                {busy === 'reveal' ? <Spinner className="w-4 h-4" /> : <EyeIcon className="w-4 h-4" />}
-                Details
-              </button>
+              <CardAction label="Details" onClick={reveal} disabled={busy !== null}>
+                {busy === 'reveal' ? <Spinner className="w-5 h-5" /> : <EyeIcon className="w-5 h-5" />}
+              </CardAction>
             )}
-            <button
-              type="button"
-              onClick={() => update('freeze', '/api/card/freeze', { method: 'POST', body: JSON.stringify({ frozen: !card.frozen }) })}
+            <CardAction
+              label={card.frozen ? 'Unfreeze' : 'Freeze'}
+              active={card.frozen}
+              pressed={card.frozen}
               disabled={busy !== null}
-              aria-pressed={card.frozen}
-              className={pill(card.frozen)}
+              onClick={() => update('freeze', '/api/card/freeze', { method: 'POST', body: JSON.stringify({ frozen: !card.frozen }) })}
             >
-              {busy === 'freeze' ? <Spinner className="w-4 h-4" /> : <SnowflakeIcon className="w-4 h-4" />}
-              {card.frozen ? 'Unfreeze' : 'Freeze'}
-            </button>
-            <button type="button" onClick={openPin} disabled={busy !== null} className={pill(false)}>
-              <LockIcon className="w-4 h-4" />
-              {card.pinSet ? 'Change PIN' : 'Set PIN'}
-            </button>
+              {busy === 'freeze' ? <Spinner className="w-5 h-5" /> : <SnowflakeIcon className="w-5 h-5" />}
+            </CardAction>
+            <CardAction label={card.pinSet ? 'Change PIN' : 'Set PIN'} onClick={openPin} disabled={busy !== null}>
+              <LockIcon className="w-5 h-5" />
+            </CardAction>
           </div>
           {details && <CardDetailsList details={details} />}
-          <p className="text-center text-[13px] text-white/85 lg:text-left" aria-live="polite">
+          <p className="text-center text-[13px] text-white/85" aria-live="polite">
             {busy === 'reveal' ? 'Loading card details…' : details ? 'Details come straight from the card issuer and hide on their own.' : card.frozen ? 'Frozen: payments are declined until you unfreeze it.' : 'Card details stay hidden until you tap Details.'}
           </p>
         </div>
@@ -227,15 +228,18 @@ function CardScreen({
 
       {error && <ErrorBox text={error} />}
 
-      <section className="rounded-3xl border border-line bg-white px-5 py-4">
-        <p className="text-sm text-muted">Available to spend</p>
-        <p className="mt-0.5 text-[32px] font-semibold tracking-[-0.04em] text-ink tabular-nums">${formatMoney(state.availableUsdc)}</p>
-        <p className="text-[13px] text-muted">{state.mirror === 'pending' ? 'Syncing with your balance…' : 'Same as your balance. The card spends straight from it.'}</p>
+      {/* Lienzo: "Available to spend" en una fila, con el monto a la derecha. */}
+      <section className="pt-1 lg:rounded-3xl lg:border lg:border-line lg:bg-white lg:px-6 lg:py-5">
+        <p className="flex items-baseline justify-between gap-4">
+          <span className="text-[15px] font-medium text-muted">Available to spend</span>
+          <span className="text-2xl font-semibold tracking-[-0.03em] text-ink tabular-nums">${formatMoney(state.availableUsdc)}</span>
+        </p>
+        <p className="mt-0.5 text-[13px] text-muted">{state.mirror === 'pending' ? 'Syncing with your balance…' : 'Same as your balance. The card spends straight from it.'}</p>
       </section>
 
       {!card.pinSet && (
-        <button type="button" onClick={openPin} className="b-press flex items-center gap-3 rounded-3xl border border-line bg-white p-4 text-left hover:bg-surface">
-          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-tint text-hero">
+        <button type="button" onClick={openPin} className="b-press flex items-center gap-3 rounded-[20px] bg-surface p-4 text-left hover:bg-line">
+          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-white text-hero">
             <LockIcon className="w-5 h-5" />
           </span>
           <span className="flex min-w-0 flex-1 flex-col">
@@ -246,7 +250,8 @@ function CardScreen({
         </button>
       )}
 
-      <dl className="divide-y divide-line rounded-3xl border border-line bg-white px-5">
+      {/* Lienzo: los datos de la tarjeta en un bloque gris claro. */}
+      <dl className="divide-y divide-line-strong/60 rounded-[20px] bg-surface px-4 lg:bg-white lg:border lg:border-line lg:px-5">
         <div className="flex min-h-14 flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2">
           <dt className="text-[15px] text-muted">Card name</dt>
           {editing ? (
@@ -317,19 +322,48 @@ function CardScreen({
             </dd>
           )}
         </div>
-        <div className="flex min-h-14 items-center justify-between gap-4">
-          <dt className="flex items-center gap-2 text-[15px] text-muted">
-            <WalletIcon className="w-[18px] h-[18px]" />
-            Add to Apple or Google Wallet
-          </dt>
-          <dd>
-            <Pill tone="muted">Not available yet</Pill>
-          </dd>
+        {/* Lienzo: título y "Not available yet" debajo (en una fila con píldora se cortaba en el celular). */}
+        <div className="flex min-h-14 items-center gap-3 py-2.5">
+          <WalletIcon className="w-5 h-5 shrink-0 text-muted" />
+          <span className="flex flex-col">
+            <dt className="text-[15px] text-ink">Add to Apple or Google Wallet</dt>
+            <dd className="text-[13px] text-muted">Not available yet</dd>
+          </span>
         </div>
       </dl>
 
       <CardTransactions payments={payments} onRefunded={onRefresh} setError={setError} onPurchase={state.mirror !== 'off' ? openPurchase : undefined} />
     </div>
+  );
+}
+
+/** Acción redonda sobre el azul, con el texto debajo (como las de la Home). */
+function CardAction({
+  label,
+  onClick,
+  disabled,
+  active,
+  pressed,
+  children,
+}: {
+  label: string;
+  onClick: () => void;
+  disabled?: boolean;
+  active?: boolean;
+  pressed?: boolean;
+  children: React.ReactNode;
+}) {
+  return (
+    <button type="button" onClick={onClick} disabled={disabled} aria-pressed={pressed} className="group flex min-w-16 flex-col items-center gap-2 disabled:cursor-not-allowed">
+      <span
+        className={`b-press flex h-[52px] w-[52px] items-center justify-center rounded-full transition-colors group-disabled:opacity-60 ${
+          active ? 'bg-white text-hero' : 'bg-white/15 text-white group-hover:bg-white/20'
+        }`}
+      >
+        {children}
+      </span>
+      <span className="text-[13px] font-medium tabular-nums text-white">{label}</span>
+    </button>
   );
 }
 
@@ -371,7 +405,8 @@ function CardTransactions({
     }
   };
   return (
-    <section id="card-transactions" className="rounded-3xl border border-line bg-white px-5 pb-3 pt-4">
+    // Celular: sin caja, como la actividad; escritorio: en su tarjeta blanca.
+    <section id="card-transactions" className="pt-2 lg:rounded-3xl lg:border lg:border-line lg:bg-white lg:px-6 lg:pb-3 lg:pt-4">
       <div className="flex items-center justify-between gap-3">
         <h2 className="text-lg font-semibold tracking-[-0.02em] text-ink">Card transactions</h2>
         {onPurchase && (
@@ -395,9 +430,9 @@ function CardTransactions({
               <span className="flex min-w-0 flex-1 flex-col">
                 <span className="truncate text-[15px] font-semibold text-ink">{p.merchant}</span>
                 <span className="truncate text-[13px] text-muted">
-                  {new Date(p.createdAt).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' })} ·{' '}
+                  {/* El estado primero: si la línea no entra, se corta la fecha y no el estado. */}
                   <span className={bad ? 'font-semibold text-danger' : refunded ? '' : 'font-semibold text-positive'}>{status}</span>
-                  {p.declineReason ? ` · ${p.declineReason}` : ''}
+                  {p.declineReason ? ` · ${p.declineReason}` : ''} · {new Date(p.createdAt).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}
                 </span>
               </span>
               <span className="flex shrink-0 flex-col items-end">
