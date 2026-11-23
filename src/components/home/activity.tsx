@@ -173,7 +173,7 @@ export function ActivityView({ refreshKey }: { refreshKey: number }) {
             role="tab"
             aria-selected={filter === f.id}
             onClick={() => setFilter(f.id)}
-            className={`h-11 rounded-full px-4 text-sm font-semibold transition-colors ${filter === f.id ? 'bg-ink text-white' : 'bg-surface text-ink hover:bg-line'}`}
+            className={`h-11 rounded-full px-4 text-sm font-semibold transition-colors ${filter === f.id ? 'bg-ink text-white' : 'bg-surface text-ink hover:bg-line lg:border lg:border-line-strong lg:bg-white lg:hover:bg-surface'}`}
           >
             {f.label}
           </button>

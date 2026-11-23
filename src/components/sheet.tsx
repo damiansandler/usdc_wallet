@@ -73,7 +73,8 @@ export function SheetFrame({
   );
 
   return (
-    <div ref={ref} tabIndex={-1} className={`fixed inset-0 lg:left-64 z-50 flex justify-center lg:bg-canvas outline-none ${surface ? 'bg-surface' : 'bg-white'}`} role="dialog" aria-modal aria-label={title}>
+    // Fondo blanco también en el escritorio: sobre el gris de la app, los bloques gris claro del diseño no se distinguían.
+    <div ref={ref} tabIndex={-1} className={`fixed inset-0 lg:left-64 z-50 flex justify-center outline-none ${surface ? 'bg-surface lg:bg-canvas' : 'bg-white'}`} role="dialog" aria-modal aria-label={title}>
       <div className={`relative flex h-full w-full flex-col lg:overflow-y-auto lg:bg-transparent ${surface ? 'bg-surface' : 'bg-white'}`}>
         <header className="flex min-h-14 items-center justify-between gap-3 px-5 pt-safe pb-2 lg:justify-start lg:gap-4 lg:px-10 lg:pt-7 lg:pb-2">
           {/* Celular: sin "atrás", la X va a la izquierda (pantallas de inicio de un flujo). */}

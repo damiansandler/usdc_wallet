@@ -238,7 +238,7 @@ function CardScreen({
       </section>
 
       {!card.pinSet && (
-        <button type="button" onClick={openPin} className="b-press flex items-center gap-3 rounded-[20px] bg-surface p-4 text-left hover:bg-line">
+        <button type="button" onClick={openPin} className="b-press flex items-center gap-3 rounded-[20px] bg-surface p-4 text-left hover:bg-line lg:border lg:border-line lg:bg-white lg:hover:bg-surface">
           <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-white text-hero">
             <LockIcon className="w-5 h-5" />
           </span>
