@@ -65,6 +65,7 @@ function useEmailSignIn() {
       await sendCode({ email: email.trim() });
       setStep('code');
       setCode('');
+      setCodeRejected(false);
       setNow(Date.now());
       setResendAt(Date.now() + RESEND_AFTER_S * 1000);
     } catch {
@@ -102,6 +103,7 @@ function useEmailSignIn() {
   function changeEmail() {
     setStep('email');
     setError(null);
+    setCodeRejected(false);
   }
 
   return { email, setEmail, code, setCode, step, error, setError, codeRejected, setCodeRejected, resent, sending, verifying, emailOk, waitS, submitEmail, submitCode, resend, changeEmail };
