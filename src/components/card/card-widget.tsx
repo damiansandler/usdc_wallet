@@ -41,7 +41,7 @@ export function CardWidget({ refreshKey }: { refreshKey: number }) {
       </section>
     );
   }
-  if (!state) return <div className="b-shimmer aspect-[330/206] w-full rounded-[22px] bg-surface lg:aspect-auto lg:h-full lg:min-h-[206px]" aria-busy aria-label="Loading your card" />;
+  if (!state) return <div className="b-shimmer mx-auto aspect-[330/206] w-full max-w-[330px] rounded-[20px] bg-surface lg:aspect-auto lg:h-full lg:min-h-[206px] lg:max-w-none" aria-busy aria-label="Loading your card" />;
 
   if (state.stage === 'active' && state.card) {
     const card = state.card;

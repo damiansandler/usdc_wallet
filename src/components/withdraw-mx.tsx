@@ -306,6 +306,14 @@ export function WithdrawMxSheet({ balance, onClose }: { balance: string | null; 
       <SheetFrame
         title="Withdraw to Mexico"
         subtitle={sub}
+        // Como en Colombia: pastilla con la bandera en el centro del encabezado del celular.
+        center={
+          <span className="flex h-10 items-center gap-2 rounded-full bg-surface pl-1.5 pr-3.5">
+            <Flag country="MX" size={28} />
+            <span className="text-sm font-semibold text-ink">Withdraw to Mexico</span>
+          </span>
+        }
+        aside={<span className="w-11" />}
         onBack={() => setStep('country')}
         onClose={onClose}
         overlay={overlay}
@@ -329,7 +337,7 @@ export function WithdrawMxSheet({ balance, onClose }: { balance: string | null; 
             autoFocus
           />
           <p className={`mt-2 min-h-5 text-center text-sm ${amountError ? 'font-semibold text-danger' : 'text-muted'}`} aria-live="polite">
-            {amountError ?? (limits ? `Min $${limits.minUsdc} · up to $${limits.maxPerDayUsdc} per 24 hours` : '')}
+            {amountError ?? (limits ? `Min $${Number(limits.minUsdc)} · up to $${Number(limits.maxPerDayUsdc)} per 24 hours` : '')}
           </p>
           {balance !== null && (
             <div className="mt-1.5 flex items-center gap-2 text-sm text-muted tabular-nums">
