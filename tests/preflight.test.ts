@@ -10,7 +10,8 @@ import { migrate } from '../scripts/migrate.mjs';
 
 const FILE = path.resolve(import.meta.dirname, '../specs/005-database-audit/preflight.sql');
 const ADMIN_URL = 'postgres://localhost:5432/postgres';
-const DB = 'offramp_preflight_test';
+// Nombre único por proceso: dos corridas en paralelo no se pisan.
+const DB = `offramp_preflight_test_${process.pid}`;
 const URL = `postgres://localhost:5432/${DB}`;
 
 const MUST_BE_ZERO = [
