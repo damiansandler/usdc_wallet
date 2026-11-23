@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useSignTypedData } from '@privy-io/react-auth';
 import { ApiError, useApi } from '@/lib/api';
 import { floor2, message, withDomainType, type TypedData } from '@/lib/ui/flow';
@@ -71,6 +71,8 @@ export function SendUsdcSheet({
   const [error, setError] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const receipt = useReceiptDownload();
+  // Cada búsqueda tiene un número: si llega la respuesta de una vieja, se descarta (no cambia el destinatario).
+  const lookupSeq = useRef(0);
   const [recents, setRecents] = useState<string[]>([]);
 
   // Límites vigentes y cupo restante en 24 h.
@@ -99,13 +101,15 @@ export function SendUsdcSheet({
   useEffect(() => {
     if (!initialEmail || !isEmail(initialEmail)) return;
     let cancelled = false;
+    const seq = ++lookupSeq.current;
+    const current = () => !cancelled && seq === lookupSeq.current;
     api<{ status: LookupState['state']; email: string }>('/api/transfers/lookup', { method: 'POST', body: JSON.stringify({ email: initialEmail }) })
       .then((r) => {
-        if (cancelled) return;
+        if (!current()) return;
         setLookup({ state: r.status, email: r.email });
         if (r.status === 'found' && skipToAmount) setStep('amount');
       })
-      .catch((e) => !cancelled && setLookup({ state: 'error', email: normalize(initialEmail), error: message(e) }));
+      .catch((e) => current() && setLookup({ state: 'error', email: normalize(initialEmail), error: message(e) }));
     return () => {
       cancelled = true;
     };
@@ -118,12 +122,13 @@ export function SendUsdcSheet({
     }
     if (!isEmail(value)) return;
     const email = normalize(value);
+    const seq = ++lookupSeq.current;
     setLookup({ state: 'checking', email });
     try {
       const r = await api<{ status: LookupState['state']; email: string }>('/api/transfers/lookup', { method: 'POST', body: JSON.stringify({ email }) });
-      setLookup({ state: r.status, email: r.email });
+      if (seq === lookupSeq.current) setLookup({ state: r.status, email: r.email });
     } catch (e) {
-      setLookup({ state: 'error', email, error: message(e) });
+      if (seq === lookupSeq.current) setLookup({ state: 'error', email, error: message(e) });
     }
   }
 

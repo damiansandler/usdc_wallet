@@ -1,7 +1,7 @@
 'use client';
 
 import { useId, useRef, useState } from 'react';
-import { activeCodeBox, sanitizeAmount, sanitizeCode } from '@/lib/ui/amount';
+import { acceptAmount, activeCodeBox, sanitizeAmount, sanitizeCode } from '@/lib/ui/amount';
 
 /**
  * Monto grande con el teclado del dispositivo (spec 006, regla 3): un input real, sin botonera propia.
@@ -69,8 +69,10 @@ export function AmountInput({
           value={raw}
           onChange={(e) => {
             const next = e.target.value.replace(/[^0-9.,]/g, '');
+            const accepted = acceptAmount(next, maxDecimals);
+            if (accepted === null) return; // decimales de más: la tecla no se toma
             setRaw(next);
-            onChange(sanitizeAmount(next, maxDecimals));
+            onChange(accepted);
           }}
           // Ancho calculado (no field-sizing, que Firefox no soporta): el número queda pegado al símbolo.
           style={{ width: `${chars * 0.62 + 0.1}em` }}

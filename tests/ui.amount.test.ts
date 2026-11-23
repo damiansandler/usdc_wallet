@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { activeCodeBox, sanitizeAmount, sanitizeCode } from '@/lib/ui/amount';
+import { acceptAmount, activeCodeBox, sanitizeAmount, sanitizeCode } from '@/lib/ui/amount';
 
 // Spec 006: el monto se escribe con el teclado del dispositivo; lo que llegue se limpia sin cambiar su valor.
 describe('sanitizeAmount', () => {
@@ -41,6 +41,16 @@ describe('sanitizeAmount', () => {
   it('adds a leading zero when the user starts with the separator', () => {
     expect(sanitizeAmount('.5')).toBe('0.5');
     expect(sanitizeAmount('')).toBe('');
+  });
+});
+
+describe('amount field typing', () => {
+  it('ignores a key that adds more decimals than allowed, so the field and the value never differ', () => {
+    expect(acceptAmount('10.55', 2)).toBe('10.55');
+    expect(acceptAmount('10.555', 2)).toBeNull();
+    expect(acceptAmount('12,5', 2)).toBe('12.5');
+    expect(acceptAmount('1,000', 2)).toBe('1000');
+    expect(acceptAmount('0.1234567', 6)).toBeNull();
   });
 });
 

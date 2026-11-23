@@ -50,3 +50,13 @@ export function sanitizeCode(raw: string, length: number) {
 export function activeCodeBox(filled: number, length: number, focused: boolean): number | null {
   return focused ? Math.min(filled, length - 1) : null;
 }
+
+/**
+ * Lo que el campo de monto acepta al escribir: el valor interpretado, o `null` si la tecla agrega
+ * más decimales de los permitidos (se ignora la tecla). Así lo que se ve y lo que se envía coinciden.
+ */
+export function acceptAmount(text: string, maxDecimals: number): string | null {
+  const full = sanitizeAmount(text, 18);
+  const decimals = full.includes('.') ? full.split('.')[1].length : 0;
+  return decimals > maxDecimals ? null : full;
+}
