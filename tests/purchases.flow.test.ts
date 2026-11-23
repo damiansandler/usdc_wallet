@@ -59,7 +59,8 @@ class FakeChain {
     return this.transfers.get(hash) ?? { state: 'not_found' };
   };
   sendUsdc = async (to: Address, amount: bigint, onSigned: (h: Hash) => void | Promise<void>) => {
-    const hash = `0x${(this.sends.length + 1).toString(16).padStart(64, 'f')}` as Hash;
+    // Único en toda la corrida, como en la red real (la base exige un hash por reenvío).
+    const hash = `0x${randomUUID().replace(/-/g, '')}${randomUUID().replace(/-/g, '')}` as Hash;
     await onSigned(hash);
     if (this.sendDelayMs) await new Promise((r) => setTimeout(r, this.sendDelayMs));
     this.sends.push({ to, amount, hash });
