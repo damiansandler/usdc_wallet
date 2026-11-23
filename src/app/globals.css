@@ -23,6 +23,8 @@
   --color-danger-tint: #fdecea;
   --color-amber: #8a5a00;
   --color-amber-tint: #fff5e0;
+  /* Tarjeta congelada: gris azulado (la píldora FROZEN va blanca con texto ink encima). */
+  --color-frozen: #5b6577;
   --shadow-lift: 0 24px 48px -30px rgba(12, 18, 32, 0.35);
   --shadow-card: 0 1px 0 rgba(255, 255, 255, 0.2) inset, 0 26px 44px -26px rgba(3, 10, 28, 0.6);
   --shadow-dialog: 0 40px 80px -30px rgba(3, 10, 28, 0.55);
@@ -36,8 +38,30 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+/* Lo que dibuja el navegador también lleva la marca: cursor de texto y foco del teclado en el azul. */
+input,
+textarea {
+  caret-color: var(--color-hero);
+}
+:focus-visible {
+  outline: 2px solid var(--color-hero);
+  outline-offset: 2px;
+}
+/* Sobre los bloques azules el contorno azul no se ve: ahí va blanco. */
+.bg-hero :focus-visible,
+.bg-hero-deep :focus-visible,
+.bg-frozen :focus-visible {
+  outline-color: #ffffff;
+}
+/* Los campos ya marcan el foco con su propio borde azul (TextField, casillas del código, buscador). */
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible {
+  outline: none;
+}
+
 /* Animaciones del rediseño: momentos puntuales, nunca decoración permanente. */
-@keyframes b-pop { 0% { transform: scale(.6); opacity: 0; } 60% { transform: scale(1.08); opacity: 1; } 100% { transform: scale(1); } }
+@keyframes b-pop { 0% { transform: scale(.7); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
 @keyframes b-ring { 0% { transform: scale(1); opacity: .5; } 100% { transform: scale(2.3); opacity: 0; } }
 @keyframes b-rise { from { transform: translateY(10px); opacity: 0; } to { transform: none; opacity: 1; } }
 @keyframes b-ticket { from { transform: translateY(-14px) scale(.98); opacity: 0; } to { transform: none; opacity: 1; } }
@@ -47,7 +71,8 @@ body {
 @keyframes b-float-b { 0%, 100% { transform: translateY(0) rotate(8deg); } 50% { transform: translateY(9px) rotate(6deg); } }
 @keyframes b-blink { 0%, 49% { opacity: 1; } 50%, 100% { opacity: 0; } }
 @keyframes b-shake { 0%, 100% { transform: translateX(0); } 20% { transform: translateX(-10px); } 40% { transform: translateX(9px); } 60% { transform: translateX(-6px); } 80% { transform: translateX(4px); } }
-.b-pop { animation: b-pop .5s cubic-bezier(.2,.9,.3,1.2) both; }
+/* Desaceleración suave (sin rebote): el check aparece y se asienta. */
+.b-pop { animation: b-pop .45s cubic-bezier(.22, 1, .36, 1) both; }
 .b-ring { animation: b-ring 1.6s ease-out .2s infinite; }
 .b-rise { animation: b-rise .45s ease-out both; }
 .b-ticket { animation: b-ticket .6s cubic-bezier(.16,.9,.25,1) .25s both; }
@@ -98,6 +123,8 @@ body {
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+  /* Las rueditas de carga siguen girando, más lento: congeladas, parecería que la app se colgó. */
+  .animate-spin { animation-duration: 2.4s !important; animation-iteration-count: infinite !important; }
 }
 .check-draw {
   stroke-dasharray: 24;

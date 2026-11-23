@@ -86,7 +86,7 @@ export function CardArt({
       onClick={onClick}
       className={`relative flex aspect-[1.586] w-full ${width} flex-col justify-between overflow-hidden text-left text-white shadow-lift transition-colors ${
         small ? 'rounded-xl p-3' : 'rounded-[20px] p-5'
-      } ${frozen ? 'bg-[#5B6577]' : 'bg-hero-deep'} ${onClick ? 'b-press cursor-pointer' : ''}`}
+      } ${frozen ? 'bg-frozen' : 'bg-hero-deep'} ${onClick ? 'b-press cursor-pointer' : ''}`}
     >
       <svg aria-hidden className="pointer-events-none absolute -right-20 -top-24" width="300" height="300" viewBox="0 0 300 300" fill="none">
         <g stroke="#FFFFFF" strokeOpacity="0.08">

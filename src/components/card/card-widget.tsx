@@ -51,7 +51,7 @@ export function CardWidget({ refreshKey }: { refreshKey: number }) {
         aria-label={`Open your card ending in ${card.last4}`}
         // Como el lienzo: 330×206 centrada en el celular, azul oscuro (gris si está congelada).
         className={`b-press group relative mx-auto flex aspect-[330/206] w-full max-w-[330px] flex-col justify-between overflow-hidden rounded-[20px] px-[22px] py-5 text-white shadow-[0_24px_40px_-22px_rgba(3,10,28,0.6)] transition-transform hover:-translate-y-0.5 lg:aspect-auto lg:h-full lg:min-h-[206px] lg:max-w-none ${
-          card.frozen ? 'bg-[#5B6577]' : 'bg-hero-deep'
+          card.frozen ? 'bg-frozen' : 'bg-hero-deep'
         }`}
       >
         <svg aria-hidden className="pointer-events-none absolute -right-24 -top-28" width="340" height="340" viewBox="0 0 340 340" fill="none">
