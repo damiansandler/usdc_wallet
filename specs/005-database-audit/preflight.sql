@@ -63,8 +63,10 @@ SELECT kind, check_name, count, detail FROM (
   UNION ALL
   SELECT 'must_be_zero', 'withdrawals_amount_zero_or_overflow', count(*), string_agg(id::text, ', ')
   FROM withdrawals
-  WHERE data->>'amountUsdc' ~ '^[0-9]+(\.[0-9]{1,6})?$'
-    AND ((data->>'amountUsdc')::numeric <= 0 OR (data->>'amountUsdc')::numeric * 1000000 > 9223372036854775807)
+  -- CASE: the cast only runs on text that already matches the format (AND does not guarantee order).
+  WHERE CASE WHEN data->>'amountUsdc' ~ '^[0-9]+(\.[0-9]{1,6})?$'
+             THEN (data->>'amountUsdc')::numeric <= 0 OR (data->>'amountUsdc')::numeric * 1000000 > 9223372036854775807
+             ELSE false END
 
   -- Lifecycle invariants (spec 005, phase 1)
   UNION ALL
