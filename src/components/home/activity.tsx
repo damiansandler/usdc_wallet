@@ -164,7 +164,7 @@ export function ActivityView({ refreshKey }: { refreshKey: number }) {
 
   return (
     <>
-      <h1 className="text-[28px] font-semibold tracking-[-0.03em] text-ink lg:text-[30px]">Activity</h1>
+      <h1 className="text-[34px] font-semibold leading-[1.05] tracking-[-0.035em] text-ink lg:text-[30px] lg:tracking-[-0.03em]">Activity</h1>
       <div role="tablist" aria-label="Filter activity" className="flex gap-2">
         {FILTERS.map((f) => (
           <button
@@ -173,13 +173,14 @@ export function ActivityView({ refreshKey }: { refreshKey: number }) {
             role="tab"
             aria-selected={filter === f.id}
             onClick={() => setFilter(f.id)}
-            className={`h-11 rounded-full px-4 text-sm font-semibold transition-colors ${filter === f.id ? 'bg-ink text-white' : 'border border-line-strong bg-white text-ink hover:bg-surface'}`}
+            className={`h-11 rounded-full px-4 text-sm font-semibold transition-colors ${filter === f.id ? 'bg-ink text-white' : 'bg-surface text-ink hover:bg-line'}`}
           >
             {f.label}
           </button>
         ))}
       </div>
-      <section className="rounded-3xl border border-line bg-white px-5 py-2 lg:px-7">
+      {/* Celular: la lista va directo sobre el fondo blanco (lienzo); escritorio: en su tarjeta. */}
+      <section className="lg:rounded-3xl lg:border lg:border-line lg:bg-white lg:px-7 lg:py-2">
         {error && !items ? (
           <p className="py-4 text-sm text-danger">Could not load your activity. Try again.</p>
         ) : !items ? (
