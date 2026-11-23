@@ -204,7 +204,11 @@ export function AddFundsSheet({ onClose }: { onClose: () => void }) {
       </Button>
     );
 
-    const pattern = addPattern(p.status);
+    const notice = addNotice(p.notice);
+    // Un problema que no avanza solo (montos que no coinciden) usa el patrón de demora aunque la compra siga
+    // "en curso": la pantalla de espera diría "It keeps going".
+    const basePattern = addPattern(p.status);
+    const pattern = basePattern === 'waiting' && notice && !notice.progressing ? 'delayed' : basePattern;
 
     if (pattern === 'done') {
       return (
@@ -252,7 +256,6 @@ export function AddFundsSheet({ onClose }: { onClose: () => void }) {
     // Datos técnicos (id de Coinflow y el aviso del servidor, que puede traer jerga): plegados (regla 7).
     // Ya reembolsada o revertida, el aviso no se muestra: puede prometer un reintento que no va a pasar.
     const showNote = pattern !== 'cancelled' && !!p.notice;
-    const notice = addNotice(p.notice);
     const technical =
       p.coinflowPaymentId || showNote ? (
         <details className="rounded-3xl border border-line bg-white px-5 text-left">
