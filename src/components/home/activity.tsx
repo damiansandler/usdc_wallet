@@ -1,0 +1,313 @@
+'use client';
+
+import { useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
+import { useApi } from '@/lib/api';
+import { activityStatus, filterActivity, groupByDay, receiptFor, type ActivityFilter, type ActivityItem } from '@/lib/ui/activity';
+import { SheetFrame } from '../sheet';
+import { Button } from '../ui/button';
+import { AlertIcon, ChevronRightIcon, CopyIcon, DepositIcon, DownloadIcon, ExternalIcon, ListIcon, SendIcon } from '../ui/icons';
+import { StatusSteps, type Step } from '../ui/progress';
+import { useReceiptDownload } from '../ui/use-receipt';
+
+const EXPLORER = 'https://amoy.polygonscan.com';
+
+/** Montos con al menos 2 decimales ("1" → "1.00") sin perder centavos de USDC ("0.000001"). */
+const formatAmount = (v: string) => Number(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 6 });
+const timeOf = (ts: number) => new Date(ts).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+const dateTimeOf = (ts: number) => new Date(ts).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' });
+
+function timeAgo(ts: number) {
+  const s = Math.max(0, Math.round((Date.now() - ts) / 1000));
+  if (s < 60) return 'Just now';
+  const m = Math.round(s / 60);
+  if (m < 60) return `${m}m ago`;
+  const h = Math.round(m / 60);
+  if (h < 24) return `${h}h ago`;
+  return `${Math.round(h / 24)}d ago`;
+}
+
+/** Carga los movimientos; mientras haya alguno en curso se vuelve a pedir cada 4 s. */
+function useActivity(limit: number, refreshKey: number) {
+  const api = useApi();
+  const [items, setItems] = useState<ActivityItem[] | null>(null);
+  const [error, setError] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const load = () =>
+      api<{ items: ActivityItem[] }>(`/api/activity?limit=${limit}`)
+        .then((r) => {
+          if (cancelled) return;
+          setItems(r.items);
+          setError(false);
+          if (r.items.some((i) => i.status === 'pending' || i.status === 'processing')) timer = setTimeout(load, 4000);
+        })
+        .catch(() => !cancelled && setError(true));
+    load();
+    return () => {
+      cancelled = true;
+      if (timer) clearTimeout(timer);
+    };
+  }, [api, refreshKey, limit]);
+
+  return { items, error };
+}
+
+const titleOf = (it: ActivityItem) => it.title ?? (it.type === 'deposit' ? 'Money in' : 'Money out');
+
+function ItemIcon({ item }: { item: ActivityItem }) {
+  const st = activityStatus(item.status);
+  if (st.tone === 'danger')
+    return (
+      <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-danger-tint text-danger">
+        <AlertIcon className="w-5 h-5" strokeWidth={2.1} />
+      </span>
+    );
+  return item.type === 'deposit' ? (
+    <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-positive-tint text-positive">
+      <DepositIcon className="w-5 h-5" strokeWidth={2.1} />
+    </span>
+  ) : (
+    <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-surface text-ink">
+      <SendIcon className="w-5 h-5" strokeWidth={2.1} />
+    </span>
+  );
+}
+
+function Row({ item, when, onOpen }: { item: ActivityItem; when: string; onOpen: () => void }) {
+  const st = activityStatus(item.status);
+  const deposit = item.type === 'deposit';
+  return (
+    <li>
+      <button type="button" onClick={onOpen} className="-mx-2 flex w-[calc(100%+1rem)] items-center gap-3 rounded-2xl px-2 py-3 text-left transition-colors hover:bg-surface">
+        <ItemIcon item={item} />
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span className="truncate text-[15px] font-semibold text-ink">{titleOf(item)}</span>
+          <span className="truncate text-[13px] text-muted">{item.description}</span>
+        </span>
+        <span className="flex shrink-0 flex-col items-end">
+          <span className={`text-[15px] font-semibold tabular-nums ${st.tone === 'danger' ? 'text-muted line-through' : deposit ? 'text-positive' : 'text-ink'}`}>
+            {deposit ? '+' : '−'}${formatAmount(item.amountUsdc)}
+          </span>
+          {st.tone === 'done' ? (
+            <span className="text-[13px] text-muted">{when}</span>
+          ) : (
+            <span className={`flex items-center gap-1.5 text-[13px] font-semibold ${st.tone === 'danger' ? 'text-danger' : 'text-amber'}`}>
+              <span className={`h-1.5 w-1.5 rounded-full ${st.tone === 'danger' ? 'bg-danger' : 'b-pulse bg-amber'}`} />
+              {st.label}
+            </span>
+          )}
+        </span>
+      </button>
+    </li>
+  );
+}
+
+function Empty({ text }: { text: string }) {
+  return (
+    <div className="flex flex-col items-center py-10 text-center">
+      <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-surface text-muted">
+        <ListIcon className="w-5 h-5" />
+      </span>
+      <p className="mt-3 text-[15px] font-semibold text-ink">{text}</p>
+      <p className="mt-1 text-sm text-muted">Money you add, send or withdraw shows up here.</p>
+    </div>
+  );
+}
+
+/** Últimos movimientos en la Home. */
+export function RecentActivity({ refreshKey }: { refreshKey: number }) {
+  const { items, error } = useActivity(4, refreshKey);
+  const [open, setOpen] = useState<ActivityItem | null>(null);
+  return (
+    <section className="rounded-3xl border border-line bg-white px-5 pb-3 pt-5 lg:px-7 lg:pt-6">
+      <div className="flex items-center justify-between">
+        <h2 className="text-lg font-semibold tracking-[-0.02em] text-ink">Recent activity</h2>
+        <Link href="/transactions" className="inline-flex min-h-11 items-center gap-0.5 text-sm font-semibold text-hero">
+          View all
+          <ChevronRightIcon className="w-4 h-4" strokeWidth={2.2} />
+        </Link>
+      </div>
+      {error && !items ? (
+        <p className="py-4 text-sm text-danger">Could not load your activity. Try again.</p>
+      ) : !items ? (
+        <Skeleton rows={3} />
+      ) : items.length === 0 ? (
+        <Empty text="No activity yet" />
+      ) : (
+        <ul className="mt-1">
+          {items.map((it) => (
+            <Row key={it.id} item={it} when={timeAgo(it.createdAt)} onOpen={() => setOpen(it)} />
+          ))}
+        </ul>
+      )}
+      {open && <ActivityDetail item={open} onClose={() => setOpen(null)} />}
+    </section>
+  );
+}
+
+const FILTERS: { id: ActivityFilter; label: string }[] = [
+  { id: 'all', label: 'All' },
+  { id: 'in', label: 'Money in' },
+  { id: 'out', label: 'Money out' },
+];
+
+/** Vista Activity: filtros y movimientos agrupados por día. */
+export function ActivityView({ refreshKey }: { refreshKey: number }) {
+  const { items, error } = useActivity(50, refreshKey);
+  const [filter, setFilter] = useState<ActivityFilter>('all');
+  const [open, setOpen] = useState<ActivityItem | null>(null);
+  const groups = useMemo(() => (items ? groupByDay(filterActivity(items, filter)) : []), [items, filter]);
+
+  return (
+    <>
+      <h1 className="text-[28px] font-semibold tracking-[-0.03em] text-ink lg:text-[30px]">Activity</h1>
+      <div role="tablist" aria-label="Filter activity" className="flex gap-2">
+        {FILTERS.map((f) => (
+          <button
+            key={f.id}
+            type="button"
+            role="tab"
+            aria-selected={filter === f.id}
+            onClick={() => setFilter(f.id)}
+            className={`h-11 rounded-full px-4 text-sm font-semibold transition-colors ${filter === f.id ? 'bg-ink text-white' : 'border border-line-strong bg-white text-ink hover:bg-surface'}`}
+          >
+            {f.label}
+          </button>
+        ))}
+      </div>
+      <section className="rounded-3xl border border-line bg-white px-5 py-2 lg:px-7">
+        {error && !items ? (
+          <p className="py-4 text-sm text-danger">Could not load your activity. Try again.</p>
+        ) : !items ? (
+          <Skeleton rows={5} />
+        ) : groups.length === 0 ? (
+          <Empty text={filter === 'all' ? 'No activity yet' : 'Nothing here yet'} />
+        ) : (
+          groups.map((g) => (
+            <div key={g.key} className="py-2">
+              <h2 className="pt-2 text-[13px] font-semibold text-muted">{g.label}</h2>
+              <ul>
+                {g.items.map((it) => (
+                  <Row key={it.id} item={it} when={timeOf(it.createdAt)} onOpen={() => setOpen(it)} />
+                ))}
+              </ul>
+            </div>
+          ))
+        )}
+      </section>
+      {open && <ActivityDetail item={open} onClose={() => setOpen(null)} />}
+    </>
+  );
+}
+
+function Skeleton({ rows }: { rows: number }) {
+  return (
+    <ul aria-busy aria-label="Loading activity" className="mt-1">
+      {Array.from({ length: rows }, (_, i) => (
+        <li key={i} className="flex items-center gap-3 py-3">
+          <span className="h-11 w-11 rounded-2xl bg-surface b-shimmer" />
+          <span className="flex flex-1 flex-col gap-2">
+            <span className="h-3.5 w-32 rounded-full bg-surface b-shimmer" />
+            <span className="h-3 w-48 rounded-full bg-surface b-shimmer" />
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** Línea de tiempo simple a partir del estado (la API no guarda la hora de cada paso). */
+function timeline(item: ActivityItem): Step[] {
+  const st = activityStatus(item.status);
+  const first = item.type === 'deposit' ? 'Started' : 'Submitted';
+  if (st.tone === 'danger') return [{ label: first, state: 'done' }, { label: 'Failed', state: 'failed' }];
+  if (st.tone === 'pending') return [{ label: first, state: 'done' }, { label: st.label, state: 'active' }, { label: 'Completed', state: 'todo' }];
+  return [{ label: first, state: 'done' }, { label: 'On the network', state: 'done' }, { label: st.label, state: 'done' }];
+}
+
+/** Detalle de un movimiento: monto, estado, línea de tiempo, datos técnicos y comprobante. */
+export function ActivityDetail({ item, onClose }: { item: ActivityItem; onClose: () => void }) {
+  const st = activityStatus(item.status);
+  const receipt = receiptFor(item);
+  const { download, downloading, error } = useReceiptDownload();
+  const [copied, setCopied] = useState(false);
+  const deposit = item.type === 'deposit';
+  const pill = st.tone === 'danger' ? 'bg-danger-tint text-danger' : st.tone === 'pending' ? 'bg-amber-tint text-amber' : 'bg-positive-tint text-positive';
+
+  return (
+    <SheetFrame
+      title={titleOf(item)}
+      onClose={onClose}
+      footer={
+        receipt ? (
+          <div className="flex flex-col gap-1.5">
+            <Button variant="secondary" busy={downloading} onClick={() => download(receipt.url, receipt.filename)} className="w-full">
+              {!downloading && <DownloadIcon className="w-[18px] h-[18px]" />}
+              {downloading ? 'Preparing receipt…' : 'Download receipt'}
+            </Button>
+            {error && <p className="text-center text-[13px] text-danger">{error}</p>}
+          </div>
+        ) : undefined
+      }
+    >
+      <div className="flex flex-col items-center text-center">
+        <ItemIcon item={item} />
+        <p className={`mt-4 text-[44px] font-semibold leading-none tracking-[-0.05em] tabular-nums ${st.tone === 'danger' ? 'text-muted' : 'text-ink'}`}>
+          {deposit ? '+' : '−'}${formatAmount(item.amountUsdc)}
+        </p>
+        <p className="mt-2 text-sm font-semibold text-hero">USDC</p>
+        <span className={`mt-3 rounded-full px-3 py-1 text-[13px] font-semibold ${pill}`}>{st.label}</span>
+        {st.tone === 'danger' && item.type === 'transfer' && !item.txHash && <p className="mt-3 text-sm text-muted">No money left your wallet.</p>}
+      </div>
+
+      <div className="mt-8">
+        <StatusSteps steps={timeline(item)} tone="light" />
+      </div>
+
+      <dl className="mt-6 divide-y divide-line rounded-3xl border border-line bg-white px-5">
+        <Detail label="Details" value={item.description} />
+        <Detail label="Date" value={dateTimeOf(item.createdAt)} />
+        <Detail label="Reference" value={item.id.split('_').slice(1).join('_').slice(0, 8).toUpperCase() || item.id} mono />
+        {item.txHash && (
+          <div className="flex items-center justify-between gap-4 py-3.5">
+            <dt className="text-sm text-muted">Transaction</dt>
+            <dd className="flex items-center gap-1">
+              <a href={`${EXPLORER}/tx/${item.txHash}`} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center gap-1 font-mono text-sm font-semibold text-hero">
+                {item.txHash.slice(0, 6)}…{item.txHash.slice(-4)}
+                <ExternalIcon className="w-3.5 h-3.5" />
+              </a>
+              <button
+                type="button"
+                aria-label="Copy transaction hash"
+                onClick={async () => {
+                  try {
+                    await navigator.clipboard.writeText(item.txHash!);
+                    setCopied(true);
+                    setTimeout(() => setCopied(false), 1500);
+                  } catch {
+                    /* sin portapapeles: no es un error para el usuario */
+                  }
+                }}
+                className="flex h-11 w-11 items-center justify-center rounded-full text-muted hover:bg-surface hover:text-ink"
+              >
+                {copied ? <span className="text-xs font-semibold text-positive">Copied</span> : <CopyIcon className="w-4 h-4" />}
+              </button>
+            </dd>
+          </div>
+        )}
+      </dl>
+    </SheetFrame>
+  );
+}
+
+function Detail({ label, value, mono }: { label: string; value: string; mono?: boolean }) {
+  return (
+    <div className="flex items-start justify-between gap-6 py-3.5">
+      <dt className="shrink-0 text-sm text-muted">{label}</dt>
+      <dd className={`text-right text-sm font-semibold text-ink ${mono ? 'font-mono' : ''}`}>{value}</dd>
+    </div>
+  );
+}

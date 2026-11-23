@@ -44,7 +44,7 @@ Covers criteria 2, 5.
    column with the sidebar visible (production structure). Same props.
 2. `src/components/modal.tsx`: centered dialog, B radius/shadow.
 
-## T3 · Home, shell, account menu, Receive, activity wording ⬜
+## T3 · Home, shell, account menu, Receive, activity wording ✅ (visual check pending sign-in)
 Covers criteria 2, 3, 8.
 1. `src/server/activity.ts`: display text only — status `sent_sandbox` shown as "Sent", drop the
    " · testnet" suffix (test first in a new `tests/activity.wording.test.ts`).

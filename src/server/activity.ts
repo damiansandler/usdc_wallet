@@ -16,7 +16,7 @@ import { transferDeps } from './transfers/deps';
 import { cardActivityFor } from './cards/activity';
 import { logEvent } from './logs';
 import { mxWithdrawalDeps } from './mx-withdrawals/deps';
-import { ASSUMED_PAID_TESTNET, listUserMxWithdrawals } from './mx-withdrawals/flow';
+import { listUserMxWithdrawals } from './mx-withdrawals/flow';
 import type { MxWithdrawal } from './mx-withdrawals/store';
 
 /**
@@ -66,6 +66,14 @@ function mxStatus(w: MxWithdrawal): ActivityItem['status'] {
 }
 
 const MX_NOTE: Partial<Record<MxWithdrawal['status'], string>> = { on_hold: ' · in review', refunded: ' · refunded' };
+
+/**
+ * Texto de un retiro a México en la actividad. Sin avisos de testnet (spec 006): cuando staging se
+ * da por pagado, el estado ya dice "Delivered" y el resto es igual que en producción.
+ */
+export function mxActivityDescription(w: Pick<MxWithdrawal, 'cardLast4' | 'status' | 'providerStatus'>): string {
+  return `Withdrawal · Mexico${w.cardLast4 ? ` · card •••• ${w.cardLast4}` : ''}${MX_NOTE[w.status] ?? ''}`;
+}
 
 function withdrawalStatus(w: Withdrawal): ActivityItem['status'] {
   if (w.status === 'completed') return w.sandbox ? 'sent_sandbox' : 'delivered';
@@ -128,7 +136,7 @@ export async function activityFor(user: SessionUser, limit: number): Promise<Act
           type: 'transfer',
           amountUsdc: fmtUsdc(w.amount),
           status: mxStatus(w),
-          description: `Withdrawal · Mexico${w.cardLast4 ? ` · card •••• ${w.cardLast4}` : ''}${MX_NOTE[w.status] ?? ''}${w.providerStatus === ASSUMED_PAID_TESTNET ? ' · testnet' : ''}`,
+          description: mxActivityDescription(w),
           txHash: w.depositTxHash,
           createdAt: w.createdAt,
         });

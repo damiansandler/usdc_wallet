@@ -1,30 +1,34 @@
 'use client';
 
+import { CoinsIcon } from '../ui/icons';
+
 /**
- * Recuadro "Borrow" en Home, al lado de la tarjeta. Por ahora solo se muestra: no hay préstamos en la
- * app, así que no es clickeable y los montos están en cero (pedido del PM, maqueta de la idea).
+ * Recuadro "Borrow" en la Home. Por ahora solo se muestra: no hay préstamos en la app, así que no es
+ * clickeable y los montos están en cero (pedido del PM, maqueta de la idea).
  */
 export function BorrowWidget() {
   return (
-    <section aria-label="Borrow (coming soon)" className="rounded-3xl border border-slate-200/80 bg-white p-6 flex flex-col justify-between min-h-[196px] cursor-default select-none">
-      <div className="flex items-start justify-between">
-        <p className="text-xl font-semibold tracking-tight text-slate-900 tabular-nums">Borrow at 1.27%</p>
-        <svg className="h-6 w-6 text-emerald-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-          <path d="M21 12a9 9 0 1 1-4.2-7.6" />
-          <path d="m8.5 12 2.5 2.5L20 6" />
-        </svg>
+    <section aria-label="Borrow, coming soon" className="flex cursor-default select-none flex-col gap-4 rounded-3xl border border-line bg-white p-5 lg:h-full lg:justify-between">
+      <div className="flex items-center gap-3">
+        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-tint text-hero">
+          <CoinsIcon className="w-5 h-5" />
+        </span>
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span className="text-[17px] font-semibold tracking-[-0.02em] text-ink">Borrow</span>
+          <span className="text-sm text-muted">Against your USDC · coming soon</span>
+        </span>
+        <span className="rounded-full bg-tint px-2.5 py-1 text-xs font-bold text-hero tabular-nums">1.27% APR</span>
       </div>
-      <div>
-        <p className="text-sm font-medium text-slate-500">Available to borrow</p>
-        <p className="text-3xl font-semibold tracking-tight text-slate-900 tabular-nums">$0.00</p>
-      </div>
-      <div>
-        <div className="h-2 rounded-full bg-slate-100" />
-        <div className="mt-3 flex items-center justify-between text-sm text-slate-500">
-          <span>Currently borrowed</span>
-          <span className="tabular-nums">$0.00</span>
+      <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-2xl bg-line">
+        <div className="bg-surface px-4 py-3">
+          <dt className="text-[13px] text-muted">Available</dt>
+          <dd className="mt-0.5 text-xl font-semibold tracking-[-0.03em] text-ink tabular-nums">$0.00</dd>
         </div>
-      </div>
+        <div className="bg-surface px-4 py-3">
+          <dt className="text-[13px] text-muted">Borrowed</dt>
+          <dd className="mt-0.5 text-xl font-semibold tracking-[-0.03em] text-ink tabular-nums">$0.00</dd>
+        </div>
+      </dl>
     </section>
   );
 }
