@@ -10,3 +10,23 @@
 - Ruling: the database URL is passed to `psql`/`pg_dump` as an argument, so while they run (seconds) another user of the same Mac could see it with `ps` — it is never printed, written to a file or kept in shell history; splitting it into `PGPASSWORD` would mean parsing URLs in bash 3.2, more fragile than the risk on a single-user Mac — cost if wrong: low on the PM's own Mac; revisit for shared machines.
 - Ruling: "points to this Mac" is decided by asking the server how we reached it (`inet_server_addr()`: unix socket or loopback), plus a text filter before connecting — a text filter alone can't cover every way to write a local URL — cost if wrong: low (the backup only reads).
 - Ruling: `RESTORE_DB` (test-only) accepts `offramp_restore_check` or `offramp_restore_check_<digits>`, and the script tests use per-process database names — two test runs at once (the refuter and the Stop hook) dropped each other's fixed databases and made a case fail; the script still can never touch any other database — cost if wrong: none.
+
+## Phase 0 run on Railway (2026-11-23, done by the build session at the PM's request)
+- **Pre-flight on Railway** (read-only query in the Postgres service's *Data* tab): all 14 `must_be_zero` checks = 0.
+  Info: Postgres **18.6**; current user can create roles: **yes**; last migration `007_mx_withdrawals.sql` (8 applied);
+  rows: drips 1, purchases 8, withdrawals 0, mx_withdrawals 6, transfers 3, card_accounts 2, card_payments 1,
+  coinflow_webhook_events 12, settings 0, sim_mural_kv 0; withdrawals stuck in `quoted`: 0.
+- **Railway facts:** plan is **Trial**; native backups need Pro (the *Backups* tab only lists existing ones; none exist).
+  The database has **no public URL** (`DATABASE_URL` is `*.railway.internal`; no TCP proxy), so `scripts/db-backup.sh`
+  can't reach it from the Mac, and the Mac's `pg_dump` 17 is older than the server's 18.
+- Ruling (PM approved "Sí, exportalos"): back up by exporting every table as JSON through a read-only query in the *Data*
+  tab instead of `pg_dump` — no public access opened, nothing installed; the schema is already in `db/migrations/`, and
+  migration `008` adds constraints/columns without changing data — cost if wrong: a restore needs the JSON loader below
+  instead of `pg_restore`.
+- **Backup:** `~/Backups/offramp/railway-20261123-pre008.json` (27,081 bytes, mode 600, folder 700),
+  SHA-256 `315cc58a34b1ff1a2f035fea90f85205fb8673c4bfa9144000daaa21e0b522af` — identical to the hash computed in the browser
+  on the Railway export. Contains user emails: keep private, delete after phase 1 is validated.
+- **Restore check:** loaded into a scratch `offramp_restore_check` (migrations 001–007 + `json_populate_recordset` per table):
+  row counts equal for all 11 tables and every row identical to the backup (compared as JSON in UTC); pre-flight on the
+  restored copy: 0 on all 14 checks. Scratch database dropped.
+- Phase 0 criteria 3, 4 and 5: met (criterion 4 with the JSON backup instead of a dump, per the ruling above).

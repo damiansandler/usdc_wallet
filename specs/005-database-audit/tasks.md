@@ -42,7 +42,7 @@ Covers: phase 0 criterion 2b.
    on Railway and where to paste its result.
 2. Add it to `docs/runbooks/README.md`.
 
-## T4 — Railway run (PM) ⚠️ — waiting for the PM; not doable by the build
+## T4 — Railway run ✅ — done 2026-11-23 (see decisions.md)
 Covers: phase 0 criteria 3, 4, 5. Needs the PM with Railway access: run the pre-flight, run the
 backup and restore check, record the results and Railway facts in `decisions.md`. Marked ⚠️ until done.
 
@@ -51,4 +51,4 @@ backup and restore check, record the results and Railway facts in `decisions.md`
 - T2: `tests/db-backup-scripts.test.ts` (8 tests); refuter approved after one round of fixes.
 - T3: runbook linked from `docs/runbooks/README.md`.
 - Full suite 349 passed / 2 skipped (live), `tsc`, `eslint src tests` and `next build` green.
-- T4 pending: phase 0 criteria 3, 4 and 5 need the PM's Railway run.
+- T4 done 2026-11-23: pre-flight all 0 on Railway; JSON backup verified (hash + full row-by-row restore).

@@ -73,6 +73,15 @@ Common errors:
 **Optional, Railway's own backup:** Postgres service → *Backups* → create a manual backup, if your
 plan shows that tab (*not verified for this project*). It doesn't replace the dump above.
 
+### 3b. If the database has no public URL (or `pg_dump` is too old): JSON export
+Used on 2026-11-23 (Trial plan, no public URL, server on Postgres 18). In the Postgres service's *Data* tab, run a
+read-only query that returns every table as one JSON document (`json_build_object` of `json_agg` per table; the
+query used is in `specs/005-database-audit/decisions.md`'s history), save the result to
+`~/Backups/offramp/railway-<date>-<label>.json` (`chmod 600`) and check its SHA-256 against the one computed in the
+browser. To restore it: create a database, run the migrations up to the same version, then for each table
+`INSERT INTO <table> SELECT * FROM json_populate_recordset(null::<table>, <json>->'tables'->'<table>')` in one
+transaction, and compare row counts.
+
 ## 4. Check the backup restores
 ```bash
 bash scripts/db-restore-check.sh ~/Backups/offramp/railway-<date>-pre008.dump
