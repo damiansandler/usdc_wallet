@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { ApiError, useApi } from '@/lib/api';
+import { addNotice } from '@/lib/ui/add';
 import { addPattern, addSteps } from '@/lib/ui/steps';
 import { SheetFrame } from './sheet';
 import { Button } from './ui/button';
@@ -249,8 +250,11 @@ export function AddFundsSheet({ onClose }: { onClose: () => void }) {
     }
 
     // Datos técnicos (id de Coinflow y el aviso del servidor, que puede traer jerga): plegados (regla 7).
+    // Ya reembolsada o revertida, el aviso no se muestra: puede prometer un reintento que no va a pasar.
+    const showNote = pattern !== 'cancelled' && !!p.notice;
+    const notice = addNotice(p.notice);
     const technical =
-      p.coinflowPaymentId || p.notice ? (
+      p.coinflowPaymentId || showNote ? (
         <details className="rounded-3xl border border-line bg-white px-5 text-left">
           <summary className="flex min-h-12 cursor-pointer list-none items-center text-sm font-semibold text-ink">Technical details</summary>
           <dl className="border-t border-line text-sm">
@@ -260,7 +264,7 @@ export function AddFundsSheet({ onClose }: { onClose: () => void }) {
                 <dd className="truncate font-mono font-semibold text-ink">{p.coinflowPaymentId}</dd>
               </div>
             )}
-            {p.notice && (
+            {showNote && (
               <div className="flex items-start justify-between gap-4 py-3">
                 <dt className="shrink-0 text-muted">Status note</dt>
                 <dd className="text-right text-body">{p.notice}</dd>
@@ -274,12 +278,11 @@ export function AddFundsSheet({ onClose }: { onClose: () => void }) {
       const refunded = p.status === 'refunded';
       return (
         <SheetFrame title="Add money" onClose={onClose} mobileTitle="none">
-          {/* Sin el aviso del servidor: puede prometer un reintento que, ya reembolsada, no va a pasar. */}
           <NoticeScreen
             kind="cancelled"
             title={refunded ? 'Payment refunded' : 'Payment reversed by your bank'}
             body={refunded ? 'The card payment was refunded to your card.' : 'Your bank disputed the card payment and reversed it.'}
-            details={p.coinflowPaymentId ? technical : undefined}
+            details={technical}
             actions={homeAction}
           />
         </SheetFrame>
@@ -294,10 +297,16 @@ export function AddFundsSheet({ onClose }: { onClose: () => void }) {
             kind="delayed"
             title={review ? 'Your payment is in review' : 'Taking longer than usual'}
             body={
-              <>
-                {review ? "Coinflow is reviewing the payment. We'll let you know when it's done." : "The USDC haven't reached your wallet yet. We're still checking."} You can
-                close this; it keeps going and shows in Activity.
-              </>
+              review ? (
+                "Coinflow is reviewing the payment. We'll let you know when it's done. You can close this; it keeps going and shows in Activity."
+              ) : notice && !notice.progressing ? (
+                // Un problema que no avanza solo: no se promete que "sigue".
+                notice.line
+              ) : (
+                <>
+                  The USDC haven&apos;t reached your wallet yet. {notice?.line ?? "We're still checking."} You can close this; it keeps going and shows in Activity.
+                </>
+              )
             }
             details={
               <div className="flex flex-col gap-3">
@@ -315,8 +324,8 @@ export function AddFundsSheet({ onClose }: { onClose: () => void }) {
       <SheetFrame title="Add money" onClose={onClose} hero>
         <WaitingScreen
           title={`Adding $${usd(p.amountUsdc)}`}
-          // Un aviso del servidor mientras sigue en curso ("Retrying…") se muestra acá, como antes del rediseño.
-          subtitle={p.notice ?? "Your payment is processing. Please don't pay again."}
+          // Un aviso del servidor mientras sigue en curso ("Retrying…") se dice en palabras simples.
+          subtitle={notice?.line ?? "Your payment is processing. Please don't pay again."}
           steps={steps}
           onClose={onClose}
         />
