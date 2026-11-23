@@ -52,3 +52,42 @@ backup and restore check, record the results and Railway facts in `decisions.md`
 - T3: runbook linked from `docs/runbooks/README.md`.
 - Full suite 349 passed / 2 skipped (live), `tsc`, `eslint src tests` and `next build` green.
 - T4 done 2026-11-23: pre-flight all 0 on Railway; JSON backup verified (hash + full row-by-row restore).
+
+---
+
+# Tasks — spec 005, phase 1 (approved 2026-11-23)
+
+Scope: migration `008_integrity_guards.sql`, test fakes, tests. Local only: `008` is not applied to Railway and
+nothing is deployed until the PM approves the results.
+
+## T5 — Integrity and amount tests, written first ⬜
+Covers: phase 1 criteria 1–4 (spec §1.1–1.3) and the `NULL`/missing-key table.
+1. `tests/db.integrity.test.ts` (runs against `offramp_test`, own ids/hashes so it doesn't clash with other files):
+   unique hashes and payout ids; `withdrawals` status known / matches `data`; `NULL`, missing and non-string
+   `status`/`amountUsdc`; the four lifecycle invariants (violating update rejected, legitimate path accepted,
+   incl. `card_payments` `approved → not_collected` with no hash); negative MXN amounts rejected, `NULL` accepted;
+   generated columns follow `updateWithdrawal` merges.
+2. `tests/db.amounts.test.ts`: the amount table of spec §1.4 through real `withdrawals` inserts, plus 200 random
+   valid amounts compared with `usdcToOnchainUnits()`.
+3. Run them before the migration exists: they must fail for the right reason (no constraint / no column).
+
+## T6 — Migration `008_integrity_guards.sql` and unique test fakes ⬜
+Covers: phase 1 criteria 1–4 and 6; spec §1.4.
+1. `db/migrations/008_integrity_guards.sql` exactly as spec §1.1–1.3 (NULL-safe `coalesce(…, false)` checks,
+   `amount_usdc_units … STORED NOT NULL`).
+2. Run the full suite; every failure caused by fakes reusing hashes or payout ids is fixed in the fake (unique
+   values), never by loosening an assertion. Files expected: `tests/purchases.flow.test.ts` fake chain,
+   `tests/transfers.flow.test.ts`, `tests/transfers.http.test.ts` fixtures.
+3. Full suite green.
+
+## T7 — Existing data kept, rollback documented and tested ⬜
+Covers: phase 1 criteria 5 and 8.
+1. `tests/db.migration-008.test.ts`: in a scratch database migrated to `007`, insert one row per table (including
+   a Colombia cash-out), apply `008`, check every row is unchanged and the generated columns are computed; then
+   run `specs/005-database-audit/rollback-008.sql` and check every object `008` added is gone and the data is intact.
+2. `specs/005-database-audit/rollback-008.sql`: drops what `008` adds (not a migration file, so it never runs by itself).
+
+## T8 — Rehearsal with the real Railway data (local) ⬜
+Covers: phase 1 criterion 7 (the Railway pre-flight already ran in phase 0).
+Load the phase 0 JSON backup into a scratch database at `007`, apply `008`, confirm it succeeds and every row is
+kept. Recorded in `decisions.md`; the scratch database is dropped. Nothing touches Railway.
