@@ -44,7 +44,7 @@ export function AccountMenu({
 
   const onHero = tone === 'onHero';
   const role = isAdmin ? 'Admin · Treasury' : 'Personal';
-  const item = 'flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-left text-[15px] font-medium transition-colors';
+  const item = 'flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-left text-copy font-medium transition-colors';
 
   return (
     <div className="relative" ref={ref}>
@@ -60,8 +60,8 @@ export function AccountMenu({
       >
         <span className={`flex h-9 w-9 items-center justify-center rounded-full text-xs font-bold tracking-wide ${onHero ? 'bg-white text-hero' : 'bg-hero text-white'}`}>{initials(email)}</span>
         <span className="hidden flex-col items-start leading-tight sm:flex">
-          <span className={`text-[11px] font-medium ${onHero ? 'text-white' : 'text-muted'}`}>{role}</span>
-          <span className="max-w-[180px] truncate text-[13px] font-semibold">{email}</span>
+          <span className={`text-xs font-medium ${onHero ? 'text-white' : 'text-muted'}`}>{role}</span>
+          <span className="max-w-[180px] truncate text-meta font-semibold">{email}</span>
         </span>
         <ChevronDownIcon className={`w-4 h-4 transition-transform duration-200 ${open ? 'rotate-180' : ''}`} strokeWidth={2.2} />
       </button>
@@ -71,8 +71,8 @@ export function AccountMenu({
           <div className="flex items-center gap-3 px-3 pb-3 pt-2.5">
             <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-hero text-xs font-bold text-white">{initials(email)}</span>
             <span className="flex min-w-0 flex-col">
-              <span className="truncate text-[15px] font-semibold">{email}</span>
-              <span className="mt-0.5 w-fit rounded-full bg-tint px-2 py-0.5 text-[11px] font-bold text-hero">{isAdmin ? 'Admin' : 'Personal'}</span>
+              <span className="truncate text-copy font-semibold">{email}</span>
+              <span className="mt-0.5 w-fit rounded-full bg-tint px-2 py-0.5 text-xs font-bold text-hero">{isAdmin ? 'Admin' : 'Personal'}</span>
             </span>
           </div>
           <div className="mx-2 h-px bg-line" />

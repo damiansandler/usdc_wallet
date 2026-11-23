@@ -68,7 +68,7 @@ export function ReceiveSheet({
             )}
           </div>
 
-          <p className="mt-[22px] text-[13px] font-medium text-muted">Your USDC address</p>
+          <p className="mt-[22px] text-meta font-medium text-muted">Your USDC address</p>
           <p className="mt-1.5 max-w-[250px] text-center text-base font-semibold leading-[1.45] tracking-[0.02em] tabular-nums text-ink [word-spacing:4px] break-words">
             0x{groupAddress(address)}
           </p>
@@ -96,7 +96,7 @@ export function ReceiveSheet({
           </div>
         </section>
 
-        <p className="mx-6 mt-4 max-w-sm text-center text-[13px] leading-[1.45] text-muted">Only send USDC on the Polygon network. Other coins or networks can&apos;t be recovered.</p>
+        <p className="mx-6 mt-4 max-w-sm text-center text-meta leading-[1.45] text-muted">Only send USDC on the Polygon network. Other coins or networks can&apos;t be recovered.</p>
 
         {/* Regla 7 del spec: lo técnico (el explorador de la red) va dentro de "Technical details". */}
         <details className="mt-3 w-full max-w-sm text-center">
@@ -117,7 +117,7 @@ export function ReceiveSheet({
         <div className="mt-6 flex flex-col gap-3">
           {faucet}
           {isAdmin && (
-            <Link href="/admin" className="flex min-h-14 items-center justify-between rounded-2xl border border-line-strong bg-white px-4 text-[15px] font-semibold text-ink hover:bg-surface">
+            <Link href="/admin" className="flex min-h-14 items-center justify-between rounded-2xl border border-line-strong bg-white px-4 text-copy font-semibold text-ink hover:bg-surface">
               <span className="flex items-center gap-3">
                 <ShieldIcon className="w-5 h-5 text-muted" />
                 Treasury admin
@@ -240,8 +240,8 @@ export function FaucetRow({
         </span>
         <div className="min-w-0 flex-1">
           {/* Texto del lienzo aprobado por el PM ("Get test USDC"); no es un aviso de sandbox. */}
-          <p className="text-[15px] font-semibold text-ink">Get test USDC</p>
-          <p aria-live="polite" className={`text-[13px] leading-snug ${progress ? progress.tone : error || message ? 'text-danger' : 'text-muted'}`}>
+          <p className="text-copy font-semibold text-ink">Get test USDC</p>
+          <p aria-live="polite" className={`text-meta leading-snug ${progress ? progress.tone : error || message ? 'text-danger' : 'text-muted'}`}>
             {progress?.text ?? message ?? hint}
           </p>
         </div>
@@ -254,7 +254,7 @@ export function FaucetRow({
           href={`${EXPLORER}/tx/${txHash}`}
           target="_blank"
           rel="noopener noreferrer"
-          className="mt-3 flex min-h-11 items-center justify-between border-t border-line pt-3 text-[13px] font-medium text-muted hover:text-ink"
+          className="mt-3 flex min-h-11 items-center justify-between border-t border-line pt-3 text-meta font-medium text-muted hover:text-ink"
         >
           <span>{phase.kind === 'done' ? 'Last transfer' : 'View transaction'}</span>
           <span className="inline-flex items-center gap-1 font-mono">

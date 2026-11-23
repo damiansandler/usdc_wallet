@@ -30,10 +30,10 @@ function StepHead({ n, title, sub }: { n?: number; title: string; sub?: string }
       {n && (
         <>
           <ProgressBar current={n} total={3} />
-          <p className="mt-4 text-[13px] font-semibold text-hero">Step {n} of 3</p>
+          <p className="mt-4 text-meta font-semibold text-hero">Step {n} of 3</p>
         </>
       )}
-      <h2 className="mt-1.5 text-[28px] font-semibold leading-tight tracking-[-0.03em] text-ink text-balance">{title}</h2>
+      <h2 className="mt-1.5 text-heading font-semibold leading-tight tracking-[-0.03em] text-ink text-balance">{title}</h2>
       {sub && <p className="mt-2 text-base leading-relaxed text-muted text-pretty">{sub}</p>}
     </div>
   );
@@ -163,7 +163,7 @@ export function GetCardFlow({ initial, onActive }: { initial: CardState; onActiv
             <CardArt size="md" />
           </div>
           <div className="text-center">
-            <h1 className="text-[30px] font-semibold leading-tight tracking-[-0.035em] text-ink">Your card, in a few minutes</h1>
+            <h1 className="text-heading font-semibold leading-tight tracking-[-0.035em] text-ink">Your card, in a few minutes</h1>
             <p className="mt-2 text-base text-muted">A virtual Mastercard that spends straight from your balance.</p>
           </div>
           <div className="grid grid-cols-2 rounded-2xl bg-surface p-1 text-sm font-semibold" role="radiogroup" aria-label="Card type">
@@ -180,8 +180,8 @@ export function GetCardFlow({ initial, onActive }: { initial: CardState; onActiv
               ['Add your details', 'phone and a nickname'],
               ['Set your PIN', 'and start spending'],
             ].map(([t, d], i) => (
-              <li key={t} className="flex items-center gap-3 text-[15px]">
-                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-tint text-[13px] font-bold text-hero">{i + 1}</span>
+              <li key={t} className="flex items-center gap-3 text-copy">
+                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-tint text-meta font-bold text-hero">{i + 1}</span>
                 <span>
                   <span className="font-semibold text-ink">{t}</span> <span className="text-muted">· {d}</span>
                 </span>
@@ -193,7 +193,7 @@ export function GetCardFlow({ initial, onActive }: { initial: CardState; onActiv
             <Button onClick={start} busy={busy} className="w-full">
               {busy ? 'Waiting for your signature…' : 'Get your card'}
             </Button>
-            <p className="text-center text-[13px] text-muted">You&apos;ll confirm with your wallet. Nothing moves, no fee.</p>
+            <p className="text-center text-meta text-muted">You&apos;ll confirm with your wallet. Nothing moves, no fee.</p>
           </div>
         </>
       )}
@@ -202,10 +202,10 @@ export function GetCardFlow({ initial, onActive }: { initial: CardState; onActiv
         <>
           <StepHead n={1} title="Verify your identity" sub="The card issuer asks for this once. It happens on Immersve's secure screen, so we never see your document." />
           <ul className="flex flex-col gap-2.5">
-            <li className="flex items-center gap-3 rounded-2xl bg-surface px-4 py-3 text-[15px] text-ink">
+            <li className="flex items-center gap-3 rounded-2xl bg-surface px-4 py-3 text-copy text-ink">
               <IdCardIcon className="w-5 h-5 text-hero" />A photo of your ID, front and back
             </li>
-            <li className="flex items-center gap-3 rounded-2xl bg-surface px-4 py-3 text-[15px] text-ink">
+            <li className="flex items-center gap-3 rounded-2xl bg-surface px-4 py-3 text-copy text-ink">
               <FaceScanIcon className="w-5 h-5 text-hero" />A quick face scan
             </li>
           </ul>
@@ -216,11 +216,11 @@ export function GetCardFlow({ initial, onActive }: { initial: CardState; onActiv
               {/* eslint-disable-next-line @next/next/no-img-element -- QR generado en el navegador (data URL) */}
               <img src={qr.image} alt="QR code to verify your identity on your phone" className="h-32 w-32 shrink-0" />
               <span className="flex flex-col gap-1">
-                <span className="flex items-center gap-2 text-[15px] font-semibold text-ink">
+                <span className="flex items-center gap-2 text-copy font-semibold text-ink">
                   <PhoneIcon className="w-[18px] h-[18px] text-hero" />
                   On a computer? Continue on your phone
                 </span>
-                <span className="text-[13px] leading-relaxed text-muted">Scan with your phone&apos;s camera to do the ID photo and face scan there. The link lasts 5 minutes.</span>
+                <span className="text-meta leading-relaxed text-muted">Scan with your phone&apos;s camera to do the ID photo and face scan there. The link lasts 5 minutes.</span>
               </span>
             </div>
           )}
@@ -231,7 +231,7 @@ export function GetCardFlow({ initial, onActive }: { initial: CardState; onActiv
                 target="_blank"
                 rel="noopener noreferrer"
                 onClick={afterOpen}
-                className="b-press inline-flex h-14 items-center justify-center gap-2 rounded-full bg-hero px-6 text-[17px] font-semibold text-white hover:bg-hero-deep"
+                className="b-press inline-flex h-14 items-center justify-center gap-2 rounded-full bg-hero px-6 text-lead font-semibold text-white hover:bg-hero-deep"
               >
                 {error ? 'Try again' : 'Verify identity'}
                 <ExternalIcon className="w-4 h-4" />
@@ -254,7 +254,7 @@ export function GetCardFlow({ initial, onActive }: { initial: CardState; onActiv
             <circle cx="32" cy="32" r="28" stroke="#EDF0F5" strokeWidth="5" />
             <path d="M32 4a28 28 0 0 1 28 28" stroke="#1B4E9B" strokeWidth="5" strokeLinecap="round" />
           </svg>
-          <h2 className="mt-7 text-[28px] font-semibold tracking-[-0.03em] text-ink">Checking your identity…</h2>
+          <h2 className="mt-7 text-heading font-semibold tracking-[-0.03em] text-ink">Checking your identity…</h2>
           <p className="mt-2 text-base text-muted">Usually a few seconds. You can leave; we&apos;ll check again when you come back.</p>
           <Button variant="secondary" size="md" onClick={() => setStep('verify')} className="mt-8 w-full">
             Back to verification
@@ -308,7 +308,7 @@ export function GetCardFlow({ initial, onActive }: { initial: CardState; onActiv
             header={
               <>
                 <ProgressBar current={3} total={3} />
-                <p className="mt-4 text-[13px] font-semibold text-hero">Step 3 of 3</p>
+                <p className="mt-4 text-meta font-semibold text-hero">Step 3 of 3</p>
               </>
             }
             mode="create"
@@ -331,7 +331,7 @@ export function GetCardFlow({ initial, onActive }: { initial: CardState; onActiv
           <div className="b-rise flex w-full justify-center">
             <CardArt card={state.card} size="md" />
           </div>
-          <h2 className="mt-8 text-[30px] font-semibold tracking-[-0.035em]">Your card is ready</h2>
+          <h2 className="mt-8 text-heading font-semibold tracking-[-0.035em]">Your card is ready</h2>
           <p className="mt-2 text-base text-white/85">
             It spends straight from your balance: <span className="font-semibold text-white">${formatMoney(state.availableUsdc)}</span> available.
           </p>

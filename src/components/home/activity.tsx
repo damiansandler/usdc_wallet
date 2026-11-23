@@ -82,13 +82,13 @@ function Row({ item, when, onOpen }: { item: ActivityItem; when: string; onOpen:
         <ItemIcon item={item} />
         {/* Como el lienzo: detalle y cuándo a la izquierda; monto y estado (con su punto) a la derecha. */}
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <span className="truncate text-[15px] font-semibold text-ink">{titleOf(item)}</span>
-          <span className="truncate text-[13px] text-muted">
+          <span className="truncate text-copy font-semibold text-ink">{titleOf(item)}</span>
+          <span className="truncate text-meta text-muted">
             {item.description} · {when}
           </span>
         </span>
         <span className="flex shrink-0 flex-col items-end gap-0.5">
-          <span className={`text-[15px] font-semibold tabular-nums ${st.tone === 'danger' ? 'text-muted line-through' : deposit ? 'text-positive' : 'text-ink'}`}>
+          <span className={`text-copy font-semibold tabular-nums ${st.tone === 'danger' ? 'text-muted line-through' : deposit ? 'text-positive' : 'text-ink'}`}>
             {deposit ? '+' : '−'}${formatAmount(item.amountUsdc)}
           </span>
           <span className={`flex items-center gap-1.5 text-xs font-medium ${st.tone === 'danger' ? 'text-danger' : st.tone === 'pending' ? 'text-hero' : 'text-positive'}`}>
@@ -107,7 +107,7 @@ function Empty({ text }: { text: string }) {
       <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-surface text-muted">
         <ListIcon className="w-5 h-5" />
       </span>
-      <p className="mt-3 text-[15px] font-semibold text-ink">{text}</p>
+      <p className="mt-3 text-copy font-semibold text-ink">{text}</p>
       <p className="mt-1 text-sm text-muted">Money you add, send or withdraw shows up here.</p>
     </div>
   );
@@ -164,7 +164,7 @@ export function ActivityView({ refreshKey }: { refreshKey: number }) {
 
   return (
     <>
-      <h1 className="text-[34px] font-semibold leading-[1.05] tracking-[-0.035em] text-ink lg:text-[30px] lg:tracking-[-0.03em]">Activity</h1>
+      <h1 className="text-page font-semibold leading-[1.05] tracking-[-0.035em] text-ink lg:text-heading lg:tracking-[-0.03em]">Activity</h1>
       <div role="tablist" aria-label="Filter activity" className="flex gap-2">
         {FILTERS.map((f) => (
           <button
@@ -190,7 +190,7 @@ export function ActivityView({ refreshKey }: { refreshKey: number }) {
         ) : (
           groups.map((g) => (
             <div key={g.key} className="py-2">
-              <h2 className="pt-2 text-[13px] font-semibold text-muted">{g.label}</h2>
+              <h2 className="pt-2 text-meta font-semibold text-muted">{g.label}</h2>
               <ul>
                 {g.items.map((it) => (
                   <Row key={it.id} item={it} when={timeOf(it.createdAt)} onOpen={() => setOpened(it)} />
@@ -251,18 +251,18 @@ export function ActivityDetail({ item, onClose }: { item: ActivityItem; onClose:
               {!downloading && <DownloadIcon className="w-[18px] h-[18px]" />}
               {downloading ? 'Preparing receipt…' : 'Download receipt'}
             </Button>
-            {error && <p className="text-center text-[13px] text-danger">{error}</p>}
+            {error && <p className="text-center text-meta text-danger">{error}</p>}
           </div>
         ) : undefined
       }
     >
       <div className="flex flex-col items-center text-center">
         <ItemIcon item={item} />
-        <p className={`mt-4 text-[44px] font-semibold leading-none tracking-[-0.05em] tabular-nums ${st.tone === 'danger' ? 'text-muted' : 'text-ink'}`}>
+        <p className={`mt-4 text-display font-semibold leading-none tracking-[-0.05em] tabular-nums ${st.tone === 'danger' ? 'text-muted' : 'text-ink'}`}>
           {deposit ? '+' : '−'}${formatAmount(item.amountUsdc)}
         </p>
         <p className="mt-2 text-sm font-semibold text-hero">USDC</p>
-        <span className={`mt-3 rounded-full px-3 py-1 text-[13px] font-semibold ${pill}`}>{st.label}</span>
+        <span className={`mt-3 rounded-full px-3 py-1 text-meta font-semibold ${pill}`}>{st.label}</span>
         {note && (
           <p className="mt-3 text-sm font-semibold text-positive" role="status">
             {note.text}

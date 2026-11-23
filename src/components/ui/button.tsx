@@ -20,7 +20,7 @@ export function Button({
   children,
   ...rest
 }: React.ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant; size?: 'lg' | 'md' | 'sm'; busy?: boolean }) {
-  const h = size === 'lg' ? 'h-14 text-[17px]' : size === 'md' ? 'h-12 text-[15px]' : 'h-11 px-4 text-sm';
+  const h = size === 'lg' ? 'h-14 text-lead' : size === 'md' ? 'h-12 text-copy' : 'h-11 px-4 text-sm';
   return (
     <button
       type="button"
@@ -43,7 +43,7 @@ export function ButtonLink({
   ...rest
 }: React.AnchorHTMLAttributes<HTMLAnchorElement> & { variant?: Variant }) {
   return (
-    <a {...rest} className={`b-press inline-flex h-14 items-center justify-center gap-2 rounded-full px-6 text-[17px] font-semibold ${VARIANTS[variant]} ${className}`}>
+    <a {...rest} className={`b-press inline-flex h-14 items-center justify-center gap-2 rounded-full px-6 text-lead font-semibold ${VARIANTS[variant]} ${className}`}>
       {children}
     </a>
   );

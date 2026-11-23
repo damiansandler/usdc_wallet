@@ -25,6 +25,28 @@
   --color-amber-tint: #fff5e0;
   /* Tarjeta congelada: gris azulado (la píldora FROZEN va blanca con texto ink encima). */
   --color-frozen: #5b6577;
+  /*
+    Escala tipográfica de la dirección B (auditoría de diseño): 9 pasos con nombre en lugar de tamaños
+    sueltos por pantalla. 12 px (text-xs) es el mínimo para texto con significado.
+  */
+  --text-meta: 13px;
+  --text-meta--line-height: 1.4;
+  --text-copy: 15px;
+  --text-copy--line-height: 1.45;
+  --text-lead: 17px;
+  --text-lead--line-height: 1.35;
+  --text-title: 22px;
+  --text-title--line-height: 1.2;
+  --text-heading: 28px;
+  --text-heading--line-height: 1.12;
+  --text-page: 34px;
+  --text-page--line-height: 1.06;
+  --text-display: 40px;
+  --text-display--line-height: 1.05;
+  --text-amount: 52px;
+  --text-amount--line-height: 1;
+  --text-amount-lg: 60px;
+  --text-amount-lg--line-height: 1;
   --shadow-lift: 0 24px 48px -30px rgba(12, 18, 32, 0.35);
   --shadow-card: 0 1px 0 rgba(255, 255, 255, 0.2) inset, 0 26px 44px -26px rgba(3, 10, 28, 0.6);
   --shadow-dialog: 0 40px 80px -30px rgba(3, 10, 28, 0.55);

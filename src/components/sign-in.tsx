@@ -129,7 +129,7 @@ function FloatingCards() {
     <div aria-hidden className="relative h-[200px] w-[300px] lg:h-[290px] lg:w-[440px]">
       <div className="b-float-a absolute left-0 top-4 h-[118px] w-[190px] rounded-[14px] bg-white shadow-[0_24px_40px_-18px_rgba(5,14,35,0.55)] lg:left-5 lg:top-5 lg:h-[180px] lg:w-[290px] lg:rounded-[20px]">
         <span className="absolute left-3.5 top-3.5 h-[18px] w-[18px] rounded-md bg-hero lg:left-[22px] lg:top-5 lg:h-[26px] lg:w-[26px] lg:rounded-lg" />
-        <span className="absolute bottom-3.5 left-3.5 text-[11px] font-semibold tracking-[0.08em] text-ink lg:bottom-[22px] lg:left-[22px] lg:text-[15px]">•••• 3541</span>
+        <span className="absolute bottom-3.5 left-3.5 text-xs font-semibold tracking-[0.08em] text-ink lg:bottom-[22px] lg:left-[22px] lg:text-copy">•••• 3541</span>
       </div>
       <div className="b-float-b absolute left-[100px] top-14 h-[118px] w-[190px] rounded-[14px] border border-white/15 bg-hero-deep shadow-[0_24px_40px_-18px_rgba(5,14,35,0.6)] lg:left-[150px] lg:top-[100px] lg:h-[180px] lg:w-[290px] lg:rounded-[20px]">
         <span className="absolute bottom-3.5 right-6 h-4 w-4 rounded-full bg-white/30 lg:bottom-[22px] lg:right-[38px] lg:h-[26px] lg:w-[26px]" />
@@ -170,8 +170,8 @@ function HeroSide({ flow }: { flow: Flow }) {
             <span aria-hidden className="flex h-[72px] w-[72px] items-center justify-center rounded-3xl bg-white/15">
               <MailIcon className="w-[34px] h-[34px]" strokeWidth={1.8} />
             </span>
-            <h1 className="mt-5 text-[32px] font-semibold leading-tight tracking-[-0.035em]">Check your email</h1>
-            <p className="mt-2.5 text-[15px] leading-relaxed text-white/85">
+            <h1 className="mt-5 text-heading font-semibold leading-tight tracking-[-0.035em]">Check your email</h1>
+            <p className="mt-2.5 text-copy leading-relaxed text-white/85">
               We sent a 6-digit code to <span className="font-semibold text-white">{flow.email.trim()}</span>
             </p>
           </div>
@@ -190,7 +190,7 @@ function Tagline({ className }: { className: string }) {
       <div className="flex justify-center">
         <FloatingCards />
       </div>
-      <h1 className="text-[36px] font-semibold leading-[1.08] tracking-[-0.035em] text-balance lg:max-w-[520px] lg:text-[52px] lg:leading-[1.05] lg:tracking-[-0.04em]">{APP_TAGLINE}</h1>
+      <h1 className="text-page font-semibold leading-[1.08] tracking-[-0.035em] text-balance lg:max-w-[520px] lg:text-amount lg:leading-[1.05] lg:tracking-[-0.04em]">{APP_TAGLINE}</h1>
     </div>
   );
 }
@@ -203,7 +203,7 @@ function FormSide({ flow }: { flow: Flow }) {
       <div key={flow.step} className="b-rise w-full lg:max-w-[440px] lg:text-center">
         {flow.step === 'email' ? <EmailStep flow={flow} /> : <CodeStep flow={flow} />}
       </div>
-      <p className="mt-4 flex items-center justify-center gap-1.5 pb-6 text-[13px] text-muted lg:absolute lg:inset-x-0 lg:bottom-7 lg:mt-0 lg:pb-0">
+      <p className="mt-4 flex items-center justify-center gap-1.5 pb-6 text-meta text-muted lg:absolute lg:inset-x-0 lg:bottom-7 lg:mt-0 lg:pb-0">
         <LockIcon className="w-3.5 h-3.5" strokeWidth={2.2} />
         One-time code, no passwords · Secured by Privy
       </p>
@@ -215,10 +215,10 @@ function EmailStep({ flow }: { flow: Flow }) {
   return (
     <form className="flex flex-col gap-3 lg:gap-3.5" onSubmit={flow.submitEmail} noValidate>
       <div className="flex flex-col gap-1 lg:mb-3.5 lg:gap-2.5">
-        <label htmlFor="email" className="text-lg font-semibold tracking-[-0.015em] lg:text-[40px] lg:leading-[1.1] lg:tracking-[-0.035em]">
+        <label htmlFor="email" className="text-lg font-semibold tracking-[-0.015em] lg:text-display lg:leading-[1.1] lg:tracking-[-0.035em]">
           Sign in or sign up
         </label>
-        <span className="text-sm text-muted lg:text-[17px] lg:leading-normal">New here? We create your account and wallet automatically.</span>
+        <span className="text-sm text-muted lg:text-lead lg:leading-normal">New here? We create your account and wallet automatically.</span>
       </div>
       <TextField
         id="email"
@@ -251,8 +251,8 @@ function CodeStep({ flow }: { flow: Flow }) {
       }}
     >
       <div className="mb-3.5 hidden flex-col gap-2.5 lg:flex" aria-live="polite">
-        <h2 className="text-[40px] font-semibold leading-[1.1] tracking-[-0.035em]">Check your email</h2>
-        <span className="text-[17px] text-muted">
+        <h2 className="text-display font-semibold leading-[1.1] tracking-[-0.035em]">Check your email</h2>
+        <span className="text-lead text-muted">
           We sent a 6-digit code to <span className="font-semibold text-ink">{flow.email.trim()}</span>
         </span>
       </div>

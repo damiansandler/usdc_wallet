@@ -31,10 +31,11 @@ export function BalanceCard(props: {
     >
       <Rings />
       {/* Celular: saldo centrado (como el lienzo). Escritorio: saldo a la izquierda y acciones a la derecha. */}
-      <div className="relative flex flex-col items-center gap-8 px-5 pb-8 pt-6 lg:flex-row lg:items-center lg:justify-between lg:gap-10 lg:px-9 lg:py-9">
+      {/* Tablet: el contenido del azul en una columna de 600 px (si no, las acciones quedaban muy separadas). */}
+      <div className="relative mx-auto flex w-full flex-col items-center gap-8 px-5 pb-8 pt-6 md:max-w-[600px] lg:max-w-none lg:flex-row lg:items-center lg:justify-between lg:gap-10 lg:px-9 lg:py-9">
         <div className="flex min-w-0 flex-col items-center lg:items-start">
           <div className="flex items-center gap-1">
-            <span className="text-sm font-medium text-white/85 lg:text-[15px]">Total balance</span>
+            <span className="text-sm font-medium text-white/85 lg:text-copy">Total balance</span>
             {/* El círculo se ve de 26 px; el área que se toca mide 44 px. */}
             <button type="button" aria-label="Refresh balance" title="Refresh balance" onClick={props.onSync} disabled={props.syncing} className="-my-2.5 flex h-11 w-11 items-center justify-center disabled:opacity-60">
               <span className="flex h-[26px] w-[26px] items-center justify-center rounded-full bg-white/15 transition-colors hover:bg-white/20">
@@ -51,7 +52,7 @@ export function BalanceCard(props: {
             )}
           </div>
           {/* El "$" va del mismo tamaño y en la misma línea que los números (estaba más chico y desalineado). */}
-          <p className="mt-2 flex items-baseline text-[58px] font-semibold leading-none tracking-[-0.045em] tabular-nums lg:text-[64px] lg:tracking-[-0.05em]" aria-live="polite">
+          <p className="mt-2 flex items-baseline text-amount-lg font-semibold leading-none tracking-[-0.045em] tabular-nums lg:text-amount-lg lg:tracking-[-0.05em]" aria-live="polite">
             {parts ? (
               <>
                 <span>${parts.whole}</span>
@@ -65,7 +66,7 @@ export function BalanceCard(props: {
             <p className="mt-3 text-sm text-white/85">{props.error}</p>
           ) : (
             parts && (
-              <span className="mt-3.5 rounded-full bg-white/15 px-3 py-1 text-[13px] font-medium tabular-nums lg:hidden">
+              <span className="mt-3.5 rounded-full bg-white/15 px-3 py-1 text-meta font-medium tabular-nums lg:hidden">
                 {parts.whole}
                 {parts.cents} USDC
               </span>
@@ -105,7 +106,7 @@ function Action({ label, onClick, disabled, title, primary, children }: { label:
       >
         {children}
       </span>
-      <span className="text-[13px] font-medium text-white group-disabled:opacity-60">{label}</span>
+      <span className="text-meta font-medium text-white group-disabled:opacity-60">{label}</span>
     </button>
   );
 }

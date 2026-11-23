@@ -366,15 +366,15 @@ export function CashOutSheet({
       >
         <section className="flex flex-col items-center text-center">
           <span className="text-sm font-medium text-muted">They get</span>
-          <p className="mt-1.5 text-[52px] font-semibold leading-none tracking-[-0.05em] tabular-nums">
+          <p className="mt-1.5 text-amount font-semibold leading-none tracking-[-0.05em] tabular-nums">
             {formatCop(quote.estimatedCop)}
             <span className="ml-1.5 text-xl font-bold tracking-normal text-hero">COP</span>
           </p>
         </section>
         <div className="mt-6 flex items-center gap-3 rounded-[18px] border border-line px-4 py-3">
           <span className="flex min-w-0 flex-1 flex-col">
-            <span className="truncate text-[15px] font-semibold text-ink">{holder.name}</span>
-            <span className="truncate text-[13px] text-muted">Bre-B key · {form.keyValue}</span>
+            <span className="truncate text-copy font-semibold text-ink">{holder.name}</span>
+            <span className="truncate text-meta text-muted">Bre-B key · {form.keyValue}</span>
           </span>
           <button type="button" onClick={goBack} disabled={!!busy} className="min-h-11 px-2 text-sm font-semibold text-hero disabled:text-muted">
             Change
@@ -387,7 +387,7 @@ export function CashOutSheet({
           <Line label="Network fee" value="Covered by the app" positive />
           <Line label="Arrives" value="In minutes" />
         </dl>
-        <p className="mt-3.5 flex gap-2 px-1 text-[13px] leading-relaxed text-muted">
+        <p className="mt-3.5 flex gap-2 px-1 text-meta leading-relaxed text-muted">
           <InfoIcon className="mt-0.5 w-4 h-4 shrink-0" />
           An estimate: the final rate is set when the payout runs. When you confirm, ${usd(form.amountUsdc)} in USDC leaves your wallet.
         </p>
@@ -429,7 +429,7 @@ export function CashOutSheet({
           <div className="mt-1.5 flex items-center gap-2 text-sm text-muted tabular-nums">
             Balance ${usd(balance)}
             <button type="button" onClick={() => setAmount(floor2(balance))} className="-my-2 inline-flex min-h-11 items-center">
-              <span className="rounded-full bg-surface px-3 py-1.5 text-[13px] font-bold text-hero">Max</span>
+              <span className="rounded-full bg-surface px-3 py-1.5 text-meta font-bold text-hero">Max</span>
             </button>
           </div>
         )}
@@ -464,7 +464,7 @@ export function CashOutSheet({
             </span>
             <span className="flex min-w-0 flex-col">
               <span className="text-xs font-semibold text-positive">Sending to</span>
-              <span className="truncate text-[15px] font-semibold text-ink">{holder.name}</span>
+              <span className="truncate text-copy font-semibold text-ink">{holder.name}</span>
             </span>
           </div>
         )}
@@ -479,10 +479,10 @@ const WAITING_CONFIRMATION = 'waiting_confirmation';
 function Line({ label, value, note, positive }: { label: string; value: string; note?: string; positive?: boolean }) {
   return (
     <div className="flex items-center justify-between gap-4 py-[13px]">
-      <dt className="text-[15px] text-muted">{label}</dt>
-      <dd className={`text-right text-[15px] font-semibold tabular-nums ${positive ? 'text-positive' : 'text-ink'}`}>
+      <dt className="text-copy text-muted">{label}</dt>
+      <dd className={`text-right text-copy font-semibold tabular-nums ${positive ? 'text-positive' : 'text-ink'}`}>
         {value}
-        {note && <span className="ml-1.5 text-[13px] font-medium text-muted">{note}</span>}
+        {note && <span className="ml-1.5 text-meta font-medium text-muted">{note}</span>}
       </dd>
     </div>
   );

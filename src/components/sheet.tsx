@@ -52,7 +52,8 @@ export function SheetFrame({
   aside?: React.ReactNode;
   children: React.ReactNode;
 }) {
-  const col = 'px-5 lg:px-[max(2.5rem,calc((100%-600px)/2))]';
+  // Columna del flujo: todo el ancho en el celular, 560 px en tablet y 600 px en el escritorio.
+  const col = 'px-5 md:px-[max(1.25rem,calc((100%-560px)/2))] lg:px-[max(2.5rem,calc((100%-600px)/2))]';
   const ref = useDialog<HTMLDivElement>(onClose, !disabled);
 
   if (hero) {
@@ -95,7 +96,7 @@ export function SheetFrame({
               ) : null)}
           </div>
           <div className="hidden min-w-0 flex-1 lg:block">
-            <h1 className="truncate text-[30px] font-semibold leading-tight tracking-[-0.03em] text-ink">{title}</h1>
+            <h1 className="truncate text-heading font-semibold leading-tight tracking-[-0.03em] text-ink">{title}</h1>
             {subtitle && <p className="truncate text-sm text-muted lg:mt-0.5">{subtitle}</p>}
           </div>
           <span className="flex shrink-0 justify-end lg:hidden">{aside ?? (onBack ? closeBtn : <span className="w-11" />)}</span>
@@ -106,7 +107,7 @@ export function SheetFrame({
 
         {mobileTitle === 'large' && (
           <div className={`pt-5 lg:hidden ${col}`}>
-            <h1 className="text-[34px] font-semibold leading-[1.05] tracking-[-0.035em] text-ink">{title}</h1>
+            <h1 className="text-page font-semibold leading-[1.05] tracking-[-0.035em] text-ink">{title}</h1>
           </div>
         )}
 
@@ -124,7 +125,7 @@ export function SheetFrame({
 export function AvailableBalance({ balance }: { balance: string | null }) {
   if (balance === null) return null;
   const v = Number(balance).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  return <span className="text-[13px] font-medium text-muted tabular-nums">${v} available</span>;
+  return <span className="text-meta font-medium text-muted tabular-nums">${v} available</span>;
 }
 
 /** Logo de USDC (círculo azul con el signo). */

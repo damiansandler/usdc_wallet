@@ -15,7 +15,7 @@ export function BorrowWidget() {
         </span>
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="text-base font-semibold text-ink">Borrow</span>
-          <span className="text-[13px] text-muted">Against your balance, repay any time</span>
+          <span className="text-meta text-muted">Against your balance, repay any time</span>
         </span>
         <span className="shrink-0 rounded-full bg-white px-2.5 py-1 text-xs font-bold tabular-nums text-hero">1.27% APR</span>
       </div>
@@ -26,7 +26,7 @@ export function BorrowWidget() {
         </span>
         <span className="flex flex-col items-end gap-0.5">
           <span className="text-xs text-muted">Borrowed</span>
-          <span className="text-[15px] font-semibold tabular-nums text-ink">$0.00</span>
+          <span className="text-copy font-semibold tabular-nums text-ink">$0.00</span>
         </span>
       </div>
     </section>

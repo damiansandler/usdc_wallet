@@ -273,7 +273,7 @@ export function WithdrawMxSheet({ balance, onClose }: { balance: string | null; 
             >
               <Flag country="MX" size={40} />
               <span className="flex min-w-0 flex-1 flex-col">
-                <span className="text-[17px] font-semibold text-ink">Mexico</span>
+                <span className="text-lead font-semibold text-ink">Mexico</span>
                 <span className="text-sm text-muted">To your own debit card · via Transak</span>
               </span>
               {limits ? <ChevronRightIcon className="w-5 h-5 text-hero" strokeWidth={2.2} /> : <Spinner className="w-4 h-4 text-muted" />}
@@ -285,7 +285,7 @@ export function WithdrawMxSheet({ balance, onClose }: { balance: string | null; 
                 <GlobeIcon className="w-5 h-5" />
               </span>
               <span className="flex min-w-0 flex-1 flex-col">
-                <span className="text-[17px] font-semibold text-muted">More countries</span>
+                <span className="text-lead font-semibold text-muted">More countries</span>
                 <span className="text-sm text-muted">We&apos;re adding new destinations</span>
               </span>
               <Pill tone="muted">Soon</Pill>
@@ -352,7 +352,7 @@ export function WithdrawMxSheet({ balance, onClose }: { balance: string | null; 
                   }}
                   className="-my-2 inline-flex min-h-11 items-center"
                 >
-                  <span className="rounded-full bg-surface px-3 py-1.5 text-[13px] font-bold text-hero">Max</span>
+                  <span className="rounded-full bg-surface px-3 py-1.5 text-meta font-bold text-hero">Max</span>
                 </button>
               )}
             </div>
@@ -374,7 +374,7 @@ export function WithdrawMxSheet({ balance, onClose }: { balance: string | null; 
                 <Line label="Network fee" value="Covered by the app" positive />
                 <Line label="You receive about" value={`${num2(q.receiveMxn)} MXN`} strong />
               </dl>
-              <p className="mt-2.5 px-1 text-[13px] text-muted">Transak sets the final peso amount when it receives your dollars. It may vary slightly.</p>
+              <p className="mt-2.5 px-1 text-meta text-muted">Transak sets the final peso amount when it receives your dollars. It may vary slightly.</p>
             </>
           )}
         </div>
@@ -385,8 +385,8 @@ export function WithdrawMxSheet({ balance, onClose }: { balance: string | null; 
             'The first time, you add your debit card with them',
             'Pesos land on your card',
           ].map((t, i) => (
-            <li key={t} className="flex items-center gap-3 text-[15px] text-body">
-              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-tint text-[13px] font-bold text-hero">{i + 1}</span>
+            <li key={t} className="flex items-center gap-3 text-copy text-body">
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-tint text-meta font-bold text-hero">{i + 1}</span>
               {t}
             </li>
           ))}
@@ -422,7 +422,7 @@ export function WithdrawMxSheet({ balance, onClose }: { balance: string | null; 
           </Button>
         }
       >
-        <p className="-mt-2 text-[15px] leading-relaxed text-muted lg:mt-0">Exactly as on your ID. Transak needs them to pay you, and the card must be in this name.</p>
+        <p className="-mt-2 text-copy leading-relaxed text-muted lg:mt-0">Exactly as on your ID. Transak needs them to pay you, and the card must be in this name.</p>
         <div className="mt-5 grid grid-cols-1 gap-3.5 sm:grid-cols-2">
           {field('firstName', 'First name(s)', { autoComplete: 'given-name' })}
           {field('lastName', 'Last name(s)', { autoComplete: 'family-name' })}
@@ -434,11 +434,11 @@ export function WithdrawMxSheet({ balance, onClose }: { balance: string | null; 
             value={details.mobile}
             onChange={(e) => set('mobile')(e.target.value)}
             error={fieldErrors.mobile ?? null}
-            trailing={<span className="order-first -ml-1 mr-1 shrink-0 text-[15px] font-semibold text-muted">+52</span>}
+            trailing={<span className="order-first -ml-1 mr-1 shrink-0 text-copy font-semibold text-muted">+52</span>}
           />
           {field('dob', 'Date of birth', { type: 'date', autoComplete: 'bday' })}
         </div>
-        <h3 className="mt-7 text-[15px] font-semibold text-ink">Home address in Mexico</h3>
+        <h3 className="mt-7 text-copy font-semibold text-ink">Home address in Mexico</h3>
         <div className="mt-3 grid grid-cols-1 gap-3.5 sm:grid-cols-2">
           <div className="sm:col-span-2">{field('addressLine1', 'Street and number', { autoComplete: 'address-line1', placeholder: 'Av. Chapultepec 123, Int. 4' })}</div>
           {field('addressLine2', 'Colonia (optional)', { autoComplete: 'address-line2' })}
@@ -463,7 +463,7 @@ export function WithdrawMxSheet({ balance, onClose }: { balance: string | null; 
               </select>
               <ChevronDownIcon className="pointer-events-none absolute right-3.5 w-[18px] h-[18px] text-muted" strokeWidth={2.2} />
             </span>
-            {fieldErrors.state && <span className="px-1 text-[13px] font-semibold text-danger">{fieldErrors.state}</span>}
+            {fieldErrors.state && <span className="px-1 text-meta font-semibold text-danger">{fieldErrors.state}</span>}
           </label>
           {field('postCode', 'Postal code', { inputMode: 'numeric', maxLength: 5, autoComplete: 'postal-code', placeholder: '44160' })}
         </div>
@@ -503,14 +503,14 @@ export function WithdrawMxSheet({ balance, onClose }: { balance: string | null; 
           ))}
         </ol>
         {firstTime && (
-          <p className="mt-3 flex gap-2 px-1 text-[13px] leading-relaxed text-muted">
+          <p className="mt-3 flex gap-2 px-1 text-meta leading-relaxed text-muted">
             <InfoIcon className="mt-0.5 w-4 h-4 shrink-0" />
             If Transak can&apos;t use your camera, tap Open Link there and finish the selfie in your browser. This screen updates by itself.
           </p>
         )}
         {/* La pantalla es de Transak (iframe): su contenido no se puede rediseñar desde acá. */}
         <TransakFrame url={widgetUrl} onOrder={(id) => attach(id)} onClose={() => cancel('closed')} />
-        <p className="mt-3 flex items-center justify-center gap-1.5 text-center text-[13px] text-muted">
+        <p className="mt-3 flex items-center justify-center gap-1.5 text-center text-meta text-muted">
           <LockIcon className="w-3.5 h-3.5" strokeWidth={2.2} />
           Your card goes straight to Transak. We&apos;ll continue as soon as Transak confirms.
         </p>
@@ -537,17 +537,17 @@ export function WithdrawMxSheet({ balance, onClose }: { balance: string | null; 
             <Button variant="ghost" size="md" onClick={() => cancel('not_signed')} disabled={!!busy} className="w-full">
               Cancel
             </Button>
-            <p className="text-center text-[13px] text-muted">Signing is free. Your dollars only leave your wallet after you sign.</p>
+            <p className="text-center text-meta text-muted">Signing is free. Your dollars only leave your wallet after you sign.</p>
           </div>
         }
       >
         <section className="flex flex-col items-center text-center">
           <span className="text-sm font-medium text-muted">You receive about</span>
-          <p className="mt-1.5 text-[52px] font-semibold leading-none tracking-[-0.05em] tabular-nums">
+          <p className="mt-1.5 text-amount font-semibold leading-none tracking-[-0.05em] tabular-nums">
             {num2(withdrawal.quote?.receiveMxn)}
             <span className="ml-1.5 text-xl font-bold tracking-normal text-hero">MXN</span>
           </p>
-          <p className="mt-2.5 text-[15px] text-muted">
+          <p className="mt-2.5 text-copy text-muted">
             for <span className="font-semibold text-ink">${usd(withdrawal.amountUsdc)}</span> from your balance
           </p>
         </section>
@@ -557,8 +557,8 @@ export function WithdrawMxSheet({ balance, onClose }: { balance: string | null; 
               <CardIcon className="w-5 h-5" />
             </span>
             <span className="flex flex-col">
-              <span className="text-[15px] font-semibold text-ink">Your debit card •••• {withdrawal.cardLast4}</span>
-              <span className="text-[13px] text-muted">Added in Transak</span>
+              <span className="text-copy font-semibold text-ink">Your debit card •••• {withdrawal.cardLast4}</span>
+              <span className="text-meta text-muted">Added in Transak</span>
             </span>
           </div>
         )}
@@ -568,7 +568,7 @@ export function WithdrawMxSheet({ balance, onClose }: { balance: string | null; 
           <Line label="Network fee" value="Covered by the app" positive />
           {withdrawal.transakOrderId && <Line label="Transak order" value={short(withdrawal.transakOrderId)} mono />}
         </dl>
-        <p className="mt-3 flex gap-2 px-1 text-[13px] leading-relaxed text-muted">
+        <p className="mt-3 flex gap-2 px-1 text-meta leading-relaxed text-muted">
           <InfoIcon className="mt-0.5 w-4 h-4 shrink-0" />
           Transak sets the final peso amount when it receives your dollars. It may vary slightly.
         </p>
@@ -772,8 +772,8 @@ function StatusScreen({ withdrawal: w, now, onClose, onRetry }: { withdrawal: Wi
 function Line({ label, value, positive, strong, mono }: { label: string; value: string; positive?: boolean; strong?: boolean; mono?: boolean }) {
   return (
     <div className="flex items-center justify-between gap-4 py-[13px]">
-      <dt className={`text-[15px] ${strong ? 'font-semibold text-ink' : 'text-muted'}`}>{label}</dt>
-      <dd className={`text-right tabular-nums ${strong ? 'text-lg font-semibold text-ink' : 'text-[15px] font-semibold'} ${positive ? 'text-positive' : 'text-ink'} ${mono ? 'font-mono' : ''}`}>
+      <dt className={`text-copy ${strong ? 'font-semibold text-ink' : 'text-muted'}`}>{label}</dt>
+      <dd className={`text-right tabular-nums ${strong ? 'text-lg font-semibold text-ink' : 'text-copy font-semibold'} ${positive ? 'text-positive' : 'text-ink'} ${mono ? 'font-mono' : ''}`}>
         {value}
       </dd>
     </div>

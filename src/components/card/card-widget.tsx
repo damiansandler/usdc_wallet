@@ -66,19 +66,19 @@ export function CardWidget({ refreshKey }: { refreshKey: number }) {
             <span aria-hidden className="flex h-[26px] w-[26px] items-center justify-center rounded-lg bg-white/20">
               <span className="h-2.5 w-2.5 rounded-full border-[2.2px] border-white" />
             </span>
-            {card.nickname && <span className="truncate text-[13px] font-semibold">{card.nickname}</span>}
+            {card.nickname && <span className="truncate text-meta font-semibold">{card.nickname}</span>}
           </span>
           {card.frozen ? (
-            <span className="rounded-full bg-white px-2.5 py-1 text-[11px] font-bold tracking-[0.06em] text-ink">FROZEN</span>
+            <span className="rounded-full bg-white px-2.5 py-1 text-xs font-bold tracking-[0.06em] text-ink">FROZEN</span>
           ) : (
-            <span className="text-[11px] font-semibold tracking-[0.08em] text-white/85">VIRTUAL</span>
+            <span className="text-xs font-semibold tracking-[0.08em] text-white/85">VIRTUAL</span>
           )}
         </div>
         <div className="relative flex items-end justify-between gap-3">
           <span className="flex flex-col gap-0.5">
             <span className="text-xs text-white/85">Available to spend</span>
-            <span className="text-[22px] font-semibold leading-tight tracking-[-0.03em] tabular-nums">${formatMoney(state.availableUsdc)}</span>
-            <span className="text-[13px] font-medium tracking-[0.08em] tabular-nums text-white/85">•••• {card.last4}</span>
+            <span className="text-title font-semibold leading-tight tracking-[-0.03em] tabular-nums">${formatMoney(state.availableUsdc)}</span>
+            <span className="text-meta font-medium tracking-[0.08em] tabular-nums text-white/85">•••• {card.last4}</span>
           </span>
           <MastercardMark className="h-7" />
         </div>
@@ -99,7 +99,7 @@ export function CardWidget({ refreshKey }: { refreshKey: number }) {
             You&apos;ve been approved
           </Pill>
         )}
-        <span className="text-[17px] font-semibold tracking-[-0.02em] text-ink">{relogin ? 'Open your card' : approved ? 'Finish your card' : 'Get your virtual card'}</span>
+        <span className="text-lead font-semibold tracking-[-0.02em] text-ink">{relogin ? 'Open your card' : approved ? 'Finish your card' : 'Get your virtual card'}</span>
         <span className="text-sm text-muted text-pretty">{relogin ? 'Sign in again to see your card.' : 'Spend your USDC anywhere Mastercard is accepted.'}</span>
       </span>
       <ChevronRightIcon className="w-5 h-5 shrink-0 text-muted transition-transform group-hover:translate-x-0.5" strokeWidth={2.2} />

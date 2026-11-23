@@ -52,7 +52,7 @@ export function AmountInput({
       )}
       <div className="mt-1.5 flex items-baseline justify-center">
         {prefix && (
-          <span aria-hidden className="text-[64px] font-semibold leading-tight tracking-[-0.05em] text-faint">
+          <span aria-hidden className="text-amount-lg font-semibold leading-tight tracking-[-0.05em] text-faint">
             {prefix}
           </span>
         )}
@@ -76,7 +76,7 @@ export function AmountInput({
           }}
           // Ancho calculado (no field-sizing, que Firefox no soporta): el número queda pegado al símbolo.
           style={{ width: `${chars * 0.62 + 0.1}em` }}
-          className={`min-w-[0.7em] max-w-[6.5em] border-0 bg-transparent p-0 text-[64px] font-semibold leading-tight tracking-[-0.05em] caret-hero outline-none tabular-nums placeholder:text-faint ${invalid ? 'text-danger' : 'text-ink'}`}
+          className={`min-w-[0.7em] max-w-[6.5em] border-0 bg-transparent p-0 text-amount-lg font-semibold leading-tight tracking-[-0.05em] caret-hero outline-none tabular-nums placeholder:text-faint ${invalid ? 'text-danger' : 'text-ink'}`}
         />
         {suffix && <span className="ml-2 text-2xl font-bold text-hero">{suffix}</span>}
       </div>
@@ -127,7 +127,7 @@ export function CodeInput({
           return (
             <span
               key={i}
-              className={`flex items-center justify-center border-[1.5px] bg-white text-[26px] font-semibold tabular-nums transition-colors ${box} ${
+              className={`flex items-center justify-center border-[1.5px] bg-white text-heading font-semibold tabular-nums transition-colors ${box} ${
                 invalid ? 'border-danger' : active ? 'border-hero shadow-[0_0_0_4px_rgba(27,78,155,0.12)]' : ch ? 'border-ink' : 'border-line-strong'
               }`}
             >
@@ -181,7 +181,7 @@ export function TextField({
         <input id={rest.id ?? id} aria-invalid={!!error || undefined} {...rest} className="min-w-0 flex-1 border-0 bg-transparent text-base text-ink outline-none placeholder:text-muted disabled:text-muted" />
         {trailing}
       </div>
-      {error ? <p className="px-1 text-[13px] font-semibold text-danger">{error}</p> : hint ? <p className="px-1 text-[13px] text-muted">{hint}</p> : null}
+      {error ? <p className="px-1 text-meta font-semibold text-danger">{error}</p> : hint ? <p className="px-1 text-meta text-muted">{hint}</p> : null}
     </div>
   );
 }

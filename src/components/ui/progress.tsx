@@ -25,10 +25,10 @@ export function StatusSteps({ steps, tone = 'onHero' }: { steps: Step[]; tone?: 
       {steps.map((s) => {
         const muted = s.state === 'todo';
         return (
-          <li key={s.label} className={`flex items-center gap-3 text-[15px] font-medium ${muted ? (onHero ? 'text-white/85' : 'text-muted') : onHero ? 'text-white' : 'text-ink'}`}>
+          <li key={s.label} className={`flex items-center gap-3 text-copy font-medium ${muted ? (onHero ? 'text-white/85' : 'text-muted') : onHero ? 'text-white' : 'text-ink'}`}>
             <StepDot state={s.state} onHero={onHero} />
             <span className="flex-1">{s.label}</span>
-            {s.detail && <span className={`text-[13px] tabular-nums ${onHero ? 'text-white/85' : 'text-muted'}`}>{s.detail}</span>}
+            {s.detail && <span className={`text-meta tabular-nums ${onHero ? 'text-white/85' : 'text-muted'}`}>{s.detail}</span>}
           </li>
         );
       })}

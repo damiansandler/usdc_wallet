@@ -56,7 +56,7 @@ export function PinFlow({
         <span className="b-pop flex h-20 w-20 items-center justify-center rounded-full bg-positive-tint text-positive">
           <CheckIcon className="w-9 h-9" strokeWidth={2.6} />
         </span>
-        <h2 className="mt-6 text-[28px] font-semibold tracking-[-0.03em] text-ink">PIN updated</h2>
+        <h2 className="mt-6 text-heading font-semibold tracking-[-0.03em] text-ink">PIN updated</h2>
         <p className="mt-2 text-base text-muted">Use it at card terminals from now on.</p>
         <Button onClick={onDone} className="mt-10 w-full max-w-sm">
           Done
@@ -71,7 +71,7 @@ export function PinFlow({
   return (
     <section className="flex flex-col">
       {header ?? <ProgressBar current={confirming ? 2 : 1} total={2} />}
-      <h2 className="mt-6 text-[28px] font-semibold leading-tight tracking-[-0.03em] text-ink">{title}</h2>
+      <h2 className="mt-6 text-heading font-semibold leading-tight tracking-[-0.03em] text-ink">{title}</h2>
       <p className={`mt-2 text-base ${mismatch ? 'font-semibold text-danger' : 'text-muted'}`} aria-live="polite">
         {sub}
       </p>
@@ -100,7 +100,7 @@ export function PinFlow({
         ) : (
           <CodeInput key="first" length={4} masked boxSize="lg" autoFocus label="4-digit PIN" value={first} onChange={setFirst} />
         )}
-        <p className="mt-3 text-center text-[13px] text-muted">Tap the boxes and type with your keyboard</p>
+        <p className="mt-3 text-center text-meta text-muted">Tap the boxes and type with your keyboard</p>
       </div>
       {error && (
         <p role="alert" className="mt-5 rounded-2xl bg-danger-tint px-3.5 py-3 text-sm font-medium text-danger">

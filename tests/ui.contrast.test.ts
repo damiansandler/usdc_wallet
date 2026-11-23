@@ -9,6 +9,28 @@ function tsxFiles(dir: string): string[] {
   );
 }
 
+/**
+ * Texto grande (≥ 24 px: WCAG pide 3:1 en vez de 4,5:1): un tamaño suelto de 24 px o más, o un paso
+ * grande de la escala tipográfica de globals.css (heading 28 … amount-lg 60).
+ */
+const LARGE_TEXT = /text-\[(2[4-9]|[3-9]\d)px\]|\btext-(heading|page|display|amount|amount-lg)\b/;
+
+// La escala tipográfica (spec 006, auditoría): sin tamaños sueltos en las pantallas de usuario, y nada bajo 12 px.
+describe('UI type scale', () => {
+  it('uses the named steps instead of ad-hoc pixel sizes', () => {
+    const offenders = tsxFiles(path.resolve(import.meta.dirname, '../src'))
+      .filter((f) => !/admin/.test(f))
+      .flatMap((f) =>
+        readFileSync(f, 'utf8')
+          .split('\n')
+          .map((line, i) => ({ line, at: `${path.relative(process.cwd(), f)}:${i + 1}` }))
+          .filter(({ line }) => /\btext-\[\d+(\.\d+)?px\]/.test(line))
+          .map(({ at }) => at),
+      );
+    expect(offenders).toEqual([]);
+  });
+});
+
 describe('UI text contrast', () => {
   it('no text uses the low-contrast slate-400 gray', () => {
     const offenders = tsxFiles(path.resolve(import.meta.dirname, '../src')).flatMap((f) =>
@@ -30,7 +52,7 @@ describe('UI text contrast', () => {
         .split('\n')
         .map((line, i) => ({ line, at: `${path.relative(process.cwd(), f)}:${i + 1}` }))
         .map(({ line, at }) => ({ line: line.replace(/disabled:text-faint/g, ''), at }))
-        .filter(({ line }) => /(text-faint|#8A92A1)/i.test(line) && !/<svg|<\w+Icon\b|aria-hidden|stroke=|text-\[(2[4-9]|[3-9]\d)px\]/.test(line))
+        .filter(({ line }) => /(text-faint|#8A92A1)/i.test(line) && !/<svg|<\w+Icon\b|aria-hidden|stroke=/.test(line) && !LARGE_TEXT.test(line))
         .map(({ at }) => at),
     );
     expect(offenders).toEqual([]);
@@ -42,7 +64,7 @@ describe('UI text contrast', () => {
   it('translucent white text on the blue keeps 4.5:1', () => {
     const files = tsxFiles(path.resolve(import.meta.dirname, '../src'));
     const low = (line: string, min: number) =>
-      [...line.matchAll(/\btext-white\/(\d+)\b/g)].some((m) => Number(m[1]) < min) && !/aria-hidden|text-\[(2[4-9]|[3-9]\d)px\]/.test(line);
+      [...line.matchAll(/\btext-white\/(\d+)\b/g)].some((m) => Number(m[1]) < min) && !/aria-hidden/.test(line) && !LARGE_TEXT.test(line);
     const offenders = files.flatMap((f) => {
       const fileMinimum = /ui\/progress\.tsx$/.test(f) ? 80 : 70;
       const minimumFor = (line: string) => (/\bbg-white\/(1[5-9]|2\d)\b/.test(line) ? 85 : /\bbg-white\/1\d\b/.test(line) ? 80 : fileMinimum);

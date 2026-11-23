@@ -44,11 +44,11 @@ export function CardDetailsList({ details }: { details: SecureDetails }) {
       {rows.map(([label, shown, value]) => (
         <li key={label} className="flex min-h-12 items-center justify-between gap-3">
           <span className="flex min-w-0 flex-col py-1.5">
-            <span className="text-[12px] text-white/85">{label}</span>
-            <span className="truncate text-[15px] font-semibold tabular-nums text-white">{shown}</span>
+            <span className="text-xs text-white/85">{label}</span>
+            <span className="truncate text-copy font-semibold tabular-nums text-white">{shown}</span>
           </span>
           <button type="button" aria-label={`Copy ${label.toLowerCase()}`} onClick={() => void copy(label, value)} className="flex h-11 shrink-0 items-center">
-            <span className="rounded-full bg-white px-3 py-1.5 text-[13px] font-semibold text-hero">{copied === label ? 'Copied' : 'Copy'}</span>
+            <span className="rounded-full bg-white px-3 py-1.5 text-meta font-semibold text-hero">{copied === label ? 'Copied' : 'Copy'}</span>
           </button>
         </li>
       ))}
@@ -100,26 +100,26 @@ export function CardArt({
         {/* Lienzo: la marca con el nombre de la tarjeta a la izquierda; "FROZEN" a la derecha si está congelada. */}
         <span className="flex min-w-0 items-center gap-2">
           <Mark size={small ? 20 : 26} tone="onHero" />
-          {!small && <span className="truncate text-[13px] font-semibold text-white/90">{card ? (card.nickname ?? 'My card') : 'VIRTUAL'}</span>}
+          {!small && <span className="truncate text-meta font-semibold text-white/90">{card ? (card.nickname ?? 'My card') : 'VIRTUAL'}</span>}
         </span>
         {/* Congelada: píldora blanca con texto oscuro (sobre el gris, el blanco translúcido no llega a 4,5:1). */}
-        {!small && frozen && <span className="rounded-full bg-white px-2.5 py-1 text-[11px] font-bold tracking-[0.06em] text-ink">FROZEN</span>}
+        {!small && frozen && <span className="rounded-full bg-white px-2.5 py-1 text-xs font-bold tracking-[0.06em] text-ink">FROZEN</span>}
       </div>
 
       {card ? (
         <div className="relative flex flex-col gap-1.5">
           {details?.name && <p className="text-xs font-semibold tracking-[0.06em] text-white/90">{details.name.toUpperCase()}</p>}
           {/* Fuente proporcional con cifras parejas: el número entra en una línea aun en 360 px. */}
-          <p className={`whitespace-nowrap tabular-nums ${small ? 'text-[10px] tracking-[0.12em]' : 'text-[19px] font-semibold tracking-[0.07em]'}`}>{pan ?? `•••• ${card.last4}`}</p>
+          <p className={`whitespace-nowrap tabular-nums ${small ? 'text-xs tracking-[0.12em]' : 'text-xl font-semibold tracking-[0.07em]'}`}>{pan ?? `•••• ${card.last4}`}</p>
           <div className="flex items-end justify-between gap-2">
             {details ? (
-              <span className="flex items-center gap-4 text-[13px] font-semibold tabular-nums text-white/90">
+              <span className="flex items-center gap-4 text-meta font-semibold tabular-nums text-white/90">
                 <span>
-                  <span className="mr-1.5 text-[11px] font-medium text-white/85">EXP</span>
+                  <span className="mr-1.5 text-xs font-medium text-white/85">EXP</span>
                   {details.expiry}
                 </span>
                 <span>
-                  <span className="mr-1.5 text-[11px] font-medium text-white/85">CVV</span>
+                  <span className="mr-1.5 text-xs font-medium text-white/85">CVV</span>
                   {details.cvv}
                 </span>
               </span>
@@ -131,7 +131,7 @@ export function CardArt({
         </div>
       ) : (
         <div className="relative flex items-end justify-between">
-          <span className="font-mono text-[15px] tracking-[0.14em] text-white/85">•••• ••••</span>
+          <span className="font-mono text-copy tracking-[0.14em] text-white/85">•••• ••••</span>
           <MastercardMark className={small ? 'h-4' : 'h-7'} />
         </div>
       )}

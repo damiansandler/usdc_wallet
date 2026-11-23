@@ -208,7 +208,7 @@ function AppShell({ view, address, email, onLogout }: { view: AppView; address: 
       <aside className="fixed inset-y-0 left-0 hidden w-64 flex-col border-r border-line bg-white px-5 py-7 lg:flex">
         <Link href="/" className="flex items-center gap-3 px-2">
           <Mark size={34} tone="onLight" />
-          <span className="text-[17px] font-semibold tracking-[-0.02em] text-ink">{APP_NAME}</span>
+          <span className="text-lead font-semibold tracking-[-0.02em] text-ink">{APP_NAME}</span>
         </Link>
         <nav className="mt-9 flex flex-col gap-1" aria-label="Main">
           {nav.map((item) => {
@@ -219,7 +219,7 @@ function AppShell({ view, address, email, onLogout }: { view: AppView; address: 
                 key={item.view}
                 href={item.href}
                 aria-current={active ? 'page' : undefined}
-                className={`flex h-11 items-center gap-3 rounded-2xl px-3 text-[15px] font-semibold transition-colors ${active ? 'bg-tint text-hero' : 'text-muted hover:bg-surface hover:text-ink'}`}
+                className={`flex h-11 items-center gap-3 rounded-2xl px-3 text-copy font-semibold transition-colors ${active ? 'bg-tint text-hero' : 'text-muted hover:bg-surface hover:text-ink'}`}
               >
                 <Icon className="w-5 h-5" strokeWidth={active ? 2.2 : 1.9} />
                 {item.label}
@@ -237,14 +237,15 @@ function AppShell({ view, address, email, onLogout }: { view: AppView; address: 
       >
         <Link href="/" className="flex min-h-11 items-center gap-2.5 lg:hidden">
           <Mark size={30} tone={home ? 'onHero' : 'onLight'} />
-          <span className="text-[15px] font-semibold tracking-[-0.02em]">{APP_NAME}</span>
+          <span className="text-copy font-semibold tracking-[-0.02em]">{APP_NAME}</span>
         </Link>
         <span className="hidden lg:block" />
         <div className="lg:hidden">{account(home ? 'onHero' : 'light')}</div>
         <div className="hidden lg:block">{account('light')}</div>
       </header>
 
-      <main className={`mx-auto flex w-full max-w-[880px] flex-col pb-28 lg:px-10 lg:pb-12 ${home ? '' : 'gap-5 px-5 pt-5 lg:pt-2'}`}>
+      {/* Tablet (768–1023): columna de 640 px centrada en vez del diseño del celular estirado. */}
+      <main className={`mx-auto flex w-full max-w-[880px] flex-col pb-28 lg:px-10 lg:pb-12 ${home ? '' : 'gap-5 px-5 pt-5 md:max-w-[640px] lg:max-w-[880px] lg:pt-2'}`}>
         {home ? (
           <>
             <BalanceCard
@@ -259,7 +260,7 @@ function AppShell({ view, address, email, onLogout }: { view: AppView; address: 
               onWithdraw={() => setSheet('withdraw')}
               onReceive={() => setSheet('wallet')}
             />
-            <div className="flex flex-col gap-4 px-5 pt-5 lg:gap-5 lg:px-0">
+            <div className="mx-auto flex w-full flex-col gap-4 px-5 pt-5 md:max-w-[640px] lg:max-w-none lg:gap-5 lg:px-0">
               {canTransact && (
                 <div className="grid gap-4 lg:grid-cols-2 lg:gap-5">
                   <CardWidget refreshKey={activityKey} />
@@ -283,7 +284,7 @@ function AppShell({ view, address, email, onLogout }: { view: AppView; address: 
       </main>
 
       {/* Navegación inferior (celular) */}
-      <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-30 flex justify-around border-t border-line bg-white/95 px-4 pb-safe backdrop-blur lg:hidden">
+      <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-30 flex justify-around border-t border-line bg-white/95 px-4 pb-safe backdrop-blur md:justify-center md:gap-20 lg:hidden">
         {nav.map((item) => {
           const active = item.view === view;
           const Icon = item.icon;
@@ -292,7 +293,7 @@ function AppShell({ view, address, email, onLogout }: { view: AppView; address: 
               key={item.view}
               href={item.href}
               aria-current={active ? 'page' : undefined}
-              className={`flex min-h-14 min-w-16 flex-col items-center justify-center gap-1 text-[11px] font-semibold ${active ? 'text-hero' : 'text-muted'}`}
+              className={`flex min-h-14 min-w-16 flex-col items-center justify-center gap-1 text-xs font-semibold ${active ? 'text-hero' : 'text-muted'}`}
             >
               <Icon className="w-[22px] h-[22px]" strokeWidth={active ? 2.2 : 1.9} />
               {item.label}

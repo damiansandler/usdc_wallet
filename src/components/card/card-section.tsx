@@ -181,15 +181,15 @@ function CardScreen({
 
   return (
     <div className="flex flex-col gap-4 lg:gap-5">
-      <h1 className="hidden text-[30px] font-semibold tracking-[-0.03em] text-ink lg:block">Card</h1>
+      <h1 className="hidden text-heading font-semibold tracking-[-0.03em] text-ink lg:block">Card</h1>
 
       {/*
         La tarjeta y sus acciones: un "momento de plata", en azul (lienzo). En el celular el azul ocupa
         todo el ancho, con el título adentro; en el escritorio es un bloque redondeado.
       */}
-      <section className="relative -mx-5 -mt-5 overflow-hidden bg-hero px-5 pb-7 pt-5 text-white lg:mx-0 lg:mt-0 lg:flex lg:items-center lg:gap-10 lg:rounded-[28px] lg:px-10 lg:py-9">
+      <section className="relative -mx-5 -mt-5 overflow-hidden bg-hero px-5 pb-7 pt-5 text-white md:mx-0 md:mt-0 md:rounded-[28px] md:px-8 lg:flex lg:items-center lg:gap-10 lg:px-10 lg:py-9">
         <div className="mb-5 flex items-center justify-between lg:hidden">
-          <h1 className="text-[28px] font-semibold tracking-[-0.03em]">Card</h1>
+          <h1 className="text-heading font-semibold tracking-[-0.03em]">Card</h1>
           <span className="rounded-full bg-white/15 px-2.5 py-1 text-xs font-semibold">Virtual</span>
         </div>
         <div className="flex justify-center lg:flex-1">
@@ -220,7 +220,7 @@ function CardScreen({
             </CardAction>
           </div>
           {details && <CardDetailsList details={details} />}
-          <p className="text-center text-[13px] text-white/85" aria-live="polite">
+          <p className="text-center text-meta text-white/85" aria-live="polite">
             {busy === 'reveal' ? 'Loading card details…' : details ? 'Details come straight from the card issuer and hide on their own.' : card.frozen ? 'Frozen: payments are declined until you unfreeze it.' : 'Card details stay hidden until you tap Details.'}
           </p>
         </div>
@@ -231,10 +231,10 @@ function CardScreen({
       {/* Lienzo: "Available to spend" en una fila, con el monto a la derecha. */}
       <section className="pt-1 lg:rounded-3xl lg:border lg:border-line lg:bg-white lg:px-6 lg:py-5">
         <p className="flex items-baseline justify-between gap-4">
-          <span className="text-[15px] font-medium text-muted">Available to spend</span>
+          <span className="text-copy font-medium text-muted">Available to spend</span>
           <span className="text-2xl font-semibold tracking-[-0.03em] text-ink tabular-nums">${formatMoney(state.availableUsdc)}</span>
         </p>
-        <p className="mt-0.5 text-[13px] text-muted">{state.mirror === 'pending' ? 'Syncing with your balance…' : 'Same as your balance. The card spends straight from it.'}</p>
+        <p className="mt-0.5 text-meta text-muted">{state.mirror === 'pending' ? 'Syncing with your balance…' : 'Same as your balance. The card spends straight from it.'}</p>
       </section>
 
       {!card.pinSet && (
@@ -243,8 +243,8 @@ function CardScreen({
             <LockIcon className="w-5 h-5" />
           </span>
           <span className="flex min-w-0 flex-1 flex-col">
-            <span className="text-[15px] font-semibold text-ink">Set a PIN for your card</span>
-            <span className="text-[13px] text-muted">You&apos;ll need it when a terminal asks for it.</span>
+            <span className="text-copy font-semibold text-ink">Set a PIN for your card</span>
+            <span className="text-meta text-muted">You&apos;ll need it when a terminal asks for it.</span>
           </span>
           <ChevronRightIcon className="w-5 h-5 text-muted" strokeWidth={2.2} />
         </button>
@@ -253,7 +253,7 @@ function CardScreen({
       {/* Lienzo: los datos de la tarjeta en un bloque gris claro. */}
       <dl className="divide-y divide-line-strong/60 rounded-[20px] bg-surface px-4 lg:bg-white lg:border lg:border-line lg:px-5">
         <div className="flex min-h-14 flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2">
-          <dt className="text-[15px] text-muted">Card name</dt>
+          <dt className="text-copy text-muted">Card name</dt>
           {editing ? (
             // El campo en su propia línea y los botones debajo: en el celular, todo en una fila lo dejaba sin ancho.
             <dd className="flex basis-full flex-col gap-2 pb-1">
@@ -263,7 +263,7 @@ function CardScreen({
                 value={nickname}
                 onChange={(e) => setNickname(e.target.value)}
                 maxLength={20}
-                className="h-11 w-full rounded-xl border-[1.5px] border-line-strong px-3 text-[15px] text-ink outline-none focus:border-hero"
+                className="h-11 w-full rounded-xl border-[1.5px] border-line-strong px-3 text-copy text-ink outline-none focus:border-hero"
               />
               <span className="flex justify-end gap-2">
                 <Button
@@ -284,7 +284,7 @@ function CardScreen({
             </dd>
           ) : (
             <dd className="flex min-w-0 items-center gap-1">
-              <span className="truncate text-[15px] font-semibold text-ink">{card.nickname ?? 'My card'}</span>
+              <span className="truncate text-copy font-semibold text-ink">{card.nickname ?? 'My card'}</span>
               <button
                 type="button"
                 onClick={() => {
@@ -299,26 +299,26 @@ function CardScreen({
           )}
           {/* El error de guardar el nombre se ve junto al campo; los demás errores siguen arriba. */}
           {editing && editError && (
-            <dd role="alert" className="basis-full pb-1 text-[13px] font-semibold text-danger">
+            <dd role="alert" className="basis-full pb-1 text-meta font-semibold text-danger">
               {editError}
             </dd>
           )}
         </div>
         <div className="flex min-h-14 items-center justify-between gap-4">
-          <dt className="text-[15px] text-muted">Cardholder</dt>
-          <dd className="truncate text-[15px] font-semibold text-ink">{holderLabel(card.holderName)}</dd>
+          <dt className="text-copy text-muted">Cardholder</dt>
+          <dd className="truncate text-copy font-semibold text-ink">{holderLabel(card.holderName)}</dd>
         </div>
         <div>
           <dt>
             <button type="button" onClick={toggleAddress} aria-expanded={address !== undefined} className="flex min-h-14 w-full items-center justify-between gap-4 text-left">
-              <span className="text-[15px] text-muted">Billing address</span>
+              <span className="text-copy text-muted">Billing address</span>
               {busy === 'address' ? <Spinner className="w-4 h-4 text-muted" /> : <ChevronDownIcon className={`w-[18px] h-[18px] text-muted transition-transform ${address !== undefined ? 'rotate-180' : ''}`} strokeWidth={2.2} />}
             </button>
           </dt>
           {address !== undefined && (
             <dd className="pb-4">
-              <p className="text-[15px] font-semibold text-ink">{address ?? 'Not available'}</p>
-              <p className="mt-0.5 text-[13px] text-muted">From your verified ID. Use it when a store asks for a billing address.</p>
+              <p className="text-copy font-semibold text-ink">{address ?? 'Not available'}</p>
+              <p className="mt-0.5 text-meta text-muted">From your verified ID. Use it when a store asks for a billing address.</p>
             </dd>
           )}
         </div>
@@ -326,8 +326,8 @@ function CardScreen({
         <div className="flex min-h-14 items-center gap-3 py-2.5">
           <WalletIcon className="w-5 h-5 shrink-0 text-muted" />
           <span className="flex flex-col">
-            <dt className="text-[15px] text-ink">Add to Apple or Google Wallet</dt>
-            <dd className="text-[13px] text-muted">Not available yet</dd>
+            <dt className="text-copy text-ink">Add to Apple or Google Wallet</dt>
+            <dd className="text-meta text-muted">Not available yet</dd>
           </span>
         </div>
       </dl>
@@ -362,7 +362,7 @@ function CardAction({
       >
         {children}
       </span>
-      <span className="text-[13px] font-medium tabular-nums text-white">{label}</span>
+      <span className="text-meta font-medium tabular-nums text-white">{label}</span>
     </button>
   );
 }
@@ -428,17 +428,17 @@ function CardTransactions({
                 <BagIcon className="w-5 h-5" />
               </span>
               <span className="flex min-w-0 flex-1 flex-col">
-                <span className="truncate text-[15px] font-semibold text-ink">{p.merchant}</span>
-                <span className="truncate text-[13px] text-muted">
+                <span className="truncate text-copy font-semibold text-ink">{p.merchant}</span>
+                <span className="truncate text-meta text-muted">
                   {/* El estado primero: si la línea no entra, se corta la fecha y no el estado. */}
                   <span className={bad ? 'font-semibold text-danger' : refunded ? '' : 'font-semibold text-positive'}>{status}</span>
                   {p.declineReason ? ` · ${p.declineReason}` : ''} · {new Date(p.createdAt).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}
                 </span>
               </span>
               <span className="flex shrink-0 flex-col items-end">
-                <span className={`text-[15px] font-semibold tabular-nums ${bad || refunded ? 'text-muted line-through' : 'text-ink'}`}>−${formatMoney(p.amountUsdc)}</span>
+                <span className={`text-copy font-semibold tabular-nums ${bad || refunded ? 'text-muted line-through' : 'text-ink'}`}>−${formatMoney(p.amountUsdc)}</span>
                 {p.status === 'collected' && !p.refundStatus && (
-                  <button type="button" onClick={() => refund(p.id)} disabled={busy !== null} className="-my-2 inline-flex min-h-11 items-center text-[13px] font-semibold text-hero disabled:text-muted">
+                  <button type="button" onClick={() => refund(p.id)} disabled={busy !== null} className="-my-2 inline-flex min-h-11 items-center text-meta font-semibold text-hero disabled:text-muted">
                     {busy === p.id ? 'Refunding…' : 'Simulate refund'}
                   </button>
                 )}
@@ -547,7 +547,7 @@ function TestPurchase({ card, available, onDone, onClose }: { card: NonNullable<
           </Button>
         ) : (
           <div className="flex flex-col items-center gap-2.5">
-            <span className="text-[13px] text-muted">You&apos;ll confirm it with your wallet. No network fee.</span>
+            <span className="text-meta text-muted">You&apos;ll confirm it with your wallet. No network fee.</span>
             <Button onClick={start} disabled={!amountOk || !merchant.trim()} busy={busy} className="w-full">
               Pay ${amountOk ? formatMoney(amount) : '0.00'} with card
             </Button>
@@ -560,31 +560,31 @@ function TestPurchase({ card, available, onDone, onClose }: { card: NonNullable<
           <span className="b-pop flex h-20 w-20 items-center justify-center rounded-full bg-positive-tint text-positive">
             <CheckIcon className="w-9 h-9" strokeWidth={2.6} />
           </span>
-          <h2 className="mt-6 text-[28px] font-semibold tracking-[-0.03em] text-ink">Approved</h2>
+          <h2 className="mt-6 text-heading font-semibold tracking-[-0.03em] text-ink">Approved</h2>
           <p className="mt-2 text-base text-muted">{result.text}</p>
         </section>
       ) : confirm ? (
         <section>
           <p className="text-center text-sm font-medium text-muted">You pay</p>
-          <p className="mt-1.5 text-center text-[52px] font-semibold leading-none tracking-[-0.05em] tabular-nums">${formatMoney(confirm.payment.amountUsdc)}</p>
+          <p className="mt-1.5 text-center text-amount font-semibold leading-none tracking-[-0.05em] tabular-nums">${formatMoney(confirm.payment.amountUsdc)}</p>
           <dl className="mt-7 flex flex-col divide-y divide-line-strong/60 rounded-[22px] bg-surface px-[18px] py-1">
             <div className="flex items-center justify-between py-[13px]">
-              <dt className="text-[15px] text-muted">Store</dt>
-              <dd className="text-[15px] font-semibold text-ink">{confirm.payment.merchant}</dd>
+              <dt className="text-copy text-muted">Store</dt>
+              <dd className="text-copy font-semibold text-ink">{confirm.payment.merchant}</dd>
             </div>
             <div className="flex items-center justify-between py-[13px]">
-              <dt className="text-[15px] text-muted">Network fee</dt>
-              <dd className="text-[15px] font-semibold text-positive">Free</dd>
+              <dt className="text-copy text-muted">Network fee</dt>
+              <dd className="text-copy font-semibold text-positive">Free</dd>
             </div>
           </dl>
-          <p className="mt-3 flex gap-2 px-1 text-[13px] text-muted">
+          <p className="mt-3 flex gap-2 px-1 text-meta text-muted">
             <InfoIcon className="mt-0.5 w-4 h-4 shrink-0" />
             You&apos;ll sign with your wallet. The USDC leaves your wallet only if the card network approves.
           </p>
         </section>
       ) : (
         <>
-          <p className="-mt-2 text-[15px] text-muted lg:mt-0">Pretend you paid at a store with your card.</p>
+          <p className="-mt-2 text-copy text-muted lg:mt-0">Pretend you paid at a store with your card.</p>
           <section className="mt-6 flex flex-col items-center">
             <AmountInput
               label="Amount"

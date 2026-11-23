@@ -346,7 +346,7 @@ export function AddFundsSheet({ onClose }: { onClose: () => void }) {
         onClose={onClose}
         progress={[2, 2]}
         footer={
-          <p className="flex items-center justify-center gap-1.5 pb-2 text-[13px] text-muted">
+          <p className="flex items-center justify-center gap-1.5 pb-2 text-meta text-muted">
             <LockIcon className="w-3.5 h-3.5" strokeWidth={2.2} />
             Card details go straight to Coinflow. We never see them.
           </p>
@@ -355,12 +355,12 @@ export function AddFundsSheet({ onClose }: { onClose: () => void }) {
         {purchase && (
           <div className="mb-4 flex items-center justify-between rounded-[18px] bg-surface px-4 py-3 lg:hidden">
             <span className="flex flex-col">
-              <span className="text-[13px] text-muted">Total to pay</span>
+              <span className="text-meta text-muted">Total to pay</span>
               <span className="text-xl font-semibold tracking-[-0.02em] text-ink tabular-nums">${purchase.totalUsd}</span>
             </span>
             <span className="flex flex-col items-end">
-              <span className="text-[13px] text-muted">You get</span>
-              <span className="text-[15px] font-semibold text-ink tabular-nums">{usd(purchase.amountUsdc)} USDC</span>
+              <span className="text-meta text-muted">You get</span>
+              <span className="text-copy font-semibold text-ink tabular-nums">{usd(purchase.amountUsdc)} USDC</span>
             </span>
           </div>
         )}
@@ -387,7 +387,7 @@ export function AddFundsSheet({ onClose }: { onClose: () => void }) {
           <Button onClick={startPayment} disabled={!quoteReady || quoting || overLimit || overMax} busy={!!busy} className="w-full">
             {busy ? `${busy}…` : quoteReady ? `Pay $${quote!.totalUsd}` : 'Pay'}
           </Button>
-          <p className="flex items-center justify-center gap-1.5 pb-1 text-[13px] text-muted">
+          <p className="flex items-center justify-center gap-1.5 pb-1 text-meta text-muted">
             <LockIcon className="w-3.5 h-3.5" strokeWidth={2.2} />
             Secure card payment by Coinflow
           </p>
@@ -424,7 +424,7 @@ export function AddFundsSheet({ onClose }: { onClose: () => void }) {
                   setAmount(p);
                   setError(null);
                 }}
-                className={`b-press h-11 min-w-[76px] rounded-full px-4 text-[15px] font-semibold transition-colors ${on ? 'bg-hero text-white' : 'bg-surface text-ink hover:bg-line'}`}
+                className={`b-press h-11 min-w-[76px] rounded-full px-4 text-copy font-semibold transition-colors ${on ? 'bg-hero text-white' : 'bg-surface text-ink hover:bg-line'}`}
               >
                 ${p}
               </button>
@@ -476,28 +476,28 @@ function FeesSummary({ quote, loading, error }: { quote: Quote | null; loading: 
   return (
     <div className="b-rise rounded-[22px] bg-surface px-[18px] py-1" aria-busy={!ready}>
       <div className="flex items-center justify-between py-[13px]">
-        <span className="text-[15px] text-muted">You get</span>
-        <span className="text-[15px] font-semibold text-ink tabular-nums">{ready ? `${usd(quote.amountUsdc)} USDC` : shimmer}</span>
+        <span className="text-copy text-muted">You get</span>
+        <span className="text-copy font-semibold text-ink tabular-nums">{ready ? `${usd(quote.amountUsdc)} USDC` : shimmer}</span>
       </div>
       <button type="button" disabled={!ready} onClick={() => setOpen((o) => !o)} aria-expanded={open} className="flex min-h-11 w-full items-center justify-between border-t border-line-strong/60 py-[13px] text-left">
-        <span className="flex items-center gap-1.5 text-[15px] text-muted">
+        <span className="flex items-center gap-1.5 text-copy text-muted">
           Fees
           <ChevronDownIcon className={`w-4 h-4 transition-transform ${open ? 'rotate-180' : ''}`} strokeWidth={2.2} />
         </span>
-        <span className="text-[15px] font-semibold text-ink tabular-nums">{ready ? `$${quote.fees.total}` : shimmer}</span>
+        <span className="text-copy font-semibold text-ink tabular-nums">{ready ? `$${quote.fees.total}` : shimmer}</span>
       </button>
       {open && ready && (
         <div className="mb-2 rounded-2xl bg-white px-3.5 py-1">
           {extra.map(([label, v]) => (
             <div key={label} className="flex items-center justify-between py-1.5">
-              <span className="text-[13px] text-muted">{label}</span>
-              <span className="text-[13px] font-medium text-body tabular-nums">${v}</span>
+              <span className="text-meta text-muted">{label}</span>
+              <span className="text-meta font-medium text-body tabular-nums">${v}</span>
             </div>
           ))}
         </div>
       )}
       <div className="flex items-center justify-between border-t border-line-strong/60 py-3.5">
-        <span className="text-[15px] font-semibold text-ink">You pay</span>
+        <span className="text-copy font-semibold text-ink">You pay</span>
         <span className="text-xl font-semibold tracking-[-0.02em] text-ink tabular-nums">{ready ? `$${quote.totalUsd}` : shimmer}</span>
       </div>
     </div>

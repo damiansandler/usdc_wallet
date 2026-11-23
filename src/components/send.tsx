@@ -59,7 +59,7 @@ export function SendSheet({ balance, onClose }: { balance: string | null; onClos
             >
               <Flag country="CO" size={40} />
               <span className="flex min-w-0 flex-1 flex-col">
-                <span className="text-[17px] font-semibold text-ink">Colombia</span>
+                <span className="text-lead font-semibold text-ink">Colombia</span>
                 <span className="text-sm text-muted">Any bank · Bre-B key · arrives in minutes</span>
               </span>
               <ChevronRightIcon className="w-5 h-5 text-hero" strokeWidth={2.2} />
@@ -69,7 +69,7 @@ export function SendSheet({ balance, onClose }: { balance: string | null; onClos
             <div aria-disabled className="flex items-center gap-3.5 rounded-[20px] bg-surface p-4">
               <Flag country="MX" size={40} muted />
               <span className="flex min-w-0 flex-1 flex-col">
-                <span className="text-[17px] font-semibold text-muted">Mexico</span>
+                <span className="text-lead font-semibold text-muted">Mexico</span>
                 <span className="text-sm text-muted">Pesos to someone else&apos;s account</span>
               </span>
               <Pill tone="muted">Soon</Pill>
@@ -123,8 +123,8 @@ function SendHub({ balance, onClose, go }: { balance: string | null; onClose: ()
         >
           <UsdcLogo className="w-10 h-10" />
           <span className="flex min-w-0 flex-1 flex-col">
-            <span className="truncate text-[15px] font-semibold">Send USDC to {search.trim()}</span>
-            <span className="text-[13px] text-muted">Look up an account by email</span>
+            <span className="truncate text-copy font-semibold">Send USDC to {search.trim()}</span>
+            <span className="text-meta text-muted">Look up an account by email</span>
           </span>
           <ChevronRightIcon className="w-[18px] h-[18px] text-muted" strokeWidth={2.2} />
         </button>
@@ -149,20 +149,20 @@ function SendHub({ balance, onClose, go }: { balance: string | null; onClose: ()
           </span>
           <span className="relative flex flex-col gap-1">
             <span className="text-lg font-semibold tracking-[-0.02em]">Cash</span>
-            <span className="text-[13px] leading-snug text-white/85">Pesos to a bank account in Colombia</span>
+            <span className="text-meta leading-snug text-white/85">Pesos to a bank account in Colombia</span>
           </span>
         </button>
         <button type="button" onClick={() => go({ name: 'usdc' })} className="b-press flex h-40 flex-col justify-between rounded-3xl bg-surface p-[18px] text-left text-ink lg:h-44">
           <UsdcLogo className="w-9 h-9" />
           <span className="flex flex-col gap-1">
             <span className="text-lg font-semibold tracking-[-0.02em]">USDC</span>
-            <span className="text-[13px] leading-snug text-muted">To another user by email · free and instant</span>
+            <span className="text-meta leading-snug text-muted">To another user by email · free and instant</span>
           </span>
         </button>
       </div>
 
       <section className="mt-7">
-        <h2 className="px-1 text-[13px] font-semibold text-muted">Recent</h2>
+        <h2 className="px-1 text-meta font-semibold text-muted">Recent</h2>
         {recentsError && !recents ? (
           <p className="px-1 py-4 text-sm text-danger">Could not load recent recipients.</p>
         ) : !recents ? (
@@ -186,8 +186,8 @@ function SendHub({ balance, onClose, go }: { balance: string | null; onClose: ()
                     <Flag country="CO" size={44} />
                   )}
                   <span className="flex min-w-0 flex-1 flex-col">
-                    <span className="truncate text-[15px] font-semibold text-ink">{label(r)}</span>
-                    <span className="truncate text-[13px] text-muted">
+                    <span className="truncate text-copy font-semibold text-ink">{label(r)}</span>
+                    <span className="truncate text-meta text-muted">
                       {r.kind === 'usdc' ? `USDC · sent $${r.lastAmountUsdc}` : `Cash · Colombia · ${r.keyValue}`} · {timeAgo(r.lastAt)}
                     </span>
                   </span>

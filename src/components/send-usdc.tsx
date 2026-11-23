@@ -338,12 +338,12 @@ export function SendUsdcSheet({
       >
         <section className="flex flex-col items-center text-center">
           <div aria-hidden className="flex items-center">
-            <span className="flex h-14 w-14 items-center justify-center rounded-full border-[3px] border-white bg-hero text-[15px] font-bold text-white">You</span>
+            <span className="flex h-14 w-14 items-center justify-center rounded-full border-[3px] border-white bg-hero text-copy font-bold text-white">You</span>
             <span className="-mx-0.5 h-0.5 w-[34px] bg-[repeating-linear-gradient(90deg,#C4CEDD_0_4px,transparent_4px_8px)]" />
             <span className="flex h-14 w-14 items-center justify-center rounded-full border-[3px] border-white bg-tint text-lg font-bold text-hero">{initialsOf(recipientEmail)}</span>
           </div>
-          <p className="mt-5 text-[56px] font-semibold leading-none tracking-[-0.05em] tabular-nums">${money(amount)}</p>
-          <p className="mt-2.5 max-w-full truncate text-[15px] text-muted">
+          <p className="mt-5 text-amount font-semibold leading-none tracking-[-0.05em] tabular-nums">${money(amount)}</p>
+          <p className="mt-2.5 max-w-full truncate text-copy text-muted">
             to <span className="font-semibold text-ink">{recipientEmail}</span>
           </p>
         </section>
@@ -353,7 +353,7 @@ export function SendUsdcSheet({
           <Line label="Network fee" value="Covered by the app" positive />
           <Line label="Arrives" value="In seconds" />
         </dl>
-        <p className="mt-3.5 flex gap-2 px-1 text-[13px] leading-relaxed text-muted">
+        <p className="mt-3.5 flex gap-2 px-1 text-meta leading-relaxed text-muted">
           <InfoIcon className="mt-0.5 w-4 h-4 shrink-0" />
           Transfers can&apos;t be reversed. Check the email before you send.
         </p>
@@ -384,7 +384,7 @@ export function SendUsdcSheet({
         footer={
           <div className="flex flex-col items-center gap-3">
             {limits && (
-              <span className="text-[13px] text-muted">
+              <span className="text-meta text-muted">
                 Min ${limits.minUsdc} · up to ${limits.maxPerDayUsdc} per 24 hours
               </span>
             )}
@@ -407,7 +407,7 @@ export function SendUsdcSheet({
               Balance ${money(balance)}
               {maxAmount !== null && Number(maxAmount) > 0 && (
                 <button type="button" onClick={() => setAmount(maxAmount)} className="-my-2 inline-flex min-h-11 items-center">
-                  <span className="rounded-full bg-surface px-3 py-1.5 text-[13px] font-bold text-hero">Max</span>
+                  <span className="rounded-full bg-surface px-3 py-1.5 text-meta font-bold text-hero">Max</span>
                 </button>
               )}
             </div>
@@ -439,7 +439,7 @@ export function SendUsdcSheet({
         </Button>
       }
     >
-      <h2 className="-mt-2 text-[30px] font-semibold leading-tight tracking-[-0.03em] text-ink lg:mt-0 lg:text-2xl">Who are you sending to?</h2>
+      <h2 className="-mt-2 text-heading font-semibold leading-tight tracking-[-0.03em] text-ink lg:mt-0 lg:text-2xl">Who are you sending to?</h2>
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -484,7 +484,7 @@ export function SendUsdcSheet({
       </form>
 
       <div aria-live="polite">
-        {result.state === 'idle' && <p className="mt-2 px-1 text-[13px] text-muted">They need an account here. Wallet addresses aren&apos;t accepted.</p>}
+        {result.state === 'idle' && <p className="mt-2 px-1 text-meta text-muted">They need an account here. Wallet addresses aren&apos;t accepted.</p>}
         {result.state === 'checking' && (
           <p className="mt-3 flex items-center gap-2 px-1 text-sm text-muted">
             <Spinner className="w-4 h-4" /> Looking up {result.email}…
@@ -492,12 +492,12 @@ export function SendUsdcSheet({
         )}
         {result.state === 'found' && (
           <div className="b-rise mt-3 flex items-center gap-3 rounded-[18px] bg-positive-tint px-3.5 py-3">
-            <span aria-hidden className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-tint text-[15px] font-bold text-hero">
+            <span aria-hidden className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-tint text-copy font-bold text-hero">
               {initialsOf(result.email)}
             </span>
             <span className="flex min-w-0 flex-1 flex-col">
               <span className="text-xs font-semibold text-positive">Has an account · ready to receive</span>
-              <span className="truncate text-[15px] font-semibold text-ink">{result.email}</span>
+              <span className="truncate text-copy font-semibold text-ink">{result.email}</span>
             </span>
             <CheckIcon className="w-5 h-5 shrink-0 text-positive" strokeWidth={2.6} />
           </div>
@@ -512,7 +512,7 @@ export function SendUsdcSheet({
 
       {recents.length > 0 && (
         <section className="mt-7">
-          <h3 className="px-1 text-[13px] font-semibold text-muted">Recent</h3>
+          <h3 className="px-1 text-meta font-semibold text-muted">Recent</h3>
           <ul className="mt-1">
             {recents.slice(0, 5).map((email) => (
               <li key={email}>
@@ -520,7 +520,7 @@ export function SendUsdcSheet({
                   <span aria-hidden className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-tint text-sm font-bold text-hero">
                     {initialsOf(email)}
                   </span>
-                  <span className="min-w-0 flex-1 truncate text-[15px] font-semibold text-ink">{email}</span>
+                  <span className="min-w-0 flex-1 truncate text-copy font-semibold text-ink">{email}</span>
                   <ChevronRightIcon className="w-[18px] h-[18px] text-faint" strokeWidth={2} />
                 </button>
               </li>
@@ -535,7 +535,7 @@ export function SendUsdcSheet({
 function RecipientChip({ email, onClick }: { email: string; onClick: () => void }) {
   return (
     <button type="button" onClick={onClick} aria-label={`Change recipient: ${email}`} className="flex h-11 min-w-0 items-center gap-2 rounded-full bg-surface pl-1 pr-3.5 text-ink">
-      <span aria-hidden className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-tint text-[13px] font-bold text-hero">
+      <span aria-hidden className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-tint text-meta font-bold text-hero">
         {initialsOf(email)}
       </span>
       <span className="truncate text-sm font-semibold">{email}</span>
@@ -546,8 +546,8 @@ function RecipientChip({ email, onClick }: { email: string; onClick: () => void 
 function Line({ label, value, positive }: { label: string; value: string; positive?: boolean }) {
   return (
     <div className="flex items-center justify-between gap-4 py-[13px]">
-      <dt className="text-[15px] text-muted">{label}</dt>
-      <dd className={`text-right text-[15px] font-semibold tabular-nums ${positive ? 'text-positive' : 'text-ink'}`}>{value}</dd>
+      <dt className="text-copy text-muted">{label}</dt>
+      <dd className={`text-right text-copy font-semibold tabular-nums ${positive ? 'text-positive' : 'text-ink'}`}>{value}</dd>
     </div>
   );
 }
@@ -559,7 +559,7 @@ function Notice({ tone, title, body }: { tone: 'amber' | 'danger'; title: string
       <AlertIcon className="mt-0.5 w-[18px] h-[18px] shrink-0" strokeWidth={2.1} />
       <span className="flex flex-col gap-0.5">
         <span className="text-sm font-semibold">{title}</span>
-        <span className="text-[13px] text-body">{body}</span>
+        <span className="text-meta text-body">{body}</span>
       </span>
     </div>
   );

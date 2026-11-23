@@ -45,7 +45,7 @@ export function WaitingScreen({
           <circle cx="48" cy="48" r="44" stroke="rgba(255,255,255,0.18)" strokeWidth="6" />
           <path d="M48 4a44 44 0 0 1 44 44" stroke="#FFFFFF" strokeWidth="6" strokeLinecap="round" />
         </svg>
-        <h2 className="mt-8 text-[36px] font-semibold leading-none tracking-[-0.045em] tabular-nums">{title}</h2>
+        <h2 className="mt-8 text-page font-semibold leading-none tracking-[-0.045em] tabular-nums">{title}</h2>
         {subtitle && <p className="mt-3.5 text-base leading-relaxed text-white/80">{subtitle}</p>}
         <div className="mt-9 w-full text-left">
           <StatusSteps steps={steps} />
@@ -53,7 +53,7 @@ export function WaitingScreen({
       </section>
       {onClose && (
         <div className="relative mx-auto mt-auto flex w-full max-w-[400px] flex-col items-center gap-2.5 pt-10">
-          <span className="text-[13px] text-white/75">{closeHint}</span>
+          <span className="text-meta text-white/75">{closeHint}</span>
           <Button variant="onHeroGhost" className="w-full" onClick={onClose}>
             Close
           </Button>
@@ -70,9 +70,9 @@ export function ReceiptTicket({ label, amount, unit, pill, rows }: { label: stri
   return (
     <article className="b-ticket relative rounded-3xl bg-white text-ink shadow-dialog">
       <div className="flex flex-col items-center px-[22px] pb-[18px] pt-5 text-center">
-        <span className="text-[13px] font-semibold text-muted">{label}</span>
-        <span className="mt-1.5 text-[44px] font-semibold leading-none tracking-[-0.05em] tabular-nums">{amount}</span>
-        <span className="mt-1.5 text-[13px] font-bold tracking-[0.06em] text-hero">{unit}</span>
+        <span className="text-meta font-semibold text-muted">{label}</span>
+        <span className="mt-1.5 text-display font-semibold leading-none tracking-[-0.05em] tabular-nums">{amount}</span>
+        <span className="mt-1.5 text-meta font-bold tracking-[0.06em] text-hero">{unit}</span>
         {pill && <span className="mt-3 rounded-full bg-amber-tint px-2.5 py-1 text-xs font-semibold text-amber">{pill}</span>}
       </div>
       <div aria-hidden className="relative mx-[18px] h-0 border-t-2 border-dashed border-line-strong">
@@ -152,7 +152,7 @@ export function DoneScreen({
             <CheckIcon className="w-[26px] h-[26px]" strokeWidth={3} />
           </span>
           <span className="flex min-w-0 flex-col gap-0.5">
-            <h2 className="text-[26px] font-semibold tracking-[-0.03em]">{title}</h2>
+            <h2 className="text-heading font-semibold tracking-[-0.03em]">{title}</h2>
             {subtitle && <span className="truncate text-sm text-white/80">{subtitle}</span>}
           </span>
         </section>
@@ -225,7 +225,7 @@ export function NoticeScreen({
     <div className="flex flex-1 flex-col">
       <section className="flex flex-col items-center pt-14 text-center" role={kind === 'failed' ? 'alert' : 'status'}>
         <span className="b-pop">{icon}</span>
-        <h2 className="mt-7 text-[28px] font-semibold leading-tight tracking-[-0.03em] text-balance">{title}</h2>
+        <h2 className="mt-7 text-heading font-semibold leading-tight tracking-[-0.03em] text-balance">{title}</h2>
         {body && <div className="mt-3 text-base leading-relaxed text-muted text-pretty">{body}</div>}
         {moneyMoved === false && (
           <span className="mt-4 inline-flex items-center gap-2 rounded-full bg-positive-tint px-3.5 py-2 text-sm font-semibold text-positive">
