@@ -23,6 +23,7 @@ export function SheetFrame({
   footer,
   overlay,
   hero = false,
+  surface = false,
   mobileTitle = 'small',
   center,
   aside,
@@ -38,6 +39,8 @@ export function SheetFrame({
   footer?: React.ReactNode;
   overlay?: React.ReactNode;
   hero?: boolean;
+  /** Fondo gris claro en el celular (pantallas con tarjetas blancas encima, como Receive). */
+  surface?: boolean;
   /**
    * Celular: `small` = título chico centrado en el encabezado; `large` = título grande debajo
    * (pantallas para elegir, como Send money); `none` = el contenido trae su propio título.
@@ -61,7 +64,8 @@ export function SheetFrame({
     );
   }
 
-  const btn = 'lg:!h-11 lg:!w-11 lg:border lg:border-line-strong lg:bg-white';
+  // Sobre el fondo gris (surface) el botón va blanco; si no, gris claro sobre blanco.
+  const btn = `lg:!h-11 lg:!w-11 lg:border lg:border-line-strong lg:bg-white ${surface ? '!bg-white' : ''}`;
   const closeBtn = (
     <IconButton label="Close" onClick={onClose} disabled={disabled} className={btn}>
       <CloseIcon className="w-[18px] h-[18px]" strokeWidth={2} />
@@ -69,8 +73,8 @@ export function SheetFrame({
   );
 
   return (
-    <div ref={ref} tabIndex={-1} className="fixed inset-0 lg:left-64 z-50 flex justify-center bg-white lg:bg-canvas outline-none" role="dialog" aria-modal aria-label={title}>
-      <div className="relative flex h-full w-full flex-col bg-white lg:overflow-y-auto lg:bg-transparent">
+    <div ref={ref} tabIndex={-1} className={`fixed inset-0 lg:left-64 z-50 flex justify-center lg:bg-canvas outline-none ${surface ? 'bg-surface' : 'bg-white'}`} role="dialog" aria-modal aria-label={title}>
+      <div className={`relative flex h-full w-full flex-col lg:overflow-y-auto lg:bg-transparent ${surface ? 'bg-surface' : 'bg-white'}`}>
         <header className="flex min-h-14 items-center justify-between gap-3 px-5 pt-safe pb-2 lg:justify-start lg:gap-4 lg:px-10 lg:pt-7 lg:pb-2">
           {/* Celular: sin "atrás", la X va a la izquierda (pantallas de inicio de un flujo). */}
           {onBack ? (

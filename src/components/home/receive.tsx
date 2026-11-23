@@ -9,7 +9,7 @@ import { groupAddress } from '@/lib/ui/format';
 import { waitForTx } from '@/lib/usdc';
 import { SheetFrame } from '../sheet';
 import { Button } from '../ui/button';
-import { CheckIcon, CopyIcon, DropIcon, ExternalIcon, InfoIcon, ShareIcon, ShieldIcon, Spinner } from '../ui/icons';
+import { CheckIcon, CopyIcon, DropIcon, ExternalIcon, ShareIcon, ShieldIcon, Spinner } from '../ui/icons';
 
 const EXPLORER = 'https://amoy.polygonscan.com';
 
@@ -38,7 +38,8 @@ export function ReceiveSheet({
 
   useEffect(() => {
     let cancelled = false;
-    QRCode.toDataURL(address, { margin: 0, width: 440, color: { dark: '#0C1220', light: '#FFFFFF' } })
+    // Corrección de errores alta: la marca tapa el centro del QR y igual se lee.
+    QRCode.toDataURL(address, { margin: 0, width: 440, errorCorrectionLevel: 'H', color: { dark: '#0C1220', light: '#FFFFFF' } })
       .then((url) => !cancelled && setQr(url))
       .catch(() => !cancelled && setQr(null));
     return () => {
@@ -47,27 +48,33 @@ export function ReceiveSheet({
   }, [address]);
 
   return (
-    <SheetFrame title="Receive" subtitle="USDC on Polygon" onClose={onClose}>
+    // Como el lienzo: fondo gris claro, el QR, la dirección y los botones en una tarjeta blanca.
+    <SheetFrame title="Receive" subtitle="USDC on Polygon" onBack={onClose} aside={<span className="w-11" />} onClose={onClose} surface>
       <div className="flex flex-col items-center">
-        <div className="rounded-[28px] border border-line bg-white p-5 shadow-card">
-          {qr ? (
-            // eslint-disable-next-line @next/next/no-img-element -- data URL generada en el navegador
-            <img src={qr} alt="QR code of your wallet address" width={208} height={208} className="h-52 w-52" />
-          ) : (
-            <span className="flex h-52 w-52 items-center justify-center text-muted" aria-busy>
-              <Spinner className="w-6 h-6" />
-            </span>
-          )}
-        </div>
+        <section className="flex w-full max-w-md flex-col items-center rounded-[28px] bg-white px-[22px] pb-[22px] pt-[26px] shadow-[0_20px_40px_-28px_rgba(12,18,32,0.35)] lg:border lg:border-line">
+          <div className="relative h-[200px] w-[200px]">
+            {qr ? (
+              // eslint-disable-next-line @next/next/no-img-element -- data URL generada en el navegador
+              <img src={qr} alt="QR code of your wallet address" width={200} height={200} className="h-[200px] w-[200px]" />
+            ) : (
+              <span className="flex h-full w-full items-center justify-center text-muted" aria-busy>
+                <Spinner className="w-6 h-6" />
+              </span>
+            )}
+            {qr && (
+              <span aria-hidden className="absolute left-1/2 top-1/2 flex h-11 w-11 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-[13px] border-4 border-white bg-hero">
+                <span className="h-3.5 w-3.5 rounded-full border-[3px] border-white" />
+              </span>
+            )}
+          </div>
 
-        <p className="mt-6 text-sm font-medium text-muted">Your wallet address</p>
-        <p className="mt-2 max-w-[19rem] text-center font-mono text-[15px] font-semibold leading-relaxed text-ink break-words">
-          <span className="text-muted">0x </span>
-          {groupAddress(address)}
-        </p>
+          <p className="mt-[22px] text-[13px] font-medium text-muted">Your USDC address</p>
+          <p className="mt-1.5 max-w-[250px] text-center text-base font-semibold leading-[1.45] tracking-[0.02em] tabular-nums text-ink [word-spacing:4px] break-words">
+            0x{groupAddress(address)}
+          </p>
 
-        <div className={`mt-6 grid w-full max-w-sm gap-2.5 ${canShare ? 'grid-cols-2' : 'grid-cols-1'}`}>
-          <Button
+          <div className={`mt-5 grid w-full gap-2.5 ${canShare ? 'grid-cols-2' : 'grid-cols-1'}`}>
+            <Button
             variant="primary"
             size="md"
             onClick={async () => {
@@ -86,12 +93,10 @@ export function ReceiveSheet({
               Share
             </Button>
           )}
-        </div>
+          </div>
+        </section>
 
-        <p className="mt-5 flex max-w-sm items-start gap-2.5 rounded-2xl bg-surface px-4 py-3 text-sm text-body">
-          <InfoIcon className="mt-0.5 w-[18px] h-[18px] shrink-0 text-hero" />
-          Only send USDC on the Polygon network to this address.
-        </p>
+        <p className="mx-6 mt-4 max-w-sm text-center text-[13px] leading-[1.45] text-muted">Only send USDC on the Polygon network. Other coins or networks can&apos;t be recovered.</p>
 
         {/* Regla 7 del spec: lo técnico (el explorador de la red) va dentro de "Technical details". */}
         <details className="mt-3 w-full max-w-sm text-center">
@@ -212,7 +217,7 @@ export function FaucetRow({
   else if (!status) hint = 'Loading…';
   else if (status.paused) hint = 'Paused by the admin.';
   else if (remaining < Number(status.drip)) hint = `Daily limit reached. Available again ${status.nextAllowedAt ? timeFrom(status.nextAllowedAt) : 'later'}.`;
-  else hint = `${formatUsdc(status.remaining)} of ${formatUsdc(status.maxPerDay)} USDC left today`;
+  else hint = `${formatUsdc(status.drip)} per tap · ${formatUsdc(status.remaining)} of ${formatUsdc(status.maxPerDay)} left today`;
 
   const progress =
     phase.kind === 'sending'
@@ -228,19 +233,20 @@ export function FaucetRow({
   const txHash = phase.kind === 'confirming' || phase.kind === 'done' || phase.kind === 'slow' ? phase.hash : null;
 
   return (
-    <section className="rounded-3xl border border-line bg-white p-4">
+    <section className="rounded-[22px] bg-white p-4 lg:border lg:border-line">
       <div className="flex items-center gap-3">
         <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl ${phase.kind === 'done' ? 'bg-positive-tint text-positive' : 'bg-tint text-hero'}`}>
           {phase.kind === 'done' ? <CheckIcon className="w-5 h-5" strokeWidth={2.4} /> : <DropIcon className="w-5 h-5" />}
         </span>
         <div className="min-w-0 flex-1">
-          <p className="text-[15px] font-semibold text-ink">Get {status ? formatUsdc(status.drip) : '…'} USDC to try the app</p>
-          <p aria-live="polite" className={`truncate text-[13px] ${progress ? progress.tone : error || message ? 'text-danger' : 'text-muted'}`}>
+          {/* Texto del lienzo aprobado por el PM ("Get test USDC"); no es un aviso de sandbox. */}
+          <p className="text-[15px] font-semibold text-ink">Get test USDC</p>
+          <p aria-live="polite" className={`text-[13px] leading-snug ${progress ? progress.tone : error || message ? 'text-danger' : 'text-muted'}`}>
             {progress?.text ?? message ?? hint}
           </p>
         </div>
-        <Button size="sm" disabled={!canRequest} busy={busy} onClick={onClick} className="shrink-0">
-          {phase.kind === 'sending' ? 'Sending' : phase.kind === 'confirming' ? 'Confirming' : 'Get'}
+        <Button size="sm" disabled={!canRequest} busy={busy} onClick={onClick} className="shrink-0 !bg-ink hover:!bg-body disabled:!bg-line-strong">
+          {phase.kind === 'sending' ? 'Sending' : phase.kind === 'confirming' ? 'Confirming' : 'Request'}
         </Button>
       </div>
       {txHash && (
