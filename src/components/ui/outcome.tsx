@@ -95,7 +95,8 @@ function TicketLine({ row }: { row: TicketRow }) {
       <dt className="text-sm text-muted">{row.label}</dt>
       <dd className={`flex min-w-0 items-center gap-2 text-right text-sm font-semibold tabular-nums ${row.tone === 'positive' ? 'text-positive' : ''} ${row.mono ? 'font-mono' : ''}`}>
         {row.href ? (
-          <a href={row.href} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 truncate text-hero">
+          // min-h-11 con margen negativo: área táctil de 44 px sin agrandar la fila.
+          <a href={row.href} target="_blank" rel="noopener noreferrer" className="-my-3 inline-flex min-h-11 items-center gap-1 truncate text-hero">
             {row.value}
             <ExternalIcon className="w-3.5 h-3.5" />
           </a>

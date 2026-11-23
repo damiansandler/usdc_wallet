@@ -34,4 +34,21 @@ describe('UI text contrast', () => {
     );
     expect(offenders).toEqual([]);
   });
+
+  // Blanco translúcido sobre el azul #1B4E9B: /70 da 4,8:1 (mínimo para texto chico); sobre las cajas
+  // con bg-white/10 (pasos de una operación) hace falta /80 (4,7:1). Más claro, solo texto grande o adorno.
+  it('translucent white text on the blue keeps 4.5:1', () => {
+    const files = tsxFiles(path.resolve(import.meta.dirname, '../src'));
+    const low = (line: string, min: number) =>
+      [...line.matchAll(/\btext-white\/(\d+)\b/g)].some((m) => Number(m[1]) < min) && !/aria-hidden|text-\[(2[4-9]|[3-9]\d)px\]/.test(line);
+    const offenders = files.flatMap((f) => {
+      const minimum = /ui\/progress\.tsx$/.test(f) ? 80 : 70;
+      return readFileSync(f, 'utf8')
+        .split('\n')
+        .map((line, i) => ({ line, at: `${path.relative(process.cwd(), f)}:${i + 1}` }))
+        .filter(({ line }) => low(line, minimum))
+        .map(({ at }) => at);
+    });
+    expect(offenders).toEqual([]);
+  });
 });

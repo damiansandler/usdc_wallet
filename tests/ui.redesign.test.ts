@@ -6,14 +6,20 @@ import { describe, expect, it } from 'vitest';
 const ROOT = path.resolve(import.meta.dirname, '..');
 const SRC = path.join(ROOT, 'src');
 
-function tsxFiles(dir: string): string[] {
+function filesIn(dir: string, ext: RegExp): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((d) =>
-    d.isDirectory() ? tsxFiles(path.join(dir, d.name)) : d.name.endsWith('.tsx') ? [path.join(dir, d.name)] : [],
+    d.isDirectory() ? filesIn(path.join(dir, d.name), ext) : ext.test(d.name) ? [path.join(dir, d.name)] : [],
   );
 }
+const tsxFiles = (dir: string) => filesIn(dir, /\.tsx$/);
 
-/** Pantallas del usuario: todo el front menos el panel de admin (queda fuera del rediseño). */
-const userUi = tsxFiles(SRC).filter((f) => !/admin/.test(path.relative(SRC, f)));
+/**
+ * Pantallas del usuario: todo el front menos el panel de admin (queda fuera del rediseño),
+ * más los .ts del cliente que arman textos visibles (src/components, src/lib).
+ */
+const userUi = [...tsxFiles(SRC), ...filesIn(path.join(SRC, 'components'), /\.ts$/), ...filesIn(path.join(SRC, 'lib'), /\.ts$/)].filter(
+  (f) => !/admin/.test(path.relative(SRC, f)),
+);
 
 /** Quita comentarios: las reglas hablan de lo que ve el usuario, no de las notas del código. */
 function withoutComments(source: string) {
@@ -40,13 +46,13 @@ describe('UI redesign rules', () => {
   it('shows no sandbox or testnet notices to the user', () => {
     // Solo palabras sueltas de texto: no cuentan nombres de código (`sent_sandbox`, `testnetAssumed`,
     // `w.sandbox`) ni la URL del explorador (amoy.polygonscan.com). Los campos de tipo se quitan antes.
-    const notice = /(?<![.\w/-])(testnet|sandbox|test cards?|test money|test mode|fake money|no real pesos|no real value|polygon amoy)(?![\w-])/i;
+    const notice = /(?<![.\w/-])(testnet|sandbox|test card\w*|test money|test mode|fake money|no real (money|pesos|value)|polygon amoy)(?!\w)/i;
     expect(offenders(notice)).toEqual([]);
   });
 
   it('downloadable receipts carry no sandbox or testnet notices either', () => {
     const receipts = ['server/receipt-pdf.ts', 'server/withdrawals/receipt.ts', 'server/mx-withdrawals/receipt.ts', 'server/purchases/receipt.ts'];
-    const words = /(?<![.\w/-])(testnet|sandbox|staging|simulated|test card|no real (money|pesos)|polygon amoy)(?![\w-])/i;
+    const words = /(?<![.\w/-])(testnet|sandbox|staging|simulated|test card\w*|test money|test mode|fake money|no real (money|pesos|value)|polygon amoy)(?!\w)/i;
     const found = receipts.flatMap((rel) =>
       withoutComments(readFileSync(path.join(SRC, rel), 'utf8'))
         .split('\n')
@@ -64,9 +70,19 @@ describe('UI redesign rules', () => {
   });
 
   it('has no bottom-sheet look on content areas', () => {
-    // Solo las esquinas de arriba redondeadas, o la "manija" gris para arrastrar.
-    expect(offenders(/rounded-t[lr]?-(lg|xl|2xl|3xl|\[\d+px\])|borderTop(Left|Right)?Radius/)).toEqual([]);
-    expect(offenders(/\b(h-1(\.5)?\s+w-(8|9|10|12)|w-(8|9|10|12)\s+h-1(\.5)?)\b[^"'`]*rounded-full/)).toEqual([]);
+    // Solo las esquinas de arriba redondeadas (físicas o lógicas, en clase o en style).
+    expect(offenders(/\brounded-(t|tl|tr|ss|se|s)-|borderTop(Left|Right)?Radius|borderStart(Start|End)Radius|borderRadius:\s*['"`][^'"`]*\s0(px)?\s+0(px)?['"`]/)).toEqual([]);
+    // La "manija" para arrastrar: una barrita (alto ≤ 6 px, ancho 32–64 px) redondeada, en cualquier orden.
+    const handle = (cls: string) => {
+      const t = cls.split(/\s+/);
+      const short = t.some((c) => /^h-(1|1\.5|\[[3-6]px\])$/.test(c));
+      const wide = t.some((c) => /^w-(8|9|10|11|12|14|16|\[(3[2-9]|[4-5]\d|6[0-4])px\])$/.test(c));
+      return short && wide && t.includes('rounded-full');
+    };
+    const handles = userUi.flatMap((f) =>
+      [...readFileSync(f, 'utf8').matchAll(/className=["'`{]+([^"'`}]+)/g)].filter((m) => handle(m[1])).map(() => path.relative(ROOT, f)),
+    );
+    expect(handles).toEqual([]);
   });
 
   it('loads Hanken Grotesk instead of Geist and JetBrains Mono', () => {

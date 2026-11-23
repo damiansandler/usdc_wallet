@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { sanitizeAmount } from '@/lib/ui/amount';
+import { activeCodeBox, sanitizeAmount, sanitizeCode } from '@/lib/ui/amount';
 
 // Spec 006: el monto se escribe con el teclado del dispositivo; lo que llegue se limpia sin cambiar su valor.
 describe('sanitizeAmount', () => {
@@ -22,8 +22,29 @@ describe('sanitizeAmount', () => {
     expect(sanitizeAmount('10.5', 0)).toBe('10');
   });
 
+  it('reads comma thousands separators without changing the value', () => {
+    expect(sanitizeAmount('1,000')).toBe('1000');
+    expect(sanitizeAmount('$1,234.56')).toBe('1234.56');
+    expect(sanitizeAmount('1,234,567')).toBe('1234567');
+    expect(sanitizeAmount('1.000,50')).toBe('1000.50');
+    expect(sanitizeAmount('1.000.000')).toBe('1000000');
+  });
+
   it('adds a leading zero when the user starts with the separator', () => {
     expect(sanitizeAmount('.5')).toBe('0.5');
     expect(sanitizeAmount('')).toBe('');
+  });
+});
+
+describe('code input helpers', () => {
+  it('keeps only digits and cuts to the length after cleaning (paste "123 456")', () => {
+    expect(sanitizeCode('123 456', 6)).toBe('123456');
+    expect(sanitizeCode('12-34-56-78', 6)).toBe('123456');
+  });
+
+  it('highlights a box only while the field has focus, the last one when full', () => {
+    expect(activeCodeBox(2, 6, true)).toBe(2);
+    expect(activeCodeBox(6, 6, true)).toBe(5);
+    expect(activeCodeBox(2, 6, false)).toBeNull();
   });
 });

@@ -1,7 +1,7 @@
 'use client';
 
 import { useId, useRef, useState } from 'react';
-import { sanitizeAmount } from '@/lib/ui/amount';
+import { activeCodeBox, sanitizeAmount, sanitizeCode } from '@/lib/ui/amount';
 
 /**
  * Monto grande con el teclado del dispositivo (spec 006, regla 3): un input real, sin botonera propia.
@@ -32,6 +32,11 @@ export function AmountInput({
   maxDecimals?: number;
 }) {
   const id = useId();
+  // Se muestra lo que escribió el usuario y se interpreta el texto completo: tecla por tecla,
+  // "1," se volvería "1." antes de que llegue "000" y "1,000" terminaría siendo 1.
+  const [raw, setRaw] = useState(value);
+  if (sanitizeAmount(raw, maxDecimals) !== value) setRaw(value); // cambio desde afuera (ej. un monto sugerido)
+  const chars = Math.max(1, raw.length);
   return (
     <div className="flex flex-col items-center">
       {label && (
@@ -55,10 +60,15 @@ export function AmountInput({
           aria-label={label ? undefined : ariaLabel}
           aria-invalid={invalid || undefined}
           placeholder="0"
-          value={value}
-          onChange={(e) => onChange(sanitizeAmount(e.target.value, maxDecimals))}
-          // field-sizing: content → el ancho sigue a lo escrito y el número queda pegado al símbolo.
-          className={`field-sizing-content min-w-[0.7em] max-w-[6.5em] border-0 bg-transparent p-0 text-[64px] font-semibold leading-tight tracking-[-0.05em] caret-hero outline-none tabular-nums placeholder:text-faint ${invalid ? 'text-danger' : 'text-ink'}`}
+          value={raw}
+          onChange={(e) => {
+            const next = e.target.value.replace(/[^0-9.,]/g, '');
+            setRaw(next);
+            onChange(sanitizeAmount(next, maxDecimals));
+          }}
+          // Ancho calculado (no field-sizing, que Firefox no soporta): el número queda pegado al símbolo.
+          style={{ width: `${chars * 0.62 + 0.1}em` }}
+          className={`min-w-[0.7em] max-w-[6.5em] border-0 bg-transparent p-0 text-[64px] font-semibold leading-tight tracking-[-0.05em] caret-hero outline-none tabular-nums placeholder:text-faint ${invalid ? 'text-danger' : 'text-ink'}`}
         />
         {suffix && <span className="ml-2 text-2xl font-bold text-hero">{suffix}</span>}
       </div>
@@ -105,7 +115,7 @@ export function CodeInput({
         {Array.from({ length }, (_, i) => {
           const ch = value[i];
           // Con todas llenas queda resaltada la última, para que se vea dónde sigue el cursor.
-          const active = focused && !disabled && i === Math.min(value.length, length - 1);
+          const active = !disabled && i === activeCodeBox(value.length, length, focused);
           return (
             <span
               key={i}
@@ -131,7 +141,7 @@ export function CodeInput({
         value={value}
         onFocus={() => setFocused(true)}
         onBlur={() => setFocused(false)}
-        onChange={(e) => onChange(e.target.value.replace(/\D/g, '').slice(0, length))}
+        onChange={(e) => onChange(sanitizeCode(e.target.value, length))}
         className="absolute inset-0 h-full w-full cursor-text opacity-0"
       />
     </div>
