@@ -113,29 +113,33 @@ export function CardArt({
           ))}
       </div>
 
-      {card ? (
+      {card && details ? (
         <div className="relative flex flex-col gap-1.5">
-          {details?.name && <p className="text-xs font-semibold tracking-[0.06em] text-white/90">{details.name.toUpperCase()}</p>}
-          {!details && !small && <p className="text-xs text-white/85">{frozen ? 'Frozen' : 'Spends from your balance'}</p>}
+          {details.name && <p className="text-xs font-semibold tracking-[0.06em] text-white/90">{details.name.toUpperCase()}</p>}
           {/* Fuente proporcional con cifras parejas: el número entra en una línea aun en 360 px. */}
-          <p className={`whitespace-nowrap tabular-nums ${small ? 'text-xs tracking-[0.12em]' : 'text-xl font-semibold tracking-[0.07em]'}`}>{pan ?? `•••• ${card.last4}`}</p>
+          <p className={`whitespace-nowrap tabular-nums ${small ? 'text-xs tracking-[0.12em]' : 'text-xl font-semibold tracking-[0.07em]'}`}>{pan}</p>
           <div className="flex items-end justify-between gap-2">
-            {details ? (
-              <span className="flex items-center gap-4 text-meta font-semibold tabular-nums text-white/90">
-                <span>
-                  <span className="mr-1.5 text-xs font-medium text-white/85">EXP</span>
-                  {details.expiry}
-                </span>
-                <span>
-                  <span className="mr-1.5 text-xs font-medium text-white/85">CVV</span>
-                  {details.cvv}
-                </span>
+            <span className="flex items-center gap-4 text-meta font-semibold tabular-nums text-white/90">
+              <span>
+                <span className="mr-1.5 text-xs font-medium text-white/85">EXP</span>
+                {details.expiry}
               </span>
-            ) : (
-              <span />
-            )}
+              <span>
+                <span className="mr-1.5 text-xs font-medium text-white/85">CVV</span>
+                {details.cvv}
+              </span>
+            </span>
             <MastercardMark className={small ? 'h-4' : 'h-7'} />
           </div>
+        </div>
+      ) : card ? (
+        // Tapada: texto y número a la izquierda, el logo en la misma línea que el número (como en la Home).
+        <div className="relative flex items-end justify-between gap-3">
+          <span className="flex flex-col gap-1">
+            {!small && <span className="text-xs text-white/85">{frozen ? 'Frozen' : 'Spends from your balance'}</span>}
+            <span className={`whitespace-nowrap tabular-nums ${small ? 'text-xs tracking-[0.12em]' : 'text-xl font-semibold leading-tight tracking-[0.07em]'}`}>•••• {card.last4}</span>
+          </span>
+          <MastercardMark className={small ? 'h-4' : 'h-7'} />
         </div>
       ) : (
         <div className="relative flex items-end justify-between">
