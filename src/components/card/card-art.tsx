@@ -70,14 +70,14 @@ export function CardArt({
 }: {
   card?: CardView | null;
   details?: SecureDetails | null;
-  /** `full`: todo el ancho disponible con el alto de siempre (208 px): pantalla de la tarjeta, alineada con los bloques de abajo. */
-  size?: 'full' | 'lg' | 'md' | 'sm';
+  /** `xl`: pantalla de la tarjeta, 380 px como la versión anterior (siempre con proporción de tarjeta real). */
+  size?: 'xl' | 'lg' | 'md' | 'sm';
   onClick?: () => void;
 }) {
   const frozen = !!card?.frozen;
   const small = size === 'sm';
   // 330 px como el lienzo (la Home y la pantalla de la tarjeta usan el mismo tamaño).
-  const width = { full: '', lg: 'max-w-[330px]', md: 'max-w-[320px]', sm: 'max-w-[200px]' }[size];
+  const width = { xl: 'max-w-[380px]', lg: 'max-w-[330px]', md: 'max-w-[320px]', sm: 'max-w-[200px]' }[size];
   const pan = details ? details.pan.replace(/(\d{4})(?=\d)/g, '$1 ') : null;
   const Tag = onClick ? 'button' : 'div';
 
@@ -85,7 +85,7 @@ export function CardArt({
     <Tag
       type={onClick ? 'button' : undefined}
       onClick={onClick}
-      className={`relative flex w-full ${size === 'full' ? 'h-[208px]' : 'aspect-[1.586]'} ${width} flex-col justify-between overflow-hidden text-left text-white shadow-lift transition-colors ${
+      className={`relative flex aspect-[1.586] w-full ${width} flex-col justify-between overflow-hidden text-left text-white shadow-lift transition-colors ${
         small ? 'rounded-xl p-3' : 'rounded-[20px] p-5'
       } ${frozen ? 'bg-frozen' : 'bg-hero-deep'} ${onClick ? 'b-press cursor-pointer' : ''}`}
     >
