@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
 import QRCode from 'qrcode';
 import { useSignMessage } from '@privy-io/react-auth';
 import { ApiError, useApi } from '@/lib/api';
@@ -8,7 +9,7 @@ import { Button, Pill } from '../ui/button';
 import { AlertIcon, CheckIcon, ExternalIcon, FaceScanIcon, IdCardIcon, PhoneIcon } from '../ui/icons';
 import { TextField } from '../ui/inputs';
 import { ProgressBar } from '../ui/progress';
-import { CardArt } from './card-art';
+import { CardArt, MastercardMark } from './card-art';
 import { PinFlow } from './pin-flow';
 import { formatMoney, type CardState } from './types';
 
@@ -326,20 +327,70 @@ export function GetCardFlow({ initial, onActive }: { initial: CardState; onActiv
       )}
 
       {step === 'done' && (
-        // Un "momento de plata" (regla 1): la tarjeta lista, en azul.
-        <section className="relative flex flex-col items-center overflow-clip rounded-[28px] bg-hero px-5 pb-6 pt-8 text-center text-white">
-          <div className="b-rise flex w-full justify-center">
-            <CardArt card={state.card} size="md" />
+        // Diseño del lienzo (CardReady): pantalla entera en azul, como la de espera de los flujos. Ocupa todo
+        // lo que queda a la derecha del menú lateral para no quedar como una caja azul dentro de la página.
+        <section role="dialog" aria-modal aria-label="Your card is ready" className="fixed inset-0 z-50 flex flex-col overflow-clip bg-hero px-5 pb-safe text-white lg:left-64">
+          <span aria-hidden className="b-glow pointer-events-none absolute left-1/2 top-[120px] h-[300px] w-[360px] -translate-x-1/2 rounded-full bg-[radial-gradient(closest-side,rgba(140,185,255,0.55),rgba(140,185,255,0))]" />
+          <svg aria-hidden className="pointer-events-none absolute left-1/2 top-0 -translate-x-1/2" width="900" height="900" viewBox="0 0 900 900" fill="none">
+            <g stroke="#FFFFFF" strokeOpacity="0.06">
+              {[130, 200, 270, 340, 410].map((r) => (
+                <circle key={r} cx="450" cy="270" r={r} />
+              ))}
+            </g>
+          </svg>
+          <div className="relative mx-auto flex w-full max-w-[400px] flex-1 flex-col items-center pt-[15vh] text-center">
+            {/* La tarjeta "llega" inclinada y un brillo la cruza una vez (sin movimiento si se pidió menos animación). */}
+            <div className="b-card-in relative w-[86%] max-w-[330px] overflow-clip rounded-[20px] shadow-[0_40px_60px_-26px_rgba(3,10,28,0.8)]">
+              <ReadyCard last4={state.card?.last4} />
+              <span aria-hidden className="b-sweep pointer-events-none absolute -top-5 left-0 h-[250px] w-[90px] bg-[linear-gradient(90deg,rgba(255,255,255,0),rgba(255,255,255,0.28),rgba(255,255,255,0))]" />
+            </div>
+            <h2 className="b-rise-1 mt-14 text-display font-semibold tracking-[-0.04em]">Your card is ready</h2>
+            <p className="b-rise-2 mt-3.5 text-base leading-relaxed text-white/80">
+              It spends straight from your balance:{' '}
+              {/* En el celular el saldo va en su propia línea, como en el lienzo. */}
+              <span className="block sm:inline">
+                <span className="font-semibold tabular-nums text-white">${formatMoney(state.availableUsdc)}</span> available.
+              </span>
+            </p>
+            <div className="b-rise-3 mt-auto flex w-full flex-col gap-2.5 pb-6 pt-10">
+              <Button variant="onHero" onClick={() => run(async () => onActive(await refresh()))} busy={busy} className="w-full">
+                View your card
+              </Button>
+              <Link href="/" className="flex h-[52px] items-center justify-center rounded-full text-base font-semibold text-white transition-colors hover:bg-white/10">
+                Done
+              </Link>
+            </div>
           </div>
-          <h2 className="mt-8 text-heading font-semibold tracking-[-0.035em]">Your card is ready</h2>
-          <p className="mt-2 text-base text-white/85">
-            It spends straight from your balance: <span className="font-semibold text-white">${formatMoney(state.availableUsdc)}</span> available.
-          </p>
-          <Button variant="onHero" onClick={() => run(async () => onActive(await refresh()))} busy={busy} className="mt-8 w-full">
-            View your card
-          </Button>
         </section>
       )}
+    </div>
+  );
+}
+
+/**
+ * La tarjeta de "Your card is ready" tal como está en el lienzo (CardReady): marca arriba, "VIRTUAL" y los
+ * últimos 4 números abajo, y el logo de Mastercard en blanco translúcido (el mismo de todas las tarjetas).
+ */
+function ReadyCard({ last4 }: { last4?: string }) {
+  return (
+    <div className="relative flex aspect-[1.586] w-full flex-col justify-between overflow-clip rounded-[20px] bg-hero-deep px-[22px] py-5 text-left text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.25)]">
+      <svg aria-hidden className="pointer-events-none absolute inset-0 h-full w-full" viewBox="0 0 330 206" preserveAspectRatio="xMaxYMax slice" fill="none">
+        <g stroke="#FFFFFF" strokeOpacity="0.1">
+          {[60, 100, 140, 180, 220, 260].map((r) => (
+            <circle key={r} cx="330" cy="206" r={r} />
+          ))}
+        </g>
+      </svg>
+      <span aria-hidden className="relative flex h-[26px] w-[26px] items-center justify-center rounded-lg bg-white/20">
+        <span className="h-2.5 w-2.5 rounded-full border-[2.2px] border-white" />
+      </span>
+      <div className="relative flex items-end justify-between">
+        <span className="flex flex-col gap-1">
+          <span className="text-xs font-semibold tracking-[0.08em] text-white/85">VIRTUAL</span>
+          <span className="text-copy font-medium tracking-[0.08em] tabular-nums">•••• {last4 ?? '••••'}</span>
+        </span>
+        <MastercardMark className="h-7" />
+      </div>
     </div>
   );
 }
