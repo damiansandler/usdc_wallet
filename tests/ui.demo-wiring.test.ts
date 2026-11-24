@@ -29,3 +29,15 @@ describe('demo: wiring (criteria 1-6)', () => {
     expect(cfg).not.toMatch(/NEXT_PUBLIC_ADMIN/);
   });
 });
+
+describe('demo: Withdraw → Mexico (Transak emails a code the demo account cannot read)', () => {
+  it('Home tells the withdraw sheet whether this is the demo account', () => {
+    expect(src('src/components/wallet-app.tsx')).toMatch(/<WithdrawMxSheet[\s\S]*?demo=\{isDemoAccount\(email, process\.env\.NEXT_PUBLIC_DEMO_EMAIL\)\}/);
+  });
+
+  it('the Mexico option is disabled with "Not available in demo" in the demo', () => {
+    const mx = src('src/components/withdraw-mx.tsx');
+    expect(mx).toMatch(/demo \?/);
+    expect(mx).toMatch(/<Pill tone="muted"[^>]*>Not available in demo<\/Pill>/);
+  });
+});
