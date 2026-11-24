@@ -36,7 +36,7 @@ the providers' costs (for example, Coinflow's card fees), which are shown before
 
 ## End-to-end flows
 
-### Adding funds with a card (Add funds / Deposit)
+### Adding funds with a card (Add money)
 1. The user chooses how much USDC they want to receive and sees the fees and the total to pay.
 2. They pay with a card on Coinflow's secure screen, inside the app.
 3. Coinflow charges the card and settles the USDC into the treasury.
@@ -51,11 +51,11 @@ the providers' costs (for example, Coinflow's card fees), which are shown before
 5. The user sees the progress and, at the end, the receipt.
 
 ### Getting and using the card (Card, testnet)
-1. On Home the user taps **Get your card**, signs a message with their wallet (no gas) and chooses a virtual card.
+1. On Home the user taps **Get your virtual card** (virtual; physical is "Soon") and signs a message with their wallet (no gas).
 2. The first time, they verify their identity on Immersve's own screen (ID + face scan, usually on the phone via a QR); the app never sees the document.
-3. They type their mobile number, optionally a nickname, and set a PIN (or later). The card is ready.
-4. Home shows the card with **Available to spend** = their USDC balance. In the Card section they can see and copy the card details, freeze it, change the PIN and see card transactions.
-5. Testnet only: **Test a payment** pretends a store charged the card; the user signs and the USDC leaves their wallet only if the card network approves. A test payment can be refunded once.
+3. They type their mobile number, optionally a nickname, and choose and confirm a 4-digit PIN with the device keyboard (or later). The card is ready.
+4. Home shows the card with **Available to spend** = their USDC balance. The Card section is **one screen**: the card with Details (reveal and copy, hidden again after 60 s), Freeze and Change PIN; the card name (editable), cardholder, billing address and card transactions.
+5. Testnet only: **Make a test purchase** pretends a store charged the card; the user signs and the USDC leaves their wallet only if the card network approves. A test purchase can be refunded once.
 
 ### Sending USDC to another user (Send → USDC)
 1. The user taps Send → USDC and types the recipient's email; the app confirms they have an account.

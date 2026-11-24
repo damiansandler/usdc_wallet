@@ -18,8 +18,8 @@ export async function buildMxReceiptPdf(w: MxWithdrawal, opts: { now?: Date } = 
     { label: 'Network fee', value: 'Covered by the app' },
     { label: 'Card', value: w.cardLast4 ? `**** ${w.cardLast4}` : 'Your debit card' },
     { label: 'Transak order', value: w.transakOrderId ?? '-', style: 'mono' },
-    { label: 'Network', value: 'Polygon Amoy (testnet) - USDC' },
-    { label: 'Payout provider', value: 'Transak (staging)' },
+    { label: 'Network', value: 'Polygon - USDC' },
+    { label: 'Payout provider', value: 'Transak' },
     { label: 'Reference', value: w.id, style: 'mono' },
   ];
   return renderReceiptPdf({
@@ -30,10 +30,8 @@ export async function buildMxReceiptPdf(w: MxWithdrawal, opts: { now?: Date } = 
     headline: 'Pesos sent to your card',
     amount: received,
     amountCaption: 'paid by Transak to your debit card in Mexico',
-    note:
-      w.providerStatus === ASSUMED_PAID_TESTNET
-        ? "Testnet: Transak staging didn't confirm the payment; marked as sent by the app after 30 seconds. No real pesos were paid."
-        : 'Testnet: Transak staging. No real pesos were paid.',
+    // Si Transak no confirmó el pago, el comprobante lo dice: es un dato del estado, no un aviso de testnet.
+    note: w.providerStatus === ASSUMED_PAID_TESTNET ? "Transak didn't confirm this payment; the app marked it as sent after 30 seconds." : undefined,
     detailsTitle: 'WITHDRAWAL DETAILS',
     rows,
     txTitle: 'ON-CHAIN TRANSFER',

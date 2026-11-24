@@ -1,6 +1,6 @@
 # Project status and pending work
 
-Last updated: 2026-11-22. Read this when starting a new session.
+Last updated: 2026-11-23. Read this when starting a new session.
 
 ## What exists today (online)
 - **URL:** https://usdcwallet-testnet.up.railway.app (Railway, `main` branch; every push to `main` is published automatically and applies the migrations in `db/migrations/` on startup).
@@ -22,6 +22,7 @@ Last updated: 2026-11-22. Read this when starting a new session.
 | Test faucet (0.01 USDC, max. 1/day) and treasury `/admin` | ✅ |
 | **Withdraw → Mexico** (spec 003): sell USDC for MXN to the user's own debit card via Transak's iframe; min 20 / max 200 USDC in 24 h; testnet bridge to TRNSK (ADR 0011) | ⚠️ built on `build/withdraw-mexico`; adapter tested against Transak staging (quote, widget URL), end-to-end not run yet |
 | Send and Add funds flows wide on desktop (600px column, side menu visible) | ✅ |
+| **UI redesign, direction B** (spec 006, ADR 0014): every user screen (Sign in, Home, Receive, Activity with filters and detail, Send, Cash to Colombia, Add money, Withdraw to Mexico, Card as one screen, Get your card); standard success-screen endings, four state patterns, no sandbox notices, no custom keypads; read-only USDC receipt route; rollback: tag `pre-redesign` + `docs/runbooks/ui-redesign-rollback.md` | ⚠️ built on `build/ui-redesign`; tests green; side-by-side screenshots against the canvas and the end-to-end run on a separate Railway environment still to do (criteria 2, 11, 13) |
 | **Virtual card** (spec 004): Immersve public sandbox, wallet login, Immersve ID check, one Mastercard per user, PIN, freeze, card details with Copy, card balance = USDC balance (testnet mirror), test payments and refunds | ⚠️ built on `build/virtual-card`; server tested against fakes and verified live in the sandbox spike (2026-11-14); the UI not yet clicked through by a person |
 
 ## How we work
@@ -41,6 +42,7 @@ Last updated: 2026-11-22. Read this when starting a new session.
 ## Pending
 
 ### Next (defined by the PM)
+- **UI redesign (spec 006, branch `build/ui-redesign`):** the PM walks through every screen signed in (mobile 390 px and desktop) against the canvas; then a separate Railway environment for the end-to-end testnet run (add funds, send USDC, cash to Colombia, withdraw to Mexico if Transak responds, create the card and a test purchase); then the PM approves and it merges into `main` as one merge commit. Testers need Coinflow's test card number from `docs/providers/coinflow.md` (the in-app tip was removed with the sandbox notices).
 - **Data model improvement (spec 005, branch `build/data-model`):** audit, proposal and plan in `specs/005-database-audit/`. Phase 0 built: pre-flight check (`preflight.sql`), backup and restore-check scripts (`scripts/db-backup.sh`, `scripts/db-restore-check.sh`), runbook `docs/runbooks/database-backup-and-restore.md`. Phase 0 run on Railway 2026-11-23 (pre-flight all 0, JSON backup verified). Phase 1 built on the branch: migration `008_integrity_guards.sql` (unique hashes, Colombia cash-out status/amount checks, lifecycle rules), tested locally and rehearsed on a copy of the Railway data. **Next:** the PM approves applying `008` to Railway (re-run the pre-flight first, then merge/deploy); then phase 2. Phases 2–6 and the renaming (spec 006) each need their own approval.
 - **Virtual card:** first run-through by the PM (see "How to test it" in the build summary); ask Immersve for a **private sandbox** and for **approval-based (non-custodial) funding on Polygon** (or Base) — today the card balance is a testnet mirror that can't go to production (ADR 0013).
 - **"Send pays with card":** if the balance isn't enough when sending, pay the difference with a card. It was out of scope for Add funds; start with `/spec`.

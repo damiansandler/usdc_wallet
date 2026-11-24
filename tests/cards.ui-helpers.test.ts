@@ -23,7 +23,8 @@ describe('card UI helpers', () => {
   });
 
   it('hides the sandbox random holder name', () => {
-    expect(holderLabel('test_RXhLJZwCJj PASSALL SiZcThPwcQ')).toBe('Test cardholder');
+    // Spec 006, regla 2: sin "test" en pantalla (antes "Test cardholder").
+    expect(holderLabel('test_RXhLJZwCJj PASSALL SiZcThPwcQ')).toBe('Cardholder');
     expect(holderLabel('JUAN PEREZ')).toBe('JUAN PEREZ');
     expect(holderLabel(null)).toBe('—');
   });

@@ -3,13 +3,14 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { ApiError, useApi } from '@/lib/api';
-import { UsdcLogo } from '../sheet';
+import { Pill } from '../ui/button';
+import { AlertIcon, CardIcon, ChevronRightIcon } from '../ui/icons';
 import { MastercardMark } from './card-art';
-import { formatMoney, type CardState } from './types';
+import type { CardState } from './types';
 
 /**
- * Recuadro de la tarjeta en Home (mitad del ancho): "Get your card" si no tiene, o la tarjeta misma
- * con "Available to spend" (= su saldo USDC, espejo de testnet).
+ * Tarjeta en la Home (dirección B): la tarjeta azul con sus últimos 4 números si ya la tiene,
+ * o un aviso compacto "Get your virtual card" si todavía no.
  */
 export function CardWidget({ refreshKey }: { refreshKey: number }) {
   const api = useApi();
@@ -30,57 +31,57 @@ export function CardWidget({ refreshKey }: { refreshKey: number }) {
     };
   }, [api, refreshKey]);
 
-  const box = 'rounded-3xl border p-6 flex flex-col justify-between min-h-[196px]';
-
   if (error && !state) {
     return (
-      <section className={`${box} bg-white border-slate-200/80`}>
-        <UsdcLogo className="w-10 h-10" />
-        <p className="text-sm font-medium text-rose-600">{error}</p>
+      <section className="flex items-center gap-3 rounded-3xl border border-line bg-white p-5">
+        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-danger-tint text-danger">
+          <AlertIcon className="w-5 h-5" />
+        </span>
+        <p className="text-sm font-medium text-danger">{error}</p>
       </section>
     );
   }
-  if (!state) {
-    return <section className={`${box} bg-white border-slate-200/80 animate-pulse`} aria-busy />;
-  }
+  if (!state) return <div className="b-shimmer min-h-[206px] w-full rounded-[20px] bg-surface lg:h-full" aria-busy aria-label="Loading your card" />;
 
   if (state.stage === 'active' && state.card) {
     const card = state.card;
-    // El nombre que trae Immersve en el sandbox es un perfil inventado (test_…): se muestra el apodo.
     return (
       <Link
-        href="/card?details=1"
-        aria-label="Open your card"
-        className={`group relative overflow-hidden rounded-3xl p-6 flex flex-col justify-between min-h-[196px] text-white shadow-xl bg-gradient-to-br from-[#4f9be8] via-[#2775ca] to-[#16325c] transition-transform hover:-translate-y-0.5 ${
-          card.frozen ? 'grayscale-[.7]' : ''
+        href="/card"
+        aria-label={`Open your card ending in ${card.last4}`}
+        // Pedido del PM (referencia ether.fi): mismo ancho y alto que Borrow, en el celular y en el escritorio.
+        // Azul oscuro (gris si está congelada).
+        className={`b-press group relative flex min-h-[206px] w-full flex-col justify-between overflow-clip rounded-[20px] px-[22px] py-5 text-white shadow-[0_24px_40px_-22px_rgba(3,10,28,0.6)] transition-transform hover:-translate-y-0.5 lg:h-full ${
+          card.frozen ? 'bg-frozen' : 'bg-hero-deep'
         }`}
       >
-        <svg className="pointer-events-none absolute inset-0 w-full h-full opacity-[.12]" viewBox="0 0 200 126" preserveAspectRatio="xMaxYMin slice" aria-hidden>
-          <g fill="none" stroke="white" strokeWidth=".6">
-            {Array.from({ length: 9 }, (_, i) => (
-              <circle key={i} cx={150 + i * 2} cy={10 - i} r={18 + i * 9} />
+        <svg aria-hidden className="pointer-events-none absolute -right-24 -top-28" width="340" height="340" viewBox="0 0 340 340" fill="none">
+          <g stroke="#FFFFFF" strokeOpacity="0.08">
+            {[60, 100, 140, 170].map((r) => (
+              <circle key={r} cx="170" cy="170" r={r} />
             ))}
           </g>
         </svg>
-        <div className="relative flex items-start justify-between">
-          <div className="flex items-center gap-2">
-            <span className="w-9 h-9 rounded-full bg-white/20 flex items-center justify-center font-bold">$</span>
-            <span className="text-sm font-semibold">Virtual card</span>
-          </div>
-          <span className="rounded-full bg-white/20 px-2.5 py-1 text-[11px] font-semibold">{card.frozen ? 'Frozen' : card.nickname ?? 'Test'}</span>
-        </div>
-        <div className="relative">
-          <p className="text-sm font-medium text-white/80">Available to spend</p>
-          <p className="text-3xl font-semibold tracking-tight tabular-nums">${formatMoney(state.availableUsdc)}</p>
-        </div>
-        <div className="relative flex items-end justify-between">
-          <span className="font-mono text-sm tracking-widest text-white/90">•••• {card.last4}</span>
-          <div className="flex items-center gap-3">
-            <MastercardMark className="h-7" />
-            <span className="text-xl text-white/70 transition-transform group-hover:translate-x-0.5" aria-hidden>
-              ›
+        <div className="relative flex items-center justify-between">
+          <span className="flex items-center gap-2">
+            <span aria-hidden className="flex h-[26px] w-[26px] items-center justify-center rounded-lg bg-white/20">
+              <span className="h-2.5 w-2.5 rounded-full border-[2.2px] border-white" />
             </span>
-          </div>
+            {card.nickname && <span className="truncate text-meta font-semibold">{card.nickname}</span>}
+          </span>
+          {card.frozen ? (
+            <span className="rounded-full bg-white px-2.5 py-1 text-xs font-bold tracking-[0.06em] text-ink">FROZEN</span>
+          ) : (
+            <span className="text-xs font-semibold tracking-[0.08em] text-white/85">VIRTUAL</span>
+          )}
+        </div>
+        <div className="relative flex items-end justify-between gap-3">
+          {/* El saldo ya está arriba (la tarjeta gasta del mismo saldo): acá va lo que identifica a la tarjeta. */}
+          <span className="flex flex-col gap-1">
+            <span className="text-xs text-white/85">{card.frozen ? 'Frozen · tap to unfreeze' : 'Spends from your balance'}</span>
+            <span className="text-title font-semibold leading-tight tracking-[0.08em] tabular-nums">•••• {card.last4}</span>
+          </span>
+          <MastercardMark className="h-7" />
         </div>
       </Link>
     );
@@ -89,16 +90,20 @@ export function CardWidget({ refreshKey }: { refreshKey: number }) {
   const approved = state.stage === 'ready';
   const relogin = state.stage === 'login_required';
   return (
-    <section className={`${box} bg-gradient-to-br from-[#eaf3fc] to-white border-usdc/20`}>
-      <UsdcLogo className="w-10 h-10" />
-      <div className="mt-6">
-        <p className="text-sm font-medium text-emerald-700">{approved ? "You've been approved" : relogin ? 'Card · sign in again' : 'New · Test card'}</p>
-        <p className="text-xl font-semibold tracking-tight text-slate-900 text-balance">{relogin ? 'Open your card' : 'Get your card'}</p>
-        <p className="mt-1 text-sm text-slate-500 text-pretty">Spend your USDC anywhere Mastercard is accepted.</p>
-      </div>
-      <Link href="/card" className="mt-5 inline-flex items-center justify-center rounded-2xl bg-slate-900 px-5 py-3 text-sm font-semibold text-white hover:bg-slate-800">
-        {relogin ? 'Continue' : 'Get your card'}
-      </Link>
-    </section>
+    <Link href="/card" className="b-press group flex items-center gap-4 rounded-3xl border border-line bg-white p-5 transition-colors hover:bg-surface lg:h-full">
+      <span className="relative flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-hero text-white">
+        <CardIcon className="w-7 h-7" strokeWidth={1.8} />
+      </span>
+      <span className="flex min-w-0 flex-1 flex-col">
+        {approved && (
+          <Pill tone="positive" className="mb-1 w-fit">
+            You&apos;ve been approved
+          </Pill>
+        )}
+        <span className="text-lead font-semibold tracking-[-0.02em] text-ink">{relogin ? 'Open your card' : approved ? 'Finish your card' : 'Get your virtual card'}</span>
+        <span className="text-sm text-muted text-pretty">{relogin ? 'Sign in again to see your card.' : 'Spend your USDC anywhere Mastercard is accepted.'}</span>
+      </span>
+      <ChevronRightIcon className="w-5 h-5 shrink-0 text-muted transition-transform group-hover:translate-x-0.5" strokeWidth={2.2} />
+    </Link>
   );
 }

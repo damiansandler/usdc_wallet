@@ -44,7 +44,7 @@ export async function renderReceiptPdf(s: ReceiptSpec): Promise<Uint8Array> {
   const pdf = await PDFDocument.create();
   pdf.setTitle(s.title);
   pdf.setSubject(s.subject);
-  pdf.setCreator('USDC Wallet (Polygon Amoy)');
+  pdf.setCreator('USDC Wallet');
   pdf.setCreationDate(s.now ?? new Date());
 
   const page = pdf.addPage([595.28, 841.89]); // A4
@@ -64,7 +64,7 @@ export async function renderReceiptPdf(s: ReceiptSpec): Promise<Uint8Array> {
   // ---- Encabezado
   page.drawRectangle({ x: 0, y: height - 72, width, height: 72, color: C.ink });
   text('USDC Wallet', M, height - 44, 16, bold, rgb(1, 1, 1));
-  text('Polygon Amoy testnet', M, height - 60, 9, font, rgb(0.75, 0.8, 0.88));
+  text('USDC on Polygon', M, height - 60, 9, font, rgb(0.75, 0.8, 0.88));
   right(s.kind, width - M, height - 44, 11, bold, rgb(1, 1, 1));
   right(`Ref. ${s.reference.slice(0, 8).toUpperCase()}`, width - M, height - 60, 9, font, rgb(0.75, 0.8, 0.88));
 
@@ -114,7 +114,8 @@ export async function renderReceiptPdf(s: ReceiptSpec): Promise<Uint8Array> {
   // ---- Pie
   page.drawLine({ start: { x: M, y: 70 }, end: { x: width - M, y: 70 }, thickness: 0.5, color: C.line });
   text(`Generated ${formatDate((s.now ?? new Date()).getTime())}`, M, 52, 8, font, C.muted);
-  right('Testnet receipt - not a financial document', width - M, 52, 8, font, C.muted);
+  // Se mantiene la aclaración (el comprobante no vale como documento financiero), sin avisos de testnet (spec 006).
+  right('Not a financial document', width - M, 52, 8, font, C.muted);
 
   return pdf.save();
 }

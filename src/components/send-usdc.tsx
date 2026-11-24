@@ -1,23 +1,19 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useSignTypedData } from '@privy-io/react-auth';
 import { ApiError, useApi } from '@/lib/api';
-import {
-  floor2,
-  inputCls,
-  message,
-  PrimaryButton,
-  ProcessingOverlay,
-  ReceiptRow,
-  smallBtnCls,
-  Spinner,
-  StatusBadge,
-  TxRow,
-  withDomainType,
-  type TypedData,
-} from './cash-out';
-import { initialsOf, SheetFrame } from './sheet';
+import { floor2, message, withDomainType, type TypedData } from '@/lib/ui/flow';
+import { usdcPrompt } from '@/lib/ui/sign';
+import { AvailableBalance, initialsOf, SheetFrame } from './sheet';
+import { Button, Pill } from './ui/button';
+import { AlertIcon, CheckIcon, ChevronRightIcon, InfoIcon, MailIcon, Spinner } from './ui/icons';
+import { AmountInput } from './ui/inputs';
+import { DoneScreen, NoticeScreen, WaitingScreen } from './ui/outcome';
+import { useReceiptDownload } from './ui/use-receipt';
+
+const EXPLORER = 'https://amoy.polygonscan.com';
+const money = (v: string) => Number(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 type TransferStatus = 'created' | 'pending' | 'confirmed' | 'failed';
 type Transfer = {
@@ -75,6 +71,10 @@ export function SendUsdcSheet({
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
+  const receipt = useReceiptDownload();
+  // Cada búsqueda tiene un número: si llega la respuesta de una vieja, se descarta (no cambia el destinatario).
+  const lookupSeq = useRef(0);
+  const [recents, setRecents] = useState<string[]>([]);
 
   // Límites vigentes y cupo restante en 24 h.
   useEffect(() => {
@@ -87,35 +87,49 @@ export function SendUsdcSheet({
     };
   }, [api]);
 
+  // Destinatarios recientes de USDC, para elegir con un toque en el primer paso.
+  useEffect(() => {
+    let cancelled = false;
+    api<{ recipients: { kind: string; email?: string }[] }>('/api/send/recents')
+      .then((r) => !cancelled && setRecents(r.recipients.filter((x) => x.kind === 'usdc' && x.email).map((x) => x.email!)))
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [api]);
+
   // Email precargado (buscador o reciente): se busca apenas abre la pantalla.
   useEffect(() => {
     if (!initialEmail || !isEmail(initialEmail)) return;
     let cancelled = false;
+    const seq = ++lookupSeq.current;
+    const current = () => !cancelled && seq === lookupSeq.current;
     api<{ status: LookupState['state']; email: string }>('/api/transfers/lookup', { method: 'POST', body: JSON.stringify({ email: initialEmail }) })
       .then((r) => {
-        if (cancelled) return;
+        if (!current()) return;
         setLookup({ state: r.status, email: r.email });
         if (r.status === 'found' && skipToAmount) setStep('amount');
       })
-      .catch((e) => !cancelled && setLookup({ state: 'error', email: normalize(initialEmail), error: message(e) }));
+      .catch((e) => current() && setLookup({ state: 'error', email: normalize(initialEmail), error: message(e) }));
     return () => {
       cancelled = true;
     };
   }, [api, initialEmail, skipToAmount]);
 
-  async function find() {
-    if (isWalletAddress(emailInput)) {
+  async function find(value = emailInput) {
+    if (isWalletAddress(value)) {
       setLookup({ state: 'error', email: '', error: "Wallet addresses aren't accepted. Enter the recipient's email." });
       return;
     }
-    if (!isEmail(emailInput)) return;
-    const email = normalize(emailInput);
+    if (!isEmail(value)) return;
+    const email = normalize(value);
+    const seq = ++lookupSeq.current;
     setLookup({ state: 'checking', email });
     try {
       const r = await api<{ status: LookupState['state']; email: string }>('/api/transfers/lookup', { method: 'POST', body: JSON.stringify({ email }) });
-      setLookup({ state: r.status, email: r.email });
+      if (seq === lookupSeq.current) setLookup({ state: r.status, email: r.email });
     } catch (e) {
-      setLookup({ state: 'error', email, error: message(e) });
+      if (seq === lookupSeq.current) setLookup({ state: 'error', email, error: message(e) });
     }
   }
 
@@ -173,7 +187,7 @@ export function SendUsdcSheet({
       // Mientras Privy muestra su ventana de confirmación no se tapa la pantalla.
       setBusy(WAITING_CONFIRMATION);
       const { signature } = await signTypedData(withDomainType(created.typedData), {
-        uiOptions: { title: 'Confirm transfer', description: `Send ${amount} USDC to ${recipientEmail}`, buttonText: 'Confirm & send' },
+        uiOptions: usdcPrompt(amount, recipientEmail),
       });
 
       setBusy('Sending your USDC');
@@ -212,134 +226,196 @@ export function SendUsdcSheet({
 
   const back =
     step === 'recipient' ? onBack : step === 'amount' ? () => setStep('recipient') : step === 'review' ? () => setStep('amount') : undefined;
-  const overlay = busy && busy !== WAITING_CONFIRMATION ? <ProcessingOverlay detail={busy} /> : null;
+  const sub = <AvailableBalance balance={balance} />;
 
   if (step === 'status' && transfer) {
     const pendingFor = now - (transfer.submittedAt ?? transfer.createdAt);
     const slow = transfer.status === 'pending' && pendingFor > SLOW_AFTER_MS;
-    const waiting = transfer.status === 'pending' && !slow;
+    const amountText = money(transfer.amountUsdc);
+
+    if (transfer.status === 'confirmed') {
+      return (
+        <SheetFrame title="USDC sent" onClose={onClose} hero>
+          <DoneScreen
+            title="USDC sent"
+            subtitle={`to ${transfer.recipientEmail}`}
+            via="person"
+            ticket={{
+              label: 'They got',
+              amount: amountText,
+              unit: 'USDC',
+              rows: [
+                { label: 'To', value: transfer.recipientEmail },
+                { label: 'Fee', value: '$0.00 · network covered' },
+                ...(transfer.txHash
+                  ? [{ label: 'Transaction', value: `${transfer.txHash.slice(0, 6)}…${transfer.txHash.slice(-6)}`, href: `${EXPLORER}/tx/${transfer.txHash}`, copy: transfer.txHash }]
+                  : []),
+                { label: 'Date', value: new Date(transfer.submittedAt ?? transfer.createdAt).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' }) },
+              ],
+            }}
+            onDone={onClose}
+            onDownload={() => receipt.download(`/api/transfers/${transfer.id}/receipt`, `usdc-receipt-${transfer.id.slice(0, 8)}.pdf`)}
+            downloading={receipt.downloading}
+            downloadError={receipt.error}
+          />
+        </SheetFrame>
+      );
+    }
+
+    if (transfer.status === 'failed') {
+      return (
+        <SheetFrame title="Send USDC" onClose={onClose} mobileTitle="none">
+          <NoticeScreen
+            kind="failed"
+            title="Transfer failed"
+            body={transfer.failureReason ?? 'The transfer could not be sent.'}
+            // Un envío de USDC queda failed solo si no salió (revirtió o la autorización no se usó).
+            moneyMoved={false}
+            actions={
+              <>
+                <Button onClick={tryAgain} className="w-full">
+                  Try again
+                </Button>
+                <Button variant="ghost" size="md" onClick={onClose} className="w-full">
+                  Back to home
+                </Button>
+              </>
+            }
+          />
+        </SheetFrame>
+      );
+    }
+
+    if (slow) {
+      return (
+        <SheetFrame title="Send USDC" onClose={onClose} mobileTitle="none">
+          <NoticeScreen
+            kind="delayed"
+            title="Taking longer than usual"
+            body={`Your ${amountText} USDC to ${transfer.recipientEmail} will arrive. You can close this; it keeps going and shows in Activity.`}
+            details={transfer.txHash ? <TechnicalHash hash={transfer.txHash} /> : undefined}
+            actions={
+              <Button onClick={onClose} className="w-full">
+                Close
+              </Button>
+            }
+          />
+        </SheetFrame>
+      );
+    }
+
     return (
-      <SheetFrame
-        title="Send USDC"
-        subtitle="Transfer status"
-        onClose={onClose}
-        footer={
-          transfer.status === 'failed' ? (
-            <div className="flex flex-col gap-2">
-              <PrimaryButton onClick={tryAgain} disabled={false}>
-                Try again
-              </PrimaryButton>
-              <button type="button" onClick={onClose} className="h-12 rounded-2xl text-sm font-semibold text-slate-600 hover:bg-slate-100">
-                Back to home
-              </button>
-            </div>
-          ) : (
-            <PrimaryButton onClick={onClose} disabled={false}>
-              {transfer.status === 'confirmed' ? 'Done' : 'Close (keeps processing)'}
-            </PrimaryButton>
-          )
-        }
-        overlay={waiting ? <ProcessingOverlay detail={`Confirming on Polygon… ${Math.max(0, Math.round(pendingFor / 1000))}s`} /> : null}
-      >
-        <TransferResult t={transfer} slow={slow} />
+      <SheetFrame title="Send USDC" onClose={onClose} hero>
+        <WaitingScreen
+          title={`Sending $${amountText}`}
+          subtitle={`To ${transfer.recipientEmail}. This only takes a few seconds.`}
+          steps={[
+            { label: 'Approved by you', state: 'done' },
+            { label: 'Sending', state: 'active', detail: `${Math.max(0, Math.round(pendingFor / 1000))}s` },
+            { label: 'Delivered', state: 'todo' },
+          ]}
+          onClose={onClose}
+        />
       </SheetFrame>
     );
   }
 
   if (step === 'review') {
+    // Mientras Privy muestra su ventana de firma no se cambia el botón.
+    const working = busy && busy !== WAITING_CONFIRMATION ? busy : null;
     return (
       <SheetFrame
         title="Send USDC"
-        subtitle="Review"
+        subtitle={sub}
+        center={<span className="text-base font-semibold text-ink">Review</span>}
         onBack={back}
         onClose={onClose}
         disabled={!!busy}
         progress={[3, 3]}
-        overlay={overlay}
         footer={
-          <PrimaryButton onClick={confirm} disabled={!!busy}>
-            Confirm &amp; send
-          </PrimaryButton>
+          <Button onClick={confirm} busy={!!busy} className="w-full">
+            {working ? `${working}…` : 'Confirm & send'}
+          </Button>
         }
       >
-        <section className="rounded-3xl bg-white border border-slate-200 shadow-glow-blue p-6 text-center">
-          <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500 truncate">{recipientEmail} gets</p>
-          <p className="mt-2 text-5xl font-extrabold tracking-tighter text-slate-900 tabular-nums">
-            {Number(amount).toFixed(2)} <span className="text-xl text-usdc">USDC</span>
+        <section className="flex flex-col items-center text-center">
+          <div aria-hidden className="flex items-center">
+            <span className="flex h-14 w-14 items-center justify-center rounded-full border-[3px] border-white bg-hero text-copy font-bold text-white">You</span>
+            <span className="-mx-0.5 h-0.5 w-[34px] bg-[repeating-linear-gradient(90deg,#C4CEDD_0_4px,transparent_4px_8px)]" />
+            <span className="flex h-14 w-14 items-center justify-center rounded-full border-[3px] border-white bg-tint text-lg font-bold text-hero">{initialsOf(recipientEmail)}</span>
+          </div>
+          <p className="mt-5 text-amount font-semibold leading-none tracking-[-0.05em] tabular-nums">${money(amount)}</p>
+          <p className="mt-2.5 max-w-full truncate text-copy text-muted">
+            to <span className="font-semibold text-ink">{recipientEmail}</span>
           </p>
         </section>
-        <section className="mt-3 rounded-2xl bg-white border border-slate-200 divide-y divide-slate-100">
-          <ReceiptRow label="To" value={recipientEmail} />
-          <ReceiptRow label="You send" value={`${Number(amount).toFixed(2)} USDC`} mono />
-          <ReceiptRow label="Fee" value="0.00 USDC" />
-          <ReceiptRow label="Network fee" value="Covered by the app" valueClass="text-emerald-700" />
-          <ReceiptRow label="Arrives" value="In seconds" />
-        </section>
-        <p className="mt-3 text-[11px] text-slate-500 leading-relaxed">Transfers between USDC Wallet users can&apos;t be reversed. Check the email before you confirm.</p>
-        <p className="mt-2 text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">Testnet: USDC on Polygon Amoy has no real value.</p>
+        <dl className="mt-7 flex flex-col divide-y divide-line-strong/60 rounded-[22px] bg-surface px-[18px] py-1">
+          <Line label="They get" value={`${money(amount)} USDC`} />
+          <Line label="Fee" value="$0.00" />
+          <Line label="Network fee" value="Covered by the app" positive />
+          <Line label="Arrives" value="In seconds" />
+        </dl>
+        <p className="mt-3.5 flex gap-2 px-1 text-meta leading-relaxed text-muted">
+          <InfoIcon className="mt-0.5 w-4 h-4 shrink-0" />
+          Transfers can&apos;t be reversed. Check the email before you send.
+        </p>
         {error && <ErrorBox text={error} />}
       </SheetFrame>
     );
   }
 
   if (step === 'amount') {
+    const hint = overBalance
+      ? 'More than your balance'
+      : belowMin
+        ? `The minimum is $${limits!.minUsdc}`
+        : overDaily
+          ? `You can send up to $${limits!.remainingUsdc} more today${
+              limits!.retryAt ? ` · more from ${new Date(limits!.retryAt).toLocaleString('en-US', { dateStyle: 'short', timeStyle: 'short' })}` : ''
+            }`
+          : null;
     return (
       <SheetFrame
         title="Send USDC"
-        subtitle="Amount"
+        subtitle={sub}
+        center={<RecipientChip email={recipientEmail} onClick={() => setStep('recipient')} />}
+        aside={<span className="w-11" />}
         onBack={back}
         onClose={onClose}
         progress={[2, 3]}
         footer={
-          <PrimaryButton onClick={toReview} disabled={!amountReady}>
-            Continue
-          </PrimaryButton>
+          <div className="flex flex-col items-center gap-3">
+            {limits && (
+              <span className="text-meta text-muted">
+                Min ${limits.minUsdc} · up to ${limits.maxPerDayUsdc} per 24 hours
+              </span>
+            )}
+            <Button onClick={toReview} disabled={!amountReady} className="w-full">
+              Continue
+            </Button>
+          </div>
         }
       >
-        <RecipientCard email={recipientEmail} label="To" action={{ text: 'Change', onClick: () => setStep('recipient') }} />
-        <div className="text-center py-8">
-          <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">You send</p>
-          <div className="mt-2 flex items-baseline justify-center gap-2">
-            <input
-              inputMode="decimal"
-              placeholder="0.00"
-              value={amount}
-              onChange={(e) => setAmount(e.target.value.trim())}
-              aria-label="Amount in USDC"
-              // field-sizing: content → el ancho sigue al texto, así "USDC" queda pegado al número.
-              className="field-sizing-content min-w-[1ch] max-w-[70vw] bg-transparent text-center text-6xl font-extrabold tracking-tighter text-slate-900 tabular-nums placeholder:text-slate-300 focus:outline-none"
-            />
-            <span className="text-2xl font-extrabold text-usdc">USDC</span>
-          </div>
-          <div className="mt-2 flex items-center justify-center gap-2 text-[11px] font-medium">
-            {overBalance ? (
-              <span className="text-rose-600">More than your balance</span>
-            ) : belowMin ? (
-              <span className="text-rose-600">The minimum is {limits!.minUsdc} USDC</span>
-            ) : overDaily ? (
-              <span className="text-rose-600">
-                You can send up to {limits!.remainingUsdc} USDC more today
-                {limits!.retryAt ? ` · more from ${new Date(limits!.retryAt).toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'short' })}` : ''}
-              </span>
-            ) : (
-              balance !== null && <span className="text-slate-500">Balance: {balance} USDC</span>
-            )}
-            {maxAmount !== null && Number(maxAmount) > 0 && (
-              <button
-                type="button"
-                onClick={() => setAmount(maxAmount)}
-                className="px-2 py-0.5 rounded-full bg-slate-100 hover:bg-slate-200 border border-slate-200 font-bold text-slate-700"
-              >
-                Max
-              </button>
-            )}
-          </div>
-          {limits && (
-            <p className="mt-3 text-[11px] text-slate-500">
-              Min {limits.minUsdc} USDC · up to {limits.maxPerDayUsdc} USDC per 24 h
-            </p>
-          )}
+        <div className="hidden lg:block">
+          <RecipientChip email={recipientEmail} onClick={() => setStep('recipient')} />
         </div>
+        <section className="flex flex-col items-center pt-10 lg:pt-8">
+          <AmountInput label="You send" value={amount} onChange={setAmount} maxDecimals={2} invalid={!!hint} autoFocus />
+          <p className={`mt-2 min-h-5 text-sm ${hint ? 'font-semibold text-danger' : 'text-muted'}`} aria-live="polite">
+            {hint ?? ''}
+          </p>
+          {balance !== null && (
+            <div className="mt-2 flex items-center gap-2 text-sm text-muted tabular-nums">
+              {/* En el escritorio el saldo ya está en el encabezado ("$X available"): acá queda solo Max. */}
+              <span className="lg:hidden">Balance ${money(balance)}</span>
+              {maxAmount !== null && Number(maxAmount) > 0 && (
+                <button type="button" onClick={() => setAmount(maxAmount)} className="-my-2 inline-flex min-h-11 items-center">
+                  <span className="rounded-full bg-surface px-3 py-1.5 text-meta font-bold text-hero">Max</span>
+                </button>
+              )}
+            </div>
+          )}
+        </section>
       </SheetFrame>
     );
   }
@@ -347,30 +423,38 @@ export function SendUsdcSheet({
   // Paso 1: email del destinatario.
   const typedEmail = normalize(emailInput);
   const result = lookup.email === typedEmail || lookup.state === 'error' ? lookup : { state: 'idle' as const, email: '' };
+  const pickRecent = (email: string) => {
+    setEmailInput(email);
+    void find(email);
+  };
   return (
     <SheetFrame
       title="Send USDC"
-      subtitle="To another USDC Wallet user"
+      subtitle={sub}
+      mobileTitle="none"
+      aside={<Pill tone="positive">Free · arrives in seconds</Pill>}
       onBack={back}
       onClose={onClose}
       progress={[1, 3]}
       footer={
-        <PrimaryButton onClick={() => setStep('amount')} disabled={!(result.state === 'found' && lookup.email === typedEmail)}>
+        <Button onClick={() => setStep('amount')} disabled={!(result.state === 'found' && lookup.email === typedEmail)} className="w-full">
           Continue
-        </PrimaryButton>
+        </Button>
       }
     >
+      <h2 className="-mt-2 text-heading font-semibold leading-tight tracking-[-0.03em] text-ink lg:mt-0 lg:text-2xl">Who are you sending to?</h2>
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          find();
+          void find();
         }}
-        className="flex flex-col gap-1"
+        className="mt-5"
       >
-        <label htmlFor="recipient-email" className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-          Recipient&apos;s email
+        <label htmlFor="recipient-email" className="sr-only">
+          Recipient email
         </label>
-        <div className="flex gap-2">
+        <div className="flex h-14 items-center gap-2 rounded-[18px] border-[1.5px] border-line-strong bg-white pl-4 pr-2 transition-shadow focus-within:border-hero focus-within:shadow-[0_0_0_4px_rgba(27,78,155,0.12)]">
+          <MailIcon className="w-[18px] h-[18px] shrink-0 text-faint" />
           <input
             id="recipient-email"
             // type="text": con type="email" el navegador bloquea el envío de una dirección 0x… y el
@@ -380,107 +464,129 @@ export function SendUsdcSheet({
             autoCapitalize="none"
             spellCheck={false}
             autoComplete="off"
+            autoFocus={!initialEmail}
             placeholder="name@example.com"
             value={emailInput}
             onChange={(e) => {
               setEmailInput(e.target.value);
               if (lookup.state === 'error') setLookup({ state: 'idle', email: '' });
             }}
-            className={inputCls}
+            onBlur={() => {
+              if (isEmail(emailInput) && lookup.email !== normalize(emailInput)) void find();
+            }}
+            className="min-w-0 flex-1 border-0 bg-transparent text-base text-ink outline-none placeholder:text-muted"
           />
-          <button type="submit" disabled={!(isEmail(emailInput) || isWalletAddress(emailInput)) || lookup.state === 'checking'} className={smallBtnCls}>
-            {lookup.state === 'checking' ? <Spinner /> : 'Find'}
+          <button
+            type="submit"
+            disabled={!(isEmail(emailInput) || isWalletAddress(emailInput)) || lookup.state === 'checking'}
+            className="flex h-11 min-w-16 items-center justify-center rounded-xl bg-surface px-3.5 text-sm font-semibold text-ink disabled:text-muted"
+          >
+            {lookup.state === 'checking' ? <Spinner className="w-4 h-4" /> : 'Find'}
           </button>
         </div>
-        <span className="text-[11px] font-medium text-slate-500">They must already have a USDC Wallet account. Wallet addresses aren&apos;t accepted.</span>
       </form>
 
-      <div className="mt-4">
+      <div aria-live="polite">
+        {result.state === 'idle' && <p className="mt-2 px-1 text-meta text-muted">They need an account here. Wallet addresses aren&apos;t accepted.</p>}
         {result.state === 'checking' && (
-          <div className="flex items-center gap-3 rounded-2xl bg-white border border-slate-200 px-4 py-4 text-sm text-slate-500">
-            <Spinner /> Looking up {result.email}…
+          <p className="mt-3 flex items-center gap-2 px-1 text-sm text-muted">
+            <Spinner className="w-4 h-4" /> Looking up {result.email}…
+          </p>
+        )}
+        {result.state === 'found' && (
+          <div className="b-rise mt-3 flex items-center gap-3 rounded-[18px] bg-positive-tint px-3.5 py-3">
+            <span aria-hidden className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-tint text-copy font-bold text-hero">
+              {initialsOf(result.email)}
+            </span>
+            <span className="flex min-w-0 flex-1 flex-col">
+              <span className="text-xs font-semibold text-positive">Has an account · ready to receive</span>
+              <span className="truncate text-copy font-semibold text-ink">{result.email}</span>
+            </span>
+            <CheckIcon className="w-5 h-5 shrink-0 text-positive" strokeWidth={2.6} />
           </div>
         )}
-        {result.state === 'found' && <RecipientCard email={result.email} label="USDC Wallet user" found />}
         {result.state === 'not_found' && (
-          <div className="rounded-2xl bg-amber-50 border border-amber-200 px-4 py-3">
-            <p className="text-sm font-semibold text-amber-900">No USDC Wallet account with this email</p>
-            <p className="mt-0.5 text-xs text-amber-800">You can only send to people who already signed up. Ask them to create an account with {result.email}.</p>
-          </div>
+          <Notice tone="amber" title="No account with this email" body={`You can only send to people who already signed up. Ask them to create an account with ${result.email}.`} />
         )}
-        {result.state === 'self' && <ErrorBox text="That's your own email. Enter someone else's." />}
-        {result.state === 'cannot_receive' && <ErrorBox text="This account can't receive transfers." />}
-        {result.state === 'error' && <ErrorBox text={result.error ?? 'Could not look up this email'} />}
+        {result.state === 'self' && <Notice tone="danger" title="That's your own email" body="Enter someone else's email." />}
+        {result.state === 'cannot_receive' && <Notice tone="danger" title="This account can't receive transfers" body="Try another email." />}
+        {result.state === 'error' && <Notice tone="danger" title="Could not look up this email" body={result.error ?? 'Try again in a moment.'} />}
       </div>
+
+      {recents.length > 0 && (
+        <section className="mt-7">
+          <h3 className="px-1 text-meta font-semibold text-muted">Recent</h3>
+          <ul className="mt-1">
+            {recents.slice(0, 5).map((email) => (
+              <li key={email}>
+                <button type="button" onClick={() => pickRecent(email)} className="-mx-1 flex w-[calc(100%+0.5rem)] items-center gap-3.5 rounded-2xl px-1 py-2.5 text-left hover:bg-surface">
+                  <span aria-hidden className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-tint text-sm font-bold text-hero">
+                    {initialsOf(email)}
+                  </span>
+                  <span className="min-w-0 flex-1 truncate text-copy font-semibold text-ink">{email}</span>
+                  <ChevronRightIcon className="w-[18px] h-[18px] text-faint" strokeWidth={2} />
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
     </SheetFrame>
   );
 }
 
-function RecipientCard({ email, label, found, action }: { email: string; label: string; found?: boolean; action?: { text: string; onClick: () => void } }) {
+function RecipientChip({ email, onClick }: { email: string; onClick: () => void }) {
   return (
-    <div className={`flex items-center gap-3 rounded-2xl px-4 py-3 border ${found ? 'bg-emerald-50 border-emerald-200' : 'bg-white border-slate-200'}`}>
-      <span className="w-10 h-10 rounded-full bg-usdc text-white text-xs font-bold flex items-center justify-center shrink-0">{initialsOf(email)}</span>
-      <span className="min-w-0">
-        <span className={`block text-[11px] font-bold uppercase tracking-wider ${found ? 'text-emerald-800' : 'text-slate-500'}`}>{label}</span>
-        <span className="block text-sm font-semibold text-slate-900 truncate">{email}</span>
+    <button type="button" onClick={onClick} aria-label={`Change recipient: ${email}`} className="flex h-11 min-w-0 items-center gap-2 rounded-full bg-surface pl-1 pr-3.5 text-ink">
+      <span aria-hidden className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-tint text-meta font-bold text-hero">
+        {initialsOf(email)}
       </span>
-      {found && <span className="ml-auto w-7 h-7 rounded-full bg-emerald-600 text-white text-xs font-bold flex items-center justify-center shrink-0">✓</span>}
-      {action && (
-        <button type="button" onClick={action.onClick} className="ml-auto text-xs font-bold text-usdc hover:underline">
-          {action.text}
-        </button>
-      )}
+      <span className="truncate text-sm font-semibold">{email}</span>
+    </button>
+  );
+}
+
+function Line({ label, value, positive }: { label: string; value: string; positive?: boolean }) {
+  return (
+    <div className="flex items-center justify-between gap-4 py-[13px]">
+      <dt className="text-copy text-muted">{label}</dt>
+      <dd className={`text-right text-copy font-semibold tabular-nums ${positive ? 'text-positive' : 'text-ink'}`}>{value}</dd>
     </div>
   );
 }
 
-function TransferResult({ t, slow }: { t: Transfer; slow: boolean }) {
-  const done = t.status === 'confirmed';
-  const failed = t.status === 'failed';
+function Notice({ tone, title, body }: { tone: 'amber' | 'danger'; title: string; body: string }) {
+  const cls = tone === 'amber' ? 'bg-amber-tint text-amber' : 'bg-danger-tint text-danger';
   return (
-    <div className="flex flex-col gap-4">
-      <section className="relative overflow-hidden rounded-3xl bg-white border border-slate-200 shadow-glow-blue px-6 pt-8 pb-6 text-center">
-        <div
-          className={`pointer-events-none absolute -top-24 left-1/2 -translate-x-1/2 w-72 h-72 rounded-full blur-3xl ${
-            done ? 'bg-emerald-400/25' : failed ? 'bg-rose-400/20' : 'bg-blue-500/15'
-          }`}
-        />
-        <div className="relative flex flex-col items-center">
-          <StatusBadge state={done ? 'done' : failed ? 'failed' : 'working'} />
-          <p className="mt-5 text-2xl font-bold tracking-tight text-slate-900">
-            {done ? `Sent ${Number(t.amountUsdc).toFixed(2)} USDC` : failed ? 'Transfer failed' : `Sending ${Number(t.amountUsdc).toFixed(2)} USDC`}
-          </p>
-          <p className="mt-1 text-sm text-slate-500 truncate max-w-full">
-            {failed ? (t.failureReason ?? 'The transfer could not be sent.') : `to ${t.recipientEmail}`}
-          </p>
-          {failed && (
-            <p className="mt-4 text-xs font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-full px-3 py-1.5">No funds left your wallet</p>
-          )}
-        </div>
-      </section>
-
-      {slow && (
-        <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-2xl px-4 py-3">
-          This is taking longer than usual. Your transfer will arrive; you can close this screen and follow it on Polygonscan.
-        </p>
-      )}
-
-      {!failed && (
-        <section className="rounded-2xl bg-white border border-slate-200 divide-y divide-slate-100 animate-[fade-up_0.5s_ease-out]">
-          <ReceiptRow label="Amount" value={`${Number(t.amountUsdc).toFixed(2)} USDC`} mono />
-          <ReceiptRow label="To" value={t.recipientEmail} />
-          <ReceiptRow label="Fee" value="0.00 USDC · gas covered" />
-          {t.txHash && <TxRow hash={t.txHash} />}
-          <ReceiptRow label="Date" value={new Date(t.createdAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })} />
-        </section>
-      )}
+    <div role={tone === 'danger' ? 'alert' : 'status'} className={`b-rise mt-3 flex gap-2.5 rounded-[18px] px-3.5 py-3 ${cls}`}>
+      <AlertIcon className="mt-0.5 w-[18px] h-[18px] shrink-0" strokeWidth={2.1} />
+      <span className="flex flex-col gap-0.5">
+        <span className="text-sm font-semibold">{title}</span>
+        <span className="text-meta text-body">{body}</span>
+      </span>
     </div>
+  );
+}
+
+/** Hash del envío dentro de "Technical details" (regla 7 del spec). */
+function TechnicalHash({ hash }: { hash: string }) {
+  return (
+    <details className="rounded-3xl border border-line bg-white px-5 text-left">
+      <summary className="flex min-h-12 cursor-pointer list-none items-center text-sm font-semibold text-ink">Technical details</summary>
+      <a href={`${EXPLORER}/tx/${hash}`} target="_blank" rel="noopener noreferrer" className="flex min-h-11 items-center justify-between border-t border-line text-sm">
+        <span className="text-muted">Transaction</span>
+        <span className="font-mono font-semibold text-hero">
+          {hash.slice(0, 8)}…{hash.slice(-6)} ↗
+        </span>
+      </a>
+    </details>
   );
 }
 
 function ErrorBox({ text }: { text: string }) {
   return (
-    <p role="alert" className="mt-4 text-xs font-medium text-rose-700 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2">
+    <p role="alert" className="mt-4 flex gap-2 rounded-2xl bg-danger-tint px-3.5 py-3 text-sm font-medium text-danger">
+      <AlertIcon className="mt-0.5 w-4 h-4 shrink-0" strokeWidth={2.2} />
       {text}
     </p>
   );

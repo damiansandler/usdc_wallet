@@ -16,7 +16,7 @@ import { transferDeps } from './transfers/deps';
 import { cardActivityFor } from './cards/activity';
 import { logEvent } from './logs';
 import { mxWithdrawalDeps } from './mx-withdrawals/deps';
-import { ASSUMED_PAID_TESTNET, listUserMxWithdrawals } from './mx-withdrawals/flow';
+import { listUserMxWithdrawals } from './mx-withdrawals/flow';
 import type { MxWithdrawal } from './mx-withdrawals/store';
 
 /**
@@ -42,7 +42,25 @@ export type ActivityItem = {
   title?: string;
   txHash: string | null;
   createdAt: number;
+  /** Retiros: lo que recibió el destinatario y la tasa (solo para mostrar; `approx` si todavía es la cotización). */
+  received?: Received;
 };
+
+export type Received = { amount: string; unit: 'COP' | 'MXN'; approx: boolean; rate: string | null };
+
+const cents = (c: bigint) => `${c / 100n}.${String(c % 100n).padStart(2, '0')}`;
+
+/** Colombia: los pesos entregados si el proveedor los informó; si no, los de la cotización (una estimación). */
+export function wdReceived(w: Pick<Withdrawal, 'copAmount' | 'exchangeRate'> & { quote: Pick<Withdrawal['quote'], 'estimatedCop' | 'exchangeRate'> }): Received {
+  return { amount: w.copAmount ?? w.quote.estimatedCop, unit: 'COP', approx: w.copAmount === null, rate: w.exchangeRate ?? w.quote.exchangeRate };
+}
+
+/** México: las cifras finales de Transak si ya están; si no, las de la cotización. */
+export function mxReceived(w: Pick<MxWithdrawal, 'finalReceiveCents' | 'finalRate' | 'quoteReceiveCents' | 'quoteRate'>): Received | undefined {
+  if (w.finalReceiveCents !== null) return { amount: cents(w.finalReceiveCents), unit: 'MXN', approx: false, rate: w.finalRate ?? w.quoteRate };
+  if (w.quoteReceiveCents !== null) return { amount: cents(w.quoteReceiveCents), unit: 'MXN', approx: true, rate: w.quoteRate };
+  return undefined;
+}
 
 const dripAmount = (d: Drip) => formatUnits(BigInt(d.amount), USDC_DECIMALS);
 
@@ -67,6 +85,14 @@ function mxStatus(w: MxWithdrawal): ActivityItem['status'] {
 
 const MX_NOTE: Partial<Record<MxWithdrawal['status'], string>> = { on_hold: ' · in review', refunded: ' · refunded' };
 
+/**
+ * Texto de un retiro a México en la actividad. Sin avisos de testnet (spec 006): cuando staging se
+ * da por pagado, el estado ya dice "Delivered" y el resto es igual que en producción.
+ */
+export function mxActivityDescription(w: Pick<MxWithdrawal, 'cardLast4' | 'status' | 'providerStatus'>): string {
+  return `Withdrawal · Mexico${w.cardLast4 ? ` · card •••• ${w.cardLast4}` : ''}${MX_NOTE[w.status] ?? ''}`;
+}
+
 function withdrawalStatus(w: Withdrawal): ActivityItem['status'] {
   if (w.status === 'completed') return w.sandbox ? 'sent_sandbox' : 'delivered';
   if (w.status === 'failed') return 'failed';
@@ -85,7 +111,7 @@ export async function activityFor(user: SessionUser, limit: number): Promise<Act
         type: 'deposit',
         amountUsdc: dripAmount(d),
         status: d.status === 'confirmed' ? 'confirmed' : 'pending',
-        description: 'Test faucet',
+        description: 'Faucet',
         txHash: d.tx_hash,
         createdAt: d.created_at,
       });
@@ -128,9 +154,10 @@ export async function activityFor(user: SessionUser, limit: number): Promise<Act
           type: 'transfer',
           amountUsdc: fmtUsdc(w.amount),
           status: mxStatus(w),
-          description: `Withdrawal · Mexico${w.cardLast4 ? ` · card •••• ${w.cardLast4}` : ''}${MX_NOTE[w.status] ?? ''}${w.providerStatus === ASSUMED_PAID_TESTNET ? ' · testnet' : ''}`,
+          description: mxActivityDescription(w),
           txHash: w.depositTxHash,
           createdAt: w.createdAt,
+          received: mxReceived(w),
         });
       }
       for (const w of withdrawals) {
@@ -143,6 +170,7 @@ export async function activityFor(user: SessionUser, limit: number): Promise<Act
           description: `Cash out to ${w.holderName ?? w.keyValue} · Bre-B`,
           txHash: w.depositTxHash,
           createdAt: w.createdAt,
+          received: wdReceived(w),
         });
       }
     }
@@ -155,7 +183,7 @@ export async function activityFor(user: SessionUser, limit: number): Promise<Act
         type: 'transfer',
         amountUsdc: dripAmount(d),
         status: d.status === 'confirmed' ? 'confirmed' : 'pending',
-        description: `Test faucet to ${d.email ?? `${d.address.slice(0, 8)}…`}`,
+        description: `Faucet to ${d.email ?? `${d.address.slice(0, 8)}…`}`,
         txHash: d.tx_hash,
         createdAt: d.created_at,
       });

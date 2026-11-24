@@ -1,27 +1,35 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { useSearchParams } from 'next/navigation';
 import { useSignTypedData } from '@privy-io/react-auth';
 import { ApiError, useApi } from '@/lib/api';
-import { withDomainType, type TypedData } from '../cash-out';
-import { Modal } from '../modal';
-import { CardArt } from './card-art';
-import { CardDrawer } from './card-drawer';
+import { withDomainType, type TypedData } from '@/lib/ui/flow';
+import { secondsLeft, sentence } from '@/lib/ui/format';
+import { SheetFrame } from '../sheet';
+import { Button } from '../ui/button';
+import { AlertIcon, BagIcon, ChevronDownIcon, ChevronRightIcon, EyeIcon, InfoIcon, LockIcon, Spinner, WalletIcon } from '../ui/icons';
+import { AmountInput, TextField } from '../ui/inputs';
+import { DoneScreen } from '../ui/outcome';
+import { cardHint, embossedLabel, isPlaceholderHolder, purchaseDone, revealErrorText } from '@/lib/ui/card';
+import { cardPaymentPrompt } from '@/lib/ui/sign';
+import { CardArt, CardDetailsList } from './card-art';
 import { GetCardFlow } from './get-card';
-import { formatMoney, holderLabel, type CardPayment, type CardState } from './types';
+import { PinFlow } from './pin-flow';
+import { expiryLabel, formatMoney, type CardPayment, type CardState, type SecureDetails } from './types';
+
+const REVEAL_SECONDS = 60;
 
 /**
- * Sección Card (spec 004): sin tarjeta, el flujo de alta; con tarjeta, la tarjeta grande, "Your cards",
- * los movimientos y (solo testnet) el recuadro para probar un pago. Los detalles abren un panel a la derecha.
+ * Card (spec 004, rediseño 006): una sola pantalla. Sin tarjeta, el alta; con tarjeta: la tarjeta con
+ * Details / Freeze / PIN, el saldo para gastar, nombre, titular, dirección de facturación, billeteras,
+ * movimientos y "Make a test purchase". Sin tabla "Your cards" ni panel lateral.
  */
 export function CardSection({ onMovement }: { onMovement: () => void }) {
   const api = useApi();
-  const params = useSearchParams();
   const [state, setState] = useState<CardState | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [drawer, setDrawer] = useState(params.get('details') === '1');
   const [payments, setPayments] = useState<CardPayment[]>([]);
+  const [screen, setScreen] = useState<'card' | 'pin' | 'purchase'>('card');
 
   const load = useCallback(async () => {
     try {
@@ -40,69 +48,329 @@ export function CardSection({ onMovement }: { onMovement: () => void }) {
     void load();
   }, [load]);
 
-  const title = (text: string) => <h1 className="text-2xl font-semibold tracking-tight text-slate-900">{text}</h1>;
-  if (error && !state) return <p className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</p>;
-  if (!state) return <div className="h-64 rounded-3xl bg-white animate-pulse" aria-busy />;
+  if (error && !state) return <ErrorBox text={error} />;
+  if (!state) return <div className="b-shimmer h-64 rounded-3xl bg-surface" aria-busy aria-label="Loading your card" />;
   if (state.stage !== 'active' || !state.card) {
     return (
-      <>
-        {title('Add card')}
-        <GetCardFlow
-          initial={state}
-          onActive={(s) => {
-            setState(s);
-            void load();
-          }}
-        />
-      </>
+      <GetCardFlow
+        initial={state}
+        onActive={(s) => {
+          setState(s);
+          void load();
+        }}
+      />
     );
   }
 
-  const card = state.card;
   const refresh = async () => {
     await load();
     onMovement();
   };
 
   return (
-    <div className="space-y-6">
-      {title('Cards')}
-      {error && <p className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</p>}
-      <div className="flex justify-center py-2">
-        <CardArt card={card} onClick={() => setDrawer(true)} />
-      </div>
+    <>
+      <CardScreen state={state} payments={payments} onChange={setState} onRefresh={refresh} error={error} setError={setError} openPin={() => setScreen('pin')} openPurchase={() => setScreen('purchase')} />
+      {screen === 'pin' && (
+        <SheetFrame title={state.card.pinSet ? 'Change PIN' : 'Set PIN'} onClose={() => setScreen('card')} mobileTitle="none">
+          <PinFlow
+            mode={state.card.pinSet ? 'change' : 'create'}
+            onSave={async (pin) => {
+              try {
+                setState((await api<{ state: CardState }>('/api/card/pin', { method: 'POST', body: JSON.stringify({ pin }) })).state);
+              } catch (e) {
+                throw new Error(e instanceof ApiError ? e.message : 'Could not save the PIN. Try again.');
+              }
+            }}
+            onDone={() => setScreen('card')}
+          />
+        </SheetFrame>
+      )}
+      {screen === 'purchase' && <TestPurchase card={state.card} available={state.availableUsdc} onDone={refresh} onClose={() => setScreen('card')} />}
+    </>
+  );
+}
 
-      <section className="rounded-3xl border border-slate-200/80 bg-white p-6">
-        <div className="mb-3 flex items-center justify-between">
-          <h2 className="text-lg font-semibold text-slate-900">Your cards</h2>
-          <button type="button" disabled title="1 virtual card per account" className="rounded-2xl border border-slate-200 px-4 py-2 text-sm text-slate-500">
-            Add card +
-          </button>
-        </div>
-        <div className="grid grid-cols-3 pb-2 text-xs text-slate-500">
-          <span>Card holder</span>
-          <span>Card</span>
-          <span className="text-right">Status</span>
-        </div>
-        <button type="button" onClick={() => setDrawer(true)} className="grid w-full grid-cols-3 items-center border-t border-slate-100 py-3 text-left text-sm hover:bg-slate-50">
-          <span className="truncate">{holderLabel(card.holderName)}</span>
-          <span className="truncate">
-            ••{card.last4} {card.nickname} <span className="ml-1 rounded-full bg-slate-100 px-2 py-0.5 text-[10px]">Virtual</span>
-          </span>
-          <span className="text-right">
-            <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${card.frozen ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800'}`}>
-              {card.frozen ? 'Frozen' : 'Active'}
-            </span>
-          </span>
-        </button>
+function CardScreen({
+  state,
+  payments,
+  onChange,
+  onRefresh,
+  error,
+  setError,
+  openPin,
+  openPurchase,
+}: {
+  state: CardState;
+  payments: CardPayment[];
+  onChange: (s: CardState) => void;
+  onRefresh: () => Promise<void>;
+  error: string | null;
+  setError: (e: string | null) => void;
+  openPin: () => void;
+  openPurchase: () => void;
+}) {
+  const api = useApi();
+  const card = state.card!;
+  const [details, setDetails] = useState<SecureDetails | null>(null);
+  // Hora límite (no un contador): aunque el navegador atrase los timers en segundo plano, se tapan a tiempo.
+  const [until, setUntil] = useState(0);
+  const [now, setNow] = useState(() => Date.now());
+  const left = secondsLeft(until, now);
+  const [busy, setBusy] = useState<string | null>(null);
+  // Error propio de Details: la recarga de la tarjeta limpia el error general y este se perdía sin verse.
+  const [revealError, setRevealError] = useState<string | null>(null);
+  const [address, setAddress] = useState<string | null | undefined>(undefined);
+  const [editing, setEditing] = useState(false);
+  const [nickname, setNickname] = useState(card.nickname ?? '');
+
+  useEffect(() => {
+    if (!details) return;
+    const t = setInterval(() => setNow(Date.now()), 500);
+    return () => clearInterval(t);
+  }, [details]);
+  useEffect(() => {
+    // Se tapan solos al llegar a cero.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (details && left === 0) setDetails(null);
+  }, [left, details]);
+
+  const act = async (name: string, fn: () => Promise<void>) => {
+    setBusy(name);
+    setError(null);
+    try {
+      await fn();
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : 'Something went wrong. Try again.');
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const reveal = async () => {
+    setBusy('reveal');
+    setRevealError(null);
+    try {
+      const { url } = await api<{ url: string }>('/api/card/details-token', { method: 'POST' });
+      // El navegador pide los datos directo a Immersve (enlace de un solo uso): nuestro servidor nunca los ve.
+      const res = await fetch(url, { cache: 'no-store' });
+      if (!res.ok) throw new Error(`issuer ${res.status}`);
+      const d = (await res.json()) as { pan: string; expiry: string; cvv2: string; embossedName?: string };
+      setDetails({ pan: String(d.pan), expiry: expiryLabel(String(d.expiry)), cvv: String(d.cvv2), name: embossedLabel(d.embossedName, card.holderName) });
+      setNow(Date.now());
+      setUntil(Date.now() + REVEAL_SECONDS * 1000);
+    } catch (e) {
+      // Ver los datos no mueve plata: alcanza con decir qué pasó y que se puede volver a intentar.
+      setRevealError(revealErrorText(e instanceof ApiError ? e.message : null));
+    } finally {
+      setBusy(null);
+    }
+  };
+  const hint = cardHint({ loading: busy === 'reveal', shown: details !== null, frozen: card.frozen, revealError });
+
+  const update = (name: string, path: string, init: RequestInit, after?: () => void) =>
+    act(name, async () => {
+      const r = await api<{ state: CardState }>(path, init);
+      onChange(r.state);
+      after?.();
+    });
+
+  const [editError, setEditError] = useState<string | null>(null);
+  const saveName = async () => {
+    setBusy('edit');
+    setEditError(null);
+    try {
+      onChange((await api<{ state: CardState }>('/api/card', { method: 'PATCH', body: JSON.stringify({ nickname }) })).state);
+      setEditing(false);
+    } catch (e) {
+      setEditError(e instanceof ApiError ? e.message : 'Could not save the name. Try again.');
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const toggleAddress = () => {
+    if (address !== undefined) return setAddress(undefined);
+    void act('address', async () => setAddress((await api<{ address: string | null }>('/api/card/billing-address')).address));
+  };
+
+  return (
+    // Pedido del PM (referencia ether.fi): sin el bloque azul detrás. La tarjeta es el único azul de la pantalla;
+    // las acciones son botones con borde y los ajustes, filas. Una sola columna centrada, también en el escritorio
+    // (en dos columnas los bloques quedaban desparejos).
+    <div className="mx-auto flex w-full max-w-[520px] flex-col gap-5">
+      <header className="flex items-center justify-between">
+        <h1 className="text-heading font-semibold tracking-[-0.03em] text-ink">Card</h1>
+        <span className="rounded-full border border-line-strong px-2.5 py-1 text-xs font-semibold tracking-[0.06em] text-muted">VIRTUAL</span>
+      </header>
+
+      <section className="flex flex-col items-center gap-4">
+        {/* Pedido del PM: la tarjeta mantiene la proporción de una tarjeta real (centrada); el botón y los bloques de abajo ocupan todo el ancho, alineados entre sí. */}
+        <CardArt card={card} details={details} size="xl" />
+        <Button variant="outline" size="md" className="w-full" busy={busy === 'reveal'} disabled={busy !== null && busy !== 'reveal'} onClick={details ? () => setDetails(null) : reveal}>
+          {busy !== 'reveal' && <EyeIcon className="w-[18px] h-[18px]" />}
+          {busy === 'reveal' ? 'Loading card details…' : details ? `Hide card details (${left}s)` : 'Show card details'}
+        </Button>
+        {details && (
+          <div className="w-full">
+            <CardDetailsList details={details} />
+          </div>
+        )}
+        {/* Junto al botón: si Show card details falla, el aviso aparece acá y no lejos de lo que se tocó. */}
+        {/* Solo con algo para decir (en reposo el botón ya lo dice): así no queda un hueco. */}
+        {hint.text && (
+          <p className={`flex items-center justify-center gap-1.5 text-center text-meta ${hint.error ? 'font-semibold text-danger' : card.frozen && !details ? 'font-semibold text-frozen' : 'text-muted'}`} role={hint.error ? 'alert' : 'status'}>
+            {hint.error && <AlertIcon className="w-4 h-4 shrink-0" strokeWidth={2.2} />}
+            {hint.text}
+          </p>
+        )}
+
+        {!card.pinSet && (
+          <div className="flex w-full flex-col gap-3.5 rounded-[20px] border border-line bg-white p-4">
+            <div className="flex items-start gap-3">
+              <LockIcon className="mt-0.5 w-5 h-5 shrink-0 text-hero" />
+              <span className="flex flex-col">
+                <span className="text-copy font-semibold text-ink">Set a PIN for your card</span>
+                <span className="text-meta text-muted">You&apos;ll need it when a terminal asks for it.</span>
+              </span>
+            </div>
+            <Button size="md" className="w-full" onClick={openPin} disabled={busy !== null}>
+              Set PIN
+            </Button>
+          </div>
+        )}
       </section>
 
-      <CardTransactions payments={payments} onRefunded={refresh} setError={setError} />
+      <div className="flex flex-col gap-5">
+        {error && <ErrorBox text={error} />}
 
-      {state.mirror !== 'off' && <TestPayment available={state.availableUsdc} onDone={refresh} />}
+        {/* Billeteras: todavía no hay; el botón queda como en la referencia, deshabilitado y con "Soon". */}
+        <Button variant="outline" size="md" disabled className="w-full">
+          <WalletIcon className="w-[18px] h-[18px]" />
+          Add to Apple or Google Wallet
+          <span className="rounded-full bg-surface px-2 py-0.5 text-xs font-semibold text-muted">Soon</span>
+        </Button>
 
-      {drawer && <CardDrawer state={state} onClose={() => setDrawer(false)} onChange={(s) => setState(s)} />}
+        <dl className="divide-y divide-line border-y border-line lg:rounded-3xl lg:border lg:bg-white lg:px-6">
+          <div className="flex min-h-14 items-center justify-between gap-4 py-2">
+            <dt className="text-copy text-muted">Available to spend</dt>
+            <dd className="text-copy font-semibold tabular-nums text-ink">${formatMoney(state.availableUsdc)}</dd>
+          </div>
+          <div className="flex min-h-14 flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2">
+            <dt className="text-copy text-muted">Card name</dt>
+            {editing ? (
+              // El campo en su propia línea y los botones debajo: en el celular, todo en una fila lo dejaba sin ancho.
+              <dd className="flex basis-full flex-col gap-2 pb-1">
+                <input
+                  aria-label="Card name"
+                  autoFocus
+                  value={nickname}
+                  onChange={(e) => setNickname(e.target.value)}
+                  maxLength={20}
+                  className="h-11 w-full rounded-xl border-[1.5px] border-line-strong px-3 text-copy text-ink outline-none focus:border-hero"
+                />
+                <span className="flex justify-end gap-2">
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    disabled={busy === 'edit'}
+                    onClick={() => {
+                      setEditing(false);
+                      setEditError(null);
+                    }}
+                  >
+                    Cancel
+                  </Button>
+                  <Button size="sm" busy={busy === 'edit'} onClick={saveName}>
+                    Save
+                  </Button>
+                </span>
+              </dd>
+            ) : (
+              <dd className="flex min-w-0 items-center gap-1">
+                <span className="truncate text-copy font-semibold text-ink">{card.nickname ?? 'My card'}</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setNickname(card.nickname ?? '');
+                    setEditing(true);
+                  }}
+                  className="-mr-2 min-h-11 px-2 text-sm font-semibold text-hero"
+                >
+                  Edit
+                </button>
+              </dd>
+            )}
+            {editing && editError && (
+              <dd role="alert" className="basis-full pb-1 text-meta font-semibold text-danger">
+                {editError}
+              </dd>
+            )}
+          </div>
+          {/* El nombre inventado del emisor de prueba no le dice nada al usuario: sin titular real, no hay fila. */}
+          {!isPlaceholderHolder(card.holderName) && (
+            <div className="flex min-h-14 items-center justify-between gap-4">
+              <dt className="text-copy text-muted">Cardholder</dt>
+              <dd className="truncate text-copy font-semibold text-ink">{card.holderName}</dd>
+            </div>
+          )}
+          <div className="flex min-h-14 items-center justify-between gap-4 py-2">
+            <dt className="flex flex-col">
+              <span className="text-copy text-ink">Freeze card</span>
+              <span className="text-meta text-muted">Payments are declined while it&apos;s frozen.</span>
+            </dt>
+            <dd>
+              <Switch
+                label="Freeze card"
+                on={card.frozen}
+                busy={busy === 'freeze'}
+                disabled={busy !== null}
+                onToggle={() => update('freeze', '/api/card/freeze', { method: 'POST', body: JSON.stringify({ frozen: !card.frozen }) })}
+              />
+            </dd>
+          </div>
+          {card.pinSet && (
+            <div className="flex min-h-14 items-center justify-between gap-4">
+              <dt className="text-copy text-muted">PIN</dt>
+              <dd className="flex items-center gap-1">
+                <span className="text-copy font-semibold tracking-[0.2em] text-ink">••••</span>
+                <button type="button" onClick={openPin} disabled={busy !== null} aria-label="Change PIN" className="-mr-2 min-h-11 px-2 text-sm font-semibold text-hero">
+                  Change
+                </button>
+              </dd>
+            </div>
+          )}
+          <div>
+            <dt>
+              <button type="button" onClick={toggleAddress} aria-expanded={address !== undefined} className="flex min-h-14 w-full items-center justify-between gap-4 text-left">
+                <span className="text-copy text-muted">Billing address</span>
+                {busy === 'address' ? <Spinner className="w-4 h-4 text-muted" /> : <ChevronDownIcon className={`w-[18px] h-[18px] text-muted transition-transform ${address !== undefined ? 'rotate-180' : ''}`} strokeWidth={2.2} />}
+              </button>
+            </dt>
+            {address !== undefined && (
+              <dd className="pb-4">
+                <p className="text-copy font-semibold text-ink">{address ?? 'Not available'}</p>
+                <p className="mt-0.5 text-meta text-muted">From your verified ID. Use it when a store asks for a billing address.</p>
+              </dd>
+            )}
+          </div>
+        </dl>
+
+        <CardTransactions payments={payments} onRefunded={onRefresh} setError={setError} onPurchase={state.mirror !== 'off' ? openPurchase : undefined} />
+      </div>
     </div>
+  );
+}
+
+/** Interruptor (Freeze card): se ve de 48×28 y el área que se toca mide 44 px de alto. */
+function Switch({ label, on, busy, disabled, onToggle }: { label: string; on: boolean; busy: boolean; disabled: boolean; onToggle: () => void }) {
+  return (
+    <button type="button" role="switch" aria-checked={on} aria-label={label} aria-busy={busy} disabled={disabled} onClick={onToggle} className="flex h-11 w-14 items-center justify-end disabled:cursor-not-allowed">
+      <span className={`relative h-7 w-12 rounded-full transition-colors ${on ? 'bg-hero' : 'bg-line-strong'} ${busy ? 'opacity-60' : ''}`}>
+        <span className={`absolute left-0.5 top-0.5 flex h-6 w-6 items-center justify-center rounded-full bg-white shadow-[0_1px_3px_rgba(5,14,35,0.25)] transition-transform ${on ? 'translate-x-5' : ''}`}>
+          {busy && <Spinner className="w-3.5 h-3.5 text-muted" />}
+        </span>
+      </span>
+    </button>
   );
 }
 
@@ -113,11 +381,21 @@ const PAYMENT_LABEL: Record<CardPayment['status'], string> = {
   approved: 'Approved · collecting',
   collecting: 'Approved · collecting',
   collected: 'Approved',
-  not_collected: 'Not collected (test)',
+  not_collected: 'Not collected',
   expired: 'Expired',
 };
 
-function CardTransactions({ payments, onRefunded, setError }: { payments: CardPayment[]; onRefunded: () => Promise<void>; setError: (e: string | null) => void }) {
+function CardTransactions({
+  payments,
+  onRefunded,
+  setError,
+  onPurchase,
+}: {
+  payments: CardPayment[];
+  onRefunded: () => Promise<void>;
+  setError: (e: string | null) => void;
+  onPurchase?: () => void;
+}) {
   const api = useApi();
   const [busy, setBusy] = useState<string | null>(null);
   const shown = payments.filter((p) => p.status !== 'created' && p.status !== 'expired');
@@ -134,35 +412,57 @@ function CardTransactions({ payments, onRefunded, setError }: { payments: CardPa
     }
   };
   return (
-    <section id="card-transactions" className="rounded-3xl border border-slate-200/80 bg-white p-6">
-      <h2 className="text-lg font-semibold text-slate-900">Card transactions</h2>
-      {shown.length === 0 && <p className="mt-2 text-sm text-slate-500">No payments yet.</p>}
-      {shown.map((p) => (
-        <div key={p.id} className="flex items-center justify-between gap-3 border-t border-slate-100 py-3 text-sm first-of-type:mt-2">
-          <div className="min-w-0">
-            <p className={`truncate ${p.status === 'declined' ? 'text-rose-700' : 'text-slate-900'}`}>{p.merchant}</p>
-            <p className="text-xs text-slate-500">
-              {new Date(p.createdAt).toLocaleString()} · {PAYMENT_LABEL[p.status]}
-              {p.declineReason ? ` · ${p.declineReason}` : ''}
-              {p.refundStatus === 'refunded' ? ' · Refunded' : p.refundStatus ? ' · Refunding…' : ''}
-            </p>
-          </div>
-          <div className="flex shrink-0 items-center gap-3">
-            {p.status === 'collected' && !p.refundStatus && (
-              <button type="button" onClick={() => refund(p.id)} disabled={busy !== null} className="text-xs font-semibold text-usdc disabled:opacity-50">
-                {busy === p.id ? 'Refunding…' : 'Simulate refund'}
-              </button>
-            )}
-            <span className={`font-semibold tabular-nums ${p.status === 'declined' || p.status === 'expired' ? 'text-slate-500 line-through' : 'text-slate-900'}`}>−{formatMoney(p.amountUsdc)}</span>
-          </div>
-        </div>
-      ))}
+    // Celular: sin caja, como la actividad; escritorio: en su tarjeta blanca.
+    <section id="card-transactions" className="pt-2 lg:rounded-3xl lg:border lg:border-line lg:bg-white lg:px-6 lg:pb-3 lg:pt-4">
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="text-lg font-semibold tracking-[-0.02em] text-ink">Card transactions</h2>
+        {onPurchase && (
+          <button type="button" onClick={onPurchase} className="inline-flex min-h-11 items-center gap-0.5 text-sm font-semibold text-hero">
+            Make a test purchase
+            <ChevronRightIcon className="w-4 h-4" strokeWidth={2.2} />
+          </button>
+        )}
+      </div>
+      {shown.length === 0 && <p className="py-4 text-sm text-muted">No card payments yet.</p>}
+      <ul>
+        {shown.map((p) => {
+          const bad = p.status === 'declined' || p.status === 'not_collected';
+          const refunded = p.refundStatus === 'refunded';
+          const status = refunded ? 'Refunded' : p.refundStatus ? 'Refunding…' : PAYMENT_LABEL[p.status];
+          return (
+            <li key={p.id} className="flex items-center gap-3 border-t border-line py-3 first:border-t-0">
+              <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl ${bad ? 'bg-danger-tint text-danger' : 'bg-surface text-ink'}`}>
+                <BagIcon className="w-5 h-5" />
+              </span>
+              <span className="flex min-w-0 flex-1 flex-col">
+                <span className="truncate text-copy font-semibold text-ink">{p.merchant}</span>
+                <span className="truncate text-meta text-muted">
+                  {/* El estado primero: si la línea no entra, se corta la fecha y no el estado. */}
+                  <span className={bad ? 'font-semibold text-danger' : refunded ? '' : 'font-semibold text-positive'}>{status}</span>
+                  {p.declineReason ? ` · ${p.declineReason}` : ''} · {new Date(p.createdAt).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}
+                </span>
+              </span>
+              <span className="flex shrink-0 flex-col items-end">
+                <span className={`text-copy font-semibold tabular-nums ${bad || refunded ? 'text-muted line-through' : 'text-ink'}`}>−${formatMoney(p.amountUsdc)}</span>
+                {p.status === 'collected' && !p.refundStatus && (
+                  <button type="button" onClick={() => refund(p.id)} disabled={busy !== null} className="-my-2 inline-flex min-h-11 items-center text-meta font-semibold text-hero disabled:text-muted">
+                    {busy === p.id ? 'Refunding…' : 'Simulate refund'}
+                  </button>
+                )}
+              </span>
+            </li>
+          );
+        })}
+      </ul>
     </section>
   );
 }
 
-/** Pago de prueba (solo sandbox): el usuario firma y el USDC sale de su wallet solo si Immersve aprueba. */
-function TestPayment({ available, onDone }: { available: string | null; onDone: () => Promise<void> }) {
+/**
+ * Compra de prueba: el usuario firma y el USDC sale de su wallet solo si el emisor aprueba (ADR 0013).
+ * La revisión muestra lo que preparó el servidor (lo que se firma), no lo que se escribió.
+ */
+function TestPurchase({ card, available, onDone, onClose }: { card: NonNullable<CardState['card']>; available: string | null; onDone: () => Promise<void>; onClose: () => void }) {
   const api = useApi();
   const { signTypedData } = useSignTypedData();
   const [merchant, setMerchant] = useState('Test Store');
@@ -170,17 +470,22 @@ function TestPayment({ available, onDone }: { available: string | null; onDone: 
   const [confirm, setConfirm] = useState<{ payment: CardPayment; typedData: TypedData } | null>(null);
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null);
+  // Compra aprobada: se muestra con el comprobante en forma de ticket, como los demás movimientos.
+  const [approved, setApproved] = useState<CardPayment | null>(null);
   const [key, setKey] = useState(() => crypto.randomUUID());
+  // Ya firmó: ahora se espera a la red de la tarjeta (antes, a la ventana de firma).
+  const [signed, setSigned] = useState(false);
+  const amountOk = /^\d+(\.\d{1,2})?$/.test(amount) && Number(amount) > 0;
 
   const start = async () => {
     setBusy(true);
     setResult(null);
     try {
       const r = await api<{ payment: CardPayment; typedData: TypedData }>('/api/card/payments', { method: 'POST', body: JSON.stringify({ merchant, amountUsdc: amount, idempotencyKey: key }) });
-      // La hoja muestra lo que preparó el servidor (lo que se firma), no lo que se escribió.
       setConfirm({ payment: r.payment, typedData: r.typedData });
     } catch (e) {
-      setResult({ ok: false, text: e instanceof ApiError ? e.message : 'Could not start the payment.' });
+      // Antes de firmar no sale plata de la wallet.
+      setResult({ ok: false, text: `${sentence(e instanceof ApiError ? e.message : 'Could not start the payment')} Nothing was charged.` });
     } finally {
       setBusy(false);
     }
@@ -189,70 +494,139 @@ function TestPayment({ available, onDone }: { available: string | null; onDone: 
   const signAndPay = async () => {
     if (!confirm) return;
     setBusy(true);
+    setSigned(false);
+    // Variable local (no el estado): el `catch` la necesita con su valor actual.
+    let didSign = false;
     try {
-      const { signature } = await signTypedData(withDomainType(confirm.typedData), { uiOptions: { title: 'Confirm card payment', description: 'Test mode only. No gas.' } });
+      const { signature } = await signTypedData(withDomainType(confirm.typedData), { uiOptions: cardPaymentPrompt(confirm.payment.amountUsdc, confirm.payment.merchant, card.last4) });
+      didSign = true;
+      setSigned(true);
       const r = await api<{ payment: CardPayment }>(`/api/card/payments/${confirm.payment.id}/submit`, { method: 'POST', body: JSON.stringify({ signature }) });
       const p = r.payment;
+      if (p.status !== 'declined' && p.status !== 'expired' && p.status !== 'not_collected') setApproved(p);
       setResult(
         p.status === 'declined'
-          ? { ok: false, text: `Declined at ${p.merchant}: ${p.declineReason ?? 'declined'}. No USDC moved.` }
+          ? { ok: false, text: `Declined at ${p.merchant}: ${p.declineReason ?? 'declined'}. No money was moved.` }
           : p.status === 'expired'
             ? { ok: false, text: 'This payment expired before it was sent. Nothing was charged. Start a new one.' }
             : p.status === 'not_collected'
-              ? { ok: false, text: 'Not collected (test): the USDC could not be taken from your wallet.' }
-            : { ok: true, text: `Approved: ${formatMoney(p.amountUsdc)} at ${p.merchant}.` },
+              ? { ok: false, text: "Not collected: the USDC couldn't be taken from your wallet." }
+              : { ok: true, text: `$${formatMoney(p.amountUsdc)} at ${p.merchant}.` },
       );
       setConfirm(null);
       // Pago terminado: el próximo es otro pedido.
       setKey(crypto.randomUUID());
       await onDone();
     } catch (e) {
-      const cancelled = e instanceof Error && !(e instanceof ApiError) && /reject|denied|cancel/i.test(e.message);
-      setResult({ ok: false, text: cancelled ? 'You cancelled the signature. Nothing was charged.' : e instanceof ApiError ? e.message : 'The payment could not be completed.' });
-      // Misma clave: volver a tocar "Pay with card" retoma el mismo pago (si no cambió el monto ni la tienda).
+      // Solo antes de firmar puede ser "cancelaste la firma".
+      const cancelled = !didSign && e instanceof Error && !(e instanceof ApiError) && /reject|denied|cancel/i.test(e.message);
+      // Después de firmar, el resultado puede no conocerse: no se afirma nada y se manda a mirar los movimientos.
+      const unsure = 'Check Card transactions before trying again.';
+      setResult({
+        ok: false,
+        text: cancelled
+          ? 'You cancelled the signature. Nothing was charged.'
+          : !didSign && e instanceof ApiError
+            ? `${sentence(e.message)} Nothing was charged.`
+            : `${sentence(e instanceof ApiError ? e.message : "We couldn't confirm the payment")} ${unsure}`,
+      });
+      // Si ya firmó, se recargan los movimientos: el mensaje manda a mirarlos.
+      if (didSign) void onDone().catch(() => undefined);
+      // Misma clave: volver a tocar Pay retoma el mismo pago (si no cambió el monto ni la tienda).
       setConfirm(null);
     } finally {
       setBusy(false);
     }
   };
 
-  return (
-    <section className="space-y-3 rounded-3xl border-2 border-dashed border-amber-300 bg-amber-50/50 p-6">
-      <p className="text-sm font-semibold text-slate-900">
-        Test a payment <span className="font-normal text-amber-800">· sandbox only</span>
-      </p>
-      <p className="text-xs text-slate-600">
-        Pretends you paid at a store with this card. You sign (no gas) and the USDC leaves your wallet only if the card network approves, so your balance and the card always match.
-        Available: ${formatMoney(available)}.
-      </p>
-      <div className="flex gap-2">
-        <input aria-label="Store" value={merchant} onChange={(e) => { setMerchant(e.target.value); setKey(crypto.randomUUID()); }} maxLength={40} className="min-w-0 flex-1 rounded-2xl border border-slate-200 bg-white px-4 py-2.5 text-sm" />
-        <input aria-label="Amount (USDC)" value={amount} onChange={(e) => { setAmount(e.target.value); setKey(crypto.randomUUID()); }} inputMode="decimal" className="w-24 rounded-2xl border border-slate-200 bg-white px-4 py-2.5 text-sm" />
-      </div>
-      {result && <p className={`rounded-2xl border px-4 py-3 text-sm ${result.ok ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : 'border-rose-200 bg-rose-50 text-rose-700'}`}>{result.text}</p>}
-      <button type="button" onClick={start} disabled={busy} className="rounded-2xl bg-slate-900 px-5 py-3 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-50">
-        {busy && !confirm ? 'Starting…' : 'Pay with card'}
-      </button>
+  if (approved) {
+    const done = purchaseDone(approved, card.last4);
+    return (
+      <SheetFrame title="Test purchase" onClose={onClose} hero>
+        <DoneScreen title={done.title} subtitle={done.subtitle} via="store" ticket={done.ticket} onDone={onClose} />
+      </SheetFrame>
+    );
+  }
 
-      {confirm && (
-        <Modal label="Confirm card payment" onClose={() => setConfirm(null)} canClose={!busy}>
-            <h3 className="text-lg font-semibold">Confirm card payment</h3>
-            <div className="space-y-1 rounded-2xl bg-slate-50 p-4 text-sm">
-              <div className="flex justify-between"><span className="text-slate-500">Store</span><span>{confirm.payment.merchant}</span></div>
-              <div className="flex justify-between"><span className="text-slate-500">Amount</span><span className="font-semibold">{formatMoney(confirm.payment.amountUsdc)} USDC</span></div>
-              <div className="flex justify-between"><span className="text-slate-500">Network fee</span><span>Free</span></div>
+  return (
+    <SheetFrame
+      title="Test purchase"
+      subtitle={`My card •••• ${card.last4}`}
+      onBack={confirm ? () => setConfirm(null) : onClose}
+      onClose={onClose}
+      disabled={busy}
+      footer={
+        confirm ? (
+          <Button onClick={signAndPay} busy={busy} className="w-full">
+            {busy ? (signed ? 'Waiting for the card network…' : 'Waiting for your signature…') : 'Sign and pay'}
+          </Button>
+        ) : (
+          <div className="flex flex-col items-center gap-2.5">
+            <span className="text-meta text-muted">You&apos;ll confirm it with your wallet. No network fee.</span>
+            <Button onClick={start} disabled={!amountOk || !merchant.trim()} busy={busy} className="w-full">
+              Pay ${amountOk ? formatMoney(amount) : '0.00'} with card
+            </Button>
+          </div>
+        )
+      }
+    >
+      {confirm ? (
+        <section>
+          <p className="text-center text-sm font-medium text-muted">You pay</p>
+          <p className="mt-1.5 text-center text-amount font-semibold leading-none tracking-[-0.05em] tabular-nums">${formatMoney(confirm.payment.amountUsdc)}</p>
+          <dl className="mt-7 flex flex-col divide-y divide-line-strong/60 rounded-[22px] bg-surface px-[18px] py-1">
+            <div className="flex items-center justify-between py-[13px]">
+              <dt className="text-copy text-muted">Store</dt>
+              <dd className="text-copy font-semibold text-ink">{confirm.payment.merchant}</dd>
             </div>
-            <p className="text-xs text-slate-500">You&apos;ll sign with your wallet. Test mode only: real card payments won&apos;t ask you to sign.</p>
-            <div className="flex gap-2">
-              <button type="button" onClick={signAndPay} disabled={busy} className="flex-1 rounded-xl bg-usdc py-2.5 text-sm font-semibold text-white disabled:opacity-50">
-                {busy ? 'Paying…' : 'Sign and pay'}
-              </button>
-              <button type="button" onClick={() => setConfirm(null)} disabled={busy} className="rounded-xl bg-slate-100 px-4 text-sm">
-                Cancel
-              </button>
+            <div className="flex items-center justify-between py-[13px]">
+              <dt className="text-copy text-muted">Network fee</dt>
+              <dd className="text-copy font-semibold text-positive">Free</dd>
             </div>
-        </Modal>
+          </dl>
+          <p className="mt-3 flex gap-2 px-1 text-meta text-muted">
+            <InfoIcon className="mt-0.5 w-4 h-4 shrink-0" />
+            You&apos;ll sign with your wallet. The USDC leaves your wallet only if the card network approves.
+          </p>
+        </section>
+      ) : (
+        <>
+          <p className="-mt-2 text-copy text-muted lg:mt-0">Pretend you paid at a store with your card.</p>
+          <section className="mt-6 flex flex-col items-center">
+            <AmountInput
+              label="Amount"
+              value={amount}
+              maxDecimals={2}
+              onChange={(v) => {
+                setAmount(v);
+                setKey(crypto.randomUUID());
+              }}
+            />
+            <p className="mt-2 text-sm text-muted tabular-nums">Available ${formatMoney(available)}</p>
+          </section>
+          <div className="mt-6">
+            <TextField
+              label="Store"
+              value={merchant}
+              maxLength={40}
+              onChange={(e) => {
+                setMerchant(e.target.value);
+                setKey(crypto.randomUUID());
+              }}
+            />
+          </div>
+        </>
       )}
-    </section>
+      {result && !result.ok && <ErrorBox text={result.text} />}
+    </SheetFrame>
+  );
+}
+
+function ErrorBox({ text }: { text: string }) {
+  return (
+    <p role="alert" className="mt-4 flex gap-2 rounded-2xl bg-danger-tint px-3.5 py-3 text-sm font-medium text-danger">
+      <AlertIcon className="mt-0.5 w-4 h-4 shrink-0" strokeWidth={2.2} />
+      {text}
+    </p>
   );
 }

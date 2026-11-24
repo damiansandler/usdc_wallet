@@ -2,16 +2,18 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { ApiError, useApi } from '@/lib/api';
-import { useDialog } from '@/lib/use-dialog';
-import {
-  DownloadReceiptButton,
-  iconBtnCls,
-  PrimaryButton,
-  ProcessingOverlay,
-  ReceiptRow,
-  StatusBadge,
-  TxRow,
-} from './cash-out';
+import { addNotice } from '@/lib/ui/add';
+import { addPattern, addSteps } from '@/lib/ui/steps';
+import { SheetFrame } from './sheet';
+import { Button } from './ui/button';
+import { AlertIcon, ChevronDownIcon, LockIcon } from './ui/icons';
+import { AmountInput } from './ui/inputs';
+import { DoneScreen, NoticeScreen, WaitingScreen } from './ui/outcome';
+import { StatusSteps } from './ui/progress';
+import { useReceiptDownload } from './ui/use-receipt';
+
+const EXPLORER = 'https://amoy.polygonscan.com';
+const usd = (v: string) => Number(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 type Fees = { card: string; chargebackProtection: string; gas: string; network: string; fx: string; total: string };
 
@@ -64,6 +66,7 @@ export function AddFundsSheet({ onClose }: { onClose: () => void }) {
   const [checkoutUrl, setCheckoutUrl] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const receipt = useReceiptDownload();
 
   const value = amount.trim();
   const amountValid = /^\d+(\.\d{1,2})?$/.test(value) && Number(value) >= MIN;
@@ -74,11 +77,11 @@ export function AddFundsSheet({ onClose }: { onClose: () => void }) {
     : !/^\d*(\.\d{0,2})?$/.test(value)
       ? 'Use up to 2 decimals'
       : Number(value) < MIN
-        ? `The minimum is ${MIN} USDC`
+        ? `The minimum is $${MIN}`
         : overMax
-          ? `The maximum per purchase is ${maxPer} USDC`
+          ? `The maximum per purchase is $${formatPlain(maxPer!)}`
           : overLimit
-          ? `You can add up to ${remaining} USDC more today`
+          ? `You can add up to $${formatPlain(remaining!)} more today`
           : null;
   // La cotización vale solo si es del monto que se ve ahora.
   const quoteReady = !!quote && amountValid && Number(quote.amountUsdc) === Number(value);
@@ -180,154 +183,283 @@ export function AddFundsSheet({ onClose }: { onClose: () => void }) {
   };
 
   const back = () => (step === 'pay' ? setStep('amount') : onClose());
-  const dialogRef = useDialog<HTMLDivElement>(onClose, !busy);
-  const subtitle = { amount: 'Pay with card', pay: 'Secure checkout · Coinflow', status: 'Purchase status' }[step];
 
-  return (
-    <div ref={dialogRef} tabIndex={-1} className="fixed inset-0 lg:left-64 z-50 flex justify-center bg-slate-100 lg:bg-slate-50 outline-none" role="dialog" aria-modal aria-label="Add funds">
-      <div className="relative w-full max-w-md lg:max-w-none h-full flex flex-col bg-slate-50 border-x border-slate-200/80 shadow-xl lg:border-0 lg:shadow-none lg:overflow-y-auto">
-        <header className="flex items-center justify-between gap-3 px-5 pt-safe pb-3 bg-slate-50/90 backdrop-blur border-b border-slate-200/70 lg:justify-start lg:gap-5 lg:px-10 lg:pt-8 lg:pb-6 lg:border-0 lg:bg-transparent lg:backdrop-blur-none">
-          {step === 'status' ? (
-            <span className="w-9" />
-          ) : (
-            <button type="button" onClick={back} disabled={!!busy} aria-label="Back" className={`${iconBtnCls} lg:w-12 lg:h-12`}>
-              ←
-            </button>
-          )}
-          <div className="text-center lg:text-left min-w-0">
-            <p className="text-sm font-bold text-slate-900 lg:text-3xl lg:font-semibold lg:tracking-tight">Add funds</p>
-            <p className="text-[11px] text-slate-500 lg:text-sm lg:mt-1">{subtitle}</p>
-          </div>
-          <button type="button" onClick={onClose} disabled={!!busy} aria-label="Close" className={`${iconBtnCls} lg:ml-auto lg:w-11 lg:h-11`}>
-            ✕
-          </button>
-        </header>
+  // ------------------------------------------------------------------ estado de la compra
+  if (step === 'status' && purchase) {
+    const p = purchase;
+    const steps = addSteps(p.status);
+    const tryAgainActions = (
+      <>
+        <Button onClick={restart} className="w-full">
+          Try again
+        </Button>
+        <Button variant="ghost" size="md" onClick={onClose} className="w-full">
+          Back to home
+        </Button>
+      </>
+    );
+    const homeAction = (
+      <Button onClick={onClose} className="w-full">
+        Back to home
+      </Button>
+    );
 
-        <div className={`flex-1 overflow-y-auto flex flex-col lg:flex-none lg:overflow-visible lg:pt-6 lg:pb-6 lg:px-[max(2.5rem,calc((100%-600px)/2))] ${step === 'pay' ? '' : 'px-5 pt-5 pb-4'}`}>
-          {step === 'amount' && (
-            <div className="flex flex-col gap-4">
-              {/* Un solo panel: monto + atajos arriba y el resumen de fees abajo, separados por una línea. */}
-              <section className="rounded-[28px] bg-white border border-slate-200/80 shadow-glow-blue overflow-hidden">
-                <div className="px-5 pt-8 pb-6 text-center bg-gradient-to-b from-blue-50/60 to-white">
-                  <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-slate-500">You receive</p>
-                  <div className="mt-3 flex items-baseline justify-center gap-2">
-                    <input
-                      autoFocus
-                      inputMode="decimal"
-                      placeholder="0"
-                      value={amount}
-                      onChange={(e) => {
-                        setAmount(e.target.value.replace(',', '.'));
-                        setError(null);
-                      }}
-                      aria-label="Amount in USDC"
-                      // field-sizing: content: el ancho sigue al texto, así "USDC" queda pegado al número.
-                      className="field-sizing-content min-w-[1ch] max-w-[60vw] bg-transparent text-center text-7xl font-extrabold tracking-tighter text-slate-900 tabular-nums caret-usdc placeholder:text-slate-200 focus:outline-none"
-                    />
-                    <span className="text-2xl font-extrabold text-usdc">USDC</span>
-                  </div>
-                  <p className={`mt-2 h-4 text-[11px] font-medium ${amountError ? 'text-rose-600' : 'text-slate-500'}`}>
-                    {amountError ?? (remaining === null ? '' : `Min ${MIN} · up to ${formatPlain(remaining)} USDC today`)}
-                  </p>
+    const notice = addNotice(p.notice);
+    // Un problema que no avanza solo (montos que no coinciden) usa el patrón de demora aunque la compra siga
+    // "en curso": la pantalla de espera diría "It keeps going".
+    const basePattern = addPattern(p.status);
+    const pattern = basePattern === 'waiting' && notice && !notice.progressing ? 'delayed' : basePattern;
 
-                  <div className="mt-5 flex justify-center gap-2">
-                    {PRESETS.map((p) => {
-                      const on = Number(value) === Number(p);
-                      return (
-                        <button
-                          key={p}
-                          type="button"
-                          onClick={() => {
-                            setAmount(p);
-                            setError(null);
-                          }}
-                          className={`min-w-[76px] px-4 py-2 rounded-full text-sm font-bold transition-all active:scale-[0.96] ${
-                            on
-                              ? 'bg-usdc text-white shadow-[0_6px_16px_-6px_rgba(39,117,202,0.7)]'
-                              : 'bg-slate-100 text-slate-700 hover:bg-slate-200/80'
-                          }`}
-                        >
-                          {p}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-                <div className="border-t border-slate-100 px-5">
-                  {amountValid && !overLimit && !overMax ? (
-                    <FeesSummary quote={quoteReady ? quote : null} loading={quoting} error={currentQuoteError} />
-                  ) : (
-                    <p className="py-5 text-center text-xs text-slate-500">Enter an amount to see the fees</p>
-                  )}
-                </div>
-              </section>
-            </div>
-          )}
+    if (pattern === 'done') {
+      return (
+        <SheetFrame title="Funds added" onClose={onClose} hero>
+          <DoneScreen
+            title="Funds added"
+            subtitle="Paid with your card"
+            ticket={{
+              label: 'You received',
+              amount: usd(p.amountUsdc),
+              unit: 'USDC',
+              rows: [
+                { label: 'Fees', value: `$${p.fees.total}` },
+                { label: 'Total paid', value: `$${p.totalUsd}` },
+                ...(p.forwardTxHash
+                  ? [{ label: 'Transaction', value: `${p.forwardTxHash.slice(0, 6)}…${p.forwardTxHash.slice(-6)}`, href: `${EXPLORER}/tx/${p.forwardTxHash}`, copy: p.forwardTxHash }]
+                  : []),
+                { label: 'Date', value: new Date(p.depositedAt ?? p.createdAt).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' }) },
+              ],
+            }}
+            onDone={onClose}
+            onDownload={() => receipt.download(`/api/purchases/${p.id}/receipt`, `purchase-receipt-${p.id.slice(0, 8)}.pdf`)}
+            downloading={receipt.downloading}
+            downloadError={receipt.error}
+          />
+        </SheetFrame>
+      );
+    }
 
-          {step === 'pay' && checkoutUrl && (
-            <iframe
-              src={checkoutUrl}
-              title="Coinflow secure checkout"
-              allow="payment *; clipboard-write"
-              className="flex-1 w-full min-h-[560px] lg:min-h-[640px] border-0 bg-white lg:rounded-3xl lg:border lg:border-slate-200"
-            />
-          )}
+    if (pattern === 'failed') {
+      return (
+        <SheetFrame title="Add money" onClose={onClose} mobileTitle="none">
+          <NoticeScreen
+            kind="failed"
+            title={p.failure ? (ERROR_TITLES[p.failure.category] ?? 'Card declined') : 'Payment failed'}
+            body={p.failure?.message ?? 'The payment did not go through. You were not charged.'}
+            // Una compra queda failed antes de cobrarse (specs/001-add-funds): no se movió plata.
+            moneyMoved={false}
+            actions={tryAgainActions}
+          />
+        </SheetFrame>
+      );
+    }
 
-          {step === 'status' && purchase && <PurchaseProgress p={purchase} />}
-
-          {error && (
-            <p role="alert" className="mt-4 mx-5 lg:mx-0 text-xs font-medium text-rose-700 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2">
-              {error}
-            </p>
-          )}
-        </div>
-
-        <footer className="px-5 pt-3 pb-safe border-t border-slate-200/70 bg-slate-50 lg:border-0 lg:bg-transparent lg:pt-2 lg:pb-12 lg:px-[max(2.5rem,calc((100%-600px)/2))]">
-          {step === 'amount' && (
-            <div className="flex flex-col gap-2.5">
-              <PrimaryButton onClick={startPayment} disabled={!quoteReady || quoting || overLimit || overMax || !!busy}>
-                {quoteReady ? `Pay $${quote!.totalUsd}` : 'Continue'}
-              </PrimaryButton>
-              <div className="flex items-center justify-center gap-1.5 pb-1 text-[11px] font-medium text-slate-500">
-                <LockIcon className="w-3 h-3" />
-                <span>Secure card payment by Coinflow</span>
-                <InfoTip label="Test cards">
-                  Sandbox: use a Coinflow test card such as <span className="font-mono font-semibold">4242 4242 4242 4242</span>, any future
-                  date and CVV 123. No real money is charged.
-                </InfoTip>
+    // Datos técnicos (id de Coinflow y el aviso del servidor, que puede traer jerga): plegados (regla 7).
+    // Ya reembolsada o revertida, el aviso no se muestra: puede prometer un reintento que no va a pasar.
+    const showNote = pattern !== 'cancelled' && !!p.notice;
+    const technical =
+      p.coinflowPaymentId || showNote ? (
+        <details className="rounded-3xl border border-line bg-white px-5 text-left">
+          <summary className="flex min-h-12 cursor-pointer list-none items-center text-sm font-semibold text-ink">Technical details</summary>
+          <dl className="border-t border-line text-sm">
+            {p.coinflowPaymentId && (
+              <div className="flex min-h-11 items-center justify-between gap-4">
+                <dt className="text-muted">Coinflow payment</dt>
+                <dd className="truncate font-mono font-semibold text-ink">{p.coinflowPaymentId}</dd>
               </div>
-            </div>
-          )}
-          {step === 'pay' && <p className="pb-2 text-center text-[11px] text-slate-500">Card details go directly to Coinflow. We never see them.</p>}
-          {step === 'status' && purchase && (
-            <div className="flex flex-col gap-2">
-              {purchase.status === 'failed' && (
-                <PrimaryButton onClick={restart} disabled={false}>
-                  Try again
-                </PrimaryButton>
-              )}
-              <button
-                type="button"
-                onClick={onClose}
-                className="w-full py-3.5 rounded-2xl bg-white hover:bg-slate-50 border-2 border-slate-200 text-sm font-bold text-slate-900"
-              >
-                {TERMINAL.includes(purchase.status) ? 'Done' : 'Close (keeps processing)'}
-              </button>
-            </div>
-          )}
-        </footer>
+            )}
+            {showNote && (
+              <div className="flex items-start justify-between gap-4 py-3">
+                <dt className="shrink-0 text-muted">Status note</dt>
+                <dd className="text-right text-body">{p.notice}</dd>
+              </div>
+            )}
+          </dl>
+        </details>
+      ) : undefined;
 
-        {busy && <ProcessingOverlay detail={busy} />}
+    if (pattern === 'cancelled') {
+      const refunded = p.status === 'refunded';
+      return (
+        <SheetFrame title="Add money" onClose={onClose} mobileTitle="none">
+          <NoticeScreen
+            kind="cancelled"
+            title={refunded ? 'Payment refunded' : 'Payment reversed by your bank'}
+            body={refunded ? 'The card payment was refunded to your card.' : 'Your bank disputed the card payment and reversed it.'}
+            details={technical}
+            actions={homeAction}
+          />
+        </SheetFrame>
+      );
+    }
+
+    if (pattern === 'delayed') {
+      const review = p.status === 'in_review';
+      return (
+        <SheetFrame title="Add money" onClose={onClose} mobileTitle="none">
+          <NoticeScreen
+            kind="delayed"
+            title={review ? 'Your payment is in review' : 'Taking longer than usual'}
+            body={
+              review ? (
+                "Coinflow is reviewing the payment. We'll let you know when it's done. You can close this; it keeps going and shows in Activity."
+              ) : notice && !notice.progressing ? (
+                // Un problema que no avanza solo: no se promete que "sigue".
+                notice.line
+              ) : (
+                <>
+                  The USDC haven&apos;t reached your wallet yet. {notice?.line ?? "We're still checking."} You can close this; it keeps going and shows in Activity.
+                </>
+              )
+            }
+            details={
+              <div className="flex flex-col gap-3">
+                <StatusSteps steps={steps} tone="light" />
+                {technical}
+              </div>
+            }
+            actions={homeAction}
+          />
+        </SheetFrame>
+      );
+    }
+
+    return (
+      <SheetFrame title="Add money" onClose={onClose} hero>
+        <WaitingScreen
+          title={`Adding $${usd(p.amountUsdc)}`}
+          // Un aviso del servidor mientras sigue en curso ("Retrying…") se dice en palabras simples.
+          subtitle={notice?.line ?? "Your payment is processing. Please don't pay again."}
+          steps={steps}
+          onClose={onClose}
+        />
+      </SheetFrame>
+    );
+  }
+
+  // ------------------------------------------------------------------ pago (Coinflow)
+  if (step === 'pay' && checkoutUrl) {
+    return (
+      <SheetFrame
+        title="Pay with card"
+        subtitle={purchase ? `Total $${purchase.totalUsd} · you get ${usd(purchase.amountUsdc)} USDC` : undefined}
+        onBack={back}
+        onClose={onClose}
+        progress={[2, 2]}
+        footer={
+          <p className="flex items-center justify-center gap-1.5 pb-2 text-meta text-muted">
+            <LockIcon className="w-3.5 h-3.5" strokeWidth={2.2} />
+            Card details go straight to Coinflow. We never see them.
+          </p>
+        }
+      >
+        {purchase && (
+          <div className="mb-4 flex items-center justify-between rounded-[18px] bg-surface px-4 py-3 lg:hidden">
+            <span className="flex flex-col">
+              <span className="text-meta text-muted">Total to pay</span>
+              <span className="text-xl font-semibold tracking-[-0.02em] text-ink tabular-nums">${purchase.totalUsd}</span>
+            </span>
+            <span className="flex flex-col items-end">
+              <span className="text-meta text-muted">You get</span>
+              <span className="text-copy font-semibold text-ink tabular-nums">{usd(purchase.amountUsdc)} USDC</span>
+            </span>
+          </div>
+        )}
+        {/* La pantalla de pago es de Coinflow (iframe): su contenido no se puede rediseñar desde acá. */}
+        <iframe
+          src={checkoutUrl}
+          title="Coinflow secure checkout"
+          allow="payment *; clipboard-write"
+          className="-mx-5 min-h-[560px] w-[calc(100%+2.5rem)] flex-1 border-0 bg-white lg:mx-0 lg:min-h-[640px] lg:w-full lg:rounded-3xl lg:border lg:border-line"
+        />
+      </SheetFrame>
+    );
+  }
+
+  // ------------------------------------------------------------------ monto
+  return (
+    <SheetFrame
+      title="Add money"
+      onClose={onClose}
+      disabled={!!busy}
+      progress={[1, 2]}
+      footer={
+        <div className="flex flex-col gap-2.5">
+          <Button onClick={startPayment} disabled={!quoteReady || quoting || overLimit || overMax} busy={!!busy} className="w-full">
+            {busy ? `${busy}…` : quoteReady ? `Pay $${quote!.totalUsd}` : 'Pay'}
+          </Button>
+          <p className="flex items-center justify-center gap-1.5 pb-1 text-meta text-muted">
+            <LockIcon className="w-3.5 h-3.5" strokeWidth={2.2} />
+            Secure card payment by Coinflow
+          </p>
+        </div>
+      }
+    >
+      <section className="flex flex-col items-center pt-2">
+        <AmountInput
+          label="You get"
+          value={amount}
+          onChange={(v) => {
+            setAmount(v);
+            setError(null);
+          }}
+          maxDecimals={2}
+          invalid={!!amountError}
+          // Mientras se abre el pago, el monto ya está decidido.
+          disabled={!!busy}
+          autoFocus
+        />
+        <p className={`mt-2 min-h-5 text-sm ${amountError ? 'font-semibold text-danger' : 'text-muted'}`} aria-live="polite">
+          {amountError ?? (remaining === null ? '' : `Min $${MIN} · up to $${formatPlain(remaining)} today`)}
+        </p>
+        <div className="mt-4 flex justify-center gap-2">
+          {PRESETS.map((p) => {
+            const on = Number(value) === Number(p);
+            return (
+              <button
+                key={p}
+                type="button"
+                aria-pressed={on}
+                disabled={!!busy}
+                onClick={() => {
+                  setAmount(p);
+                  setError(null);
+                }}
+                className={`b-press h-11 min-w-[76px] rounded-full px-4 text-copy font-semibold transition-colors ${on ? 'bg-hero text-white' : 'bg-surface text-ink hover:bg-line'}`}
+              >
+                ${p}
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
+      <div className="mt-7">
+        {amountValid && !overLimit && !overMax ? (
+          <FeesSummary quote={quoteReady ? quote : null} loading={quoting} error={currentQuoteError} />
+        ) : (
+          <p className="rounded-[22px] bg-surface px-5 py-5 text-center text-sm text-muted">Enter an amount to see the fees</p>
+        )}
       </div>
-    </div>
+      {error && (
+        <p role="alert" className="mt-4 flex gap-2 rounded-2xl bg-danger-tint px-3.5 py-3 text-sm font-medium text-danger">
+          <AlertIcon className="mt-0.5 w-4 h-4 shrink-0" strokeWidth={2.2} />
+          {error}
+        </p>
+      )}
+    </SheetFrame>
   );
 }
 
-/** Recibís · Fees (desplegable) · Pagás, calculado con la cotización de Coinflow. */
+/** You get · Fees (desplegable) · You pay, calculado con la cotización de Coinflow. */
 function FeesSummary({ quote, loading, error }: { quote: Quote | null; loading: boolean; error: string | null }) {
   const [open, setOpen] = useState(false);
   if (error) {
-    return <p className="my-4 text-xs font-medium text-rose-700 bg-rose-50 border border-rose-200 rounded-2xl px-4 py-3">{error}</p>;
+    return (
+      <p role="alert" className="flex gap-2 rounded-[22px] bg-danger-tint px-4 py-3.5 text-sm font-medium text-danger">
+        <AlertIcon className="mt-0.5 w-4 h-4 shrink-0" strokeWidth={2.2} />
+        {error}
+      </p>
+    );
   }
   const extra = quote
     ? [
@@ -339,80 +471,36 @@ function FeesSummary({ quote, loading, error }: { quote: Quote | null; loading: 
       ].filter(([, v]) => Number(v) > 0)
     : [];
   const ready = !!quote && !loading;
-  const shimmer = <span className="inline-block h-3 w-16 rounded-full bg-slate-100 animate-pulse align-middle" />;
+  const shimmer = <span aria-hidden className="b-shimmer inline-block h-3.5 w-16 rounded-full bg-line align-middle" />;
 
   return (
-    <div className="py-2 animate-[fade-up_0.35s_ease-out]">
-      <div className="flex items-center justify-between py-3">
-        <span className="text-sm text-slate-500">You receive</span>
-        <span className="text-sm font-semibold text-slate-900 tabular-nums">{ready ? `${quote.amountUsdc} USDC` : shimmer}</span>
+    <div className="b-rise rounded-[22px] bg-surface px-[18px] py-1" aria-busy={!ready}>
+      <div className="flex items-center justify-between py-[13px]">
+        <span className="text-copy text-muted">You get</span>
+        <span className="text-copy font-semibold text-ink tabular-nums">{ready ? `${usd(quote.amountUsdc)} USDC` : shimmer}</span>
       </div>
-      <button
-        type="button"
-        disabled={!ready}
-        onClick={() => setOpen((o) => !o)}
-        aria-expanded={open}
-        className="w-full flex items-center justify-between py-3 text-left"
-      >
-        <span className="text-sm text-slate-500 flex items-center gap-1.5">
+      <button type="button" disabled={!ready} onClick={() => setOpen((o) => !o)} aria-expanded={open} className="flex min-h-11 w-full items-center justify-between border-t border-line-strong/60 py-[13px] text-left">
+        <span className="flex items-center gap-1.5 text-copy text-muted">
           Fees
-          <svg viewBox="0 0 24 24" className={`w-3.5 h-3.5 text-slate-500 transition-transform ${open ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-            <path d="M6 9l6 6 6-6" />
-          </svg>
+          <ChevronDownIcon className={`w-4 h-4 transition-transform ${open ? 'rotate-180' : ''}`} strokeWidth={2.2} />
         </span>
-        <span className="text-sm font-semibold text-slate-900 tabular-nums">{ready ? `$${quote.fees.total}` : shimmer}</span>
+        <span className="text-copy font-semibold text-ink tabular-nums">{ready ? `$${quote.fees.total}` : shimmer}</span>
       </button>
       {open && ready && (
-        <div className="mb-2 rounded-2xl bg-slate-50 px-3.5 py-1">
+        <div className="mb-2 rounded-2xl bg-white px-3.5 py-1">
           {extra.map(([label, v]) => (
             <div key={label} className="flex items-center justify-between py-1.5">
-              <span className="text-xs text-slate-500">{label}</span>
-              <span className="text-xs font-medium text-slate-700 tabular-nums">${v}</span>
+              <span className="text-meta text-muted">{label}</span>
+              <span className="text-meta font-medium text-body tabular-nums">${v}</span>
             </div>
           ))}
         </div>
       )}
-      <div className="flex items-center justify-between py-3.5 border-t border-dashed border-slate-200">
-        <span className="text-sm font-bold text-slate-900">You pay</span>
-        <span className="text-lg font-extrabold text-slate-900 tabular-nums">{ready ? `$${quote.totalUsd}` : shimmer}</span>
+      <div className="flex items-center justify-between border-t border-line-strong/60 py-3.5">
+        <span className="text-copy font-semibold text-ink">You pay</span>
+        <span className="text-xl font-semibold tracking-[-0.02em] text-ink tabular-nums">{ready ? `$${quote.totalUsd}` : shimmer}</span>
       </div>
     </div>
-  );
-}
-
-/** Ícono de información con un mensaje que aparece al pasar el mouse o al tocarlo. */
-function InfoTip({ label, children }: { label: string; children: React.ReactNode }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <span className="relative inline-flex" onMouseEnter={() => setOpen(true)} onMouseLeave={() => setOpen(false)}>
-      <button
-        type="button"
-        aria-label={label}
-        aria-expanded={open}
-        onClick={() => setOpen((o) => !o)}
-        onBlur={() => setOpen(false)}
-        className="w-4 h-4 rounded-full border border-slate-300 text-slate-500 hover:text-slate-700 hover:border-slate-400 text-[10px] font-bold leading-none inline-flex items-center justify-center"
-      >
-        i
-      </button>
-      {open && (
-        <span
-          role="tooltip"
-          className="absolute bottom-full right-0 mb-2 w-60 rounded-xl bg-slate-900 px-3 py-2.5 text-left text-[11px] font-medium leading-relaxed text-slate-100 shadow-xl animate-[fade-up_0.15s_ease-out] z-20"
-        >
-          {children}
-        </span>
-      )}
-    </span>
-  );
-}
-
-function LockIcon({ className }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-      <rect x="5" y="11" width="14" height="10" rx="2" />
-      <path d="M8 11V8a4 4 0 0 1 8 0v3" />
-    </svg>
   );
 }
 
@@ -421,19 +509,6 @@ function formatPlain(v: string) {
   return String(Number(v));
 }
 
-const STATUS_COPY: Record<PurchaseStatus, { eyebrow: string; caption: string }> = {
-  created: { eyebrow: 'Waiting for payment', caption: 'Complete the payment on the checkout page' },
-  processing: { eyebrow: 'Payment processing', caption: "Your payment is still being processed. Don't retry." },
-  in_review: { eyebrow: 'In review', caption: "Coinflow is reviewing the payment. We'll let you know when it's done." },
-  paid: { eyebrow: 'Payment approved', caption: 'Your USDC is on the way' },
-  forwarding: { eyebrow: 'Payment approved', caption: 'Sending to your wallet' },
-  deposited: { eyebrow: 'Funds added', caption: 'added to your wallet' },
-  failed: { eyebrow: 'Payment failed', caption: 'You were not charged' },
-  delayed: { eyebrow: 'Delayed', caption: 'This is taking longer than usual. Your funds are safe.' },
-  refunded: { eyebrow: 'Refunded', caption: 'The card payment was refunded' },
-  charged_back: { eyebrow: 'Charged back', caption: 'The card payment was disputed' },
-};
-
 /** Títulos de los 4 mensajes de error (specs/001-add-funds/spec.md, Errores). */
 const ERROR_TITLES: Record<string, string> = {
   incorrect_card_details: 'Incorrect card details',
@@ -441,118 +516,6 @@ const ERROR_TITLES: Record<string, string> = {
   contact_bank: 'Contact your bank',
   card_declined: 'Card declined',
 };
-
-const STEPS: { label: string; activeLabel: string; doneWhen: PurchaseStatus[] }[] = [
-  { label: 'Payment approved', activeLabel: 'Processing your card', doneWhen: ['paid', 'forwarding', 'deposited', 'delayed'] },
-  { label: 'USDC received from Coinflow', activeLabel: 'Waiting for the USDC', doneWhen: ['forwarding', 'deposited'] },
-  { label: 'Sent to your wallet', activeLabel: 'Sending to your wallet', doneWhen: ['deposited'] },
-];
-
-function PurchaseProgress({ p }: { p: Purchase }) {
-  const done = p.status === 'deposited';
-  const bad = p.status === 'failed' || p.status === 'refunded' || p.status === 'charged_back';
-  const copy = STATUS_COPY[p.status];
-  const current = STEPS.findIndex((s) => !s.doneWhen.includes(p.status));
-  const completed = current === -1 ? STEPS.length : current;
-
-  return (
-    <div className="flex flex-col gap-4">
-      <section className="relative overflow-hidden rounded-3xl bg-white border border-slate-200 shadow-glow-blue px-6 pt-8 pb-6 text-center">
-        <div
-          className={`pointer-events-none absolute -top-24 left-1/2 -translate-x-1/2 w-72 h-72 rounded-full blur-3xl transition-colors duration-700 ${
-            done ? 'bg-emerald-400/25' : bad ? 'bg-rose-400/20' : 'bg-blue-500/15'
-          }`}
-        />
-        <div className="relative flex flex-col items-center">
-          <StatusBadge state={done ? 'done' : bad ? 'failed' : 'working'} />
-          <p className="mt-5 text-[11px] font-bold uppercase tracking-[0.14em] text-slate-500">{copy.eyebrow}</p>
-          <p className="mt-1 text-5xl font-extrabold tracking-tighter text-slate-900 tabular-nums animate-[fade-up_0.5s_ease-out]">
-            {p.amountUsdc}
-            <span className="ml-1.5 text-xl font-bold text-slate-500">USDC</span>
-          </p>
-          <p className="mt-2 text-sm text-slate-600">{copy.caption}</p>
-
-          {!done && !bad && (
-            <div className="mt-5 w-full">
-              <div className="flex items-center justify-between text-[11px] font-medium text-slate-500 mb-1.5">
-                <span className="flex items-center gap-1.5">
-                  <span className="w-1.5 h-1.5 rounded-full bg-blue-500 animate-pulse" />
-                  {STEPS[Math.max(current, 0)].activeLabel}…
-                </span>
-                <span className="font-mono">
-                  {completed}/{STEPS.length}
-                </span>
-              </div>
-              <div className="h-1.5 rounded-full bg-slate-100 overflow-hidden">
-                <div
-                  className="h-full rounded-full bg-gradient-to-r from-blue-500 to-emerald-500 transition-[width] duration-700 ease-out"
-                  style={{ width: `${Math.max(8, (completed / STEPS.length) * 100)}%` }}
-                />
-              </div>
-            </div>
-          )}
-        </div>
-      </section>
-
-      {p.failure && (
-        <div className="rounded-2xl bg-rose-50 border border-rose-200 px-4 py-3">
-          <p className="text-sm font-bold text-rose-900">{ERROR_TITLES[p.failure.category] ?? 'Card declined'}</p>
-          <p className="mt-0.5 text-xs text-rose-800">{p.failure.message}</p>
-        </div>
-      )}
-      {p.status === 'delayed' && (
-        <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-2xl px-4 py-3">
-          {p.notice ?? 'The USDC have not arrived yet.'} Coinflow payment: <span className="font-mono">{p.coinflowPaymentId ?? '—'}</span>
-        </p>
-      )}
-      {p.notice && p.status !== 'delayed' && !done && (
-        <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-2xl px-4 py-3">{p.notice}</p>
-      )}
-
-      {done ? (
-        <>
-          <section className="rounded-2xl bg-white border border-slate-200 divide-y divide-slate-100 animate-[fade-up_0.5s_ease-out]">
-            <ReceiptRow label="You received" value={`${p.amountUsdc} USDC`} strong />
-            <ReceiptRow label="Fees" value={`USD ${p.fees.total}`} />
-            <ReceiptRow label="Total paid" value={`USD ${p.totalUsd}`} />
-            {p.forwardTxHash && <TxRow hash={p.forwardTxHash} />}
-            <ReceiptRow
-              label="Date"
-              value={new Date(p.depositedAt ?? p.createdAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}
-            />
-          </section>
-          <DownloadReceiptButton url={`/api/purchases/${p.id}/receipt`} filename={`purchase-receipt-${p.id.slice(0, 8)}.pdf`} />
-        </>
-      ) : (
-        !bad && (
-          <section className="rounded-2xl bg-white border border-slate-200 px-4 py-4">
-            <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-3">Timeline</p>
-            <ol className="flex flex-col gap-3">
-              {STEPS.map((s, i) => {
-                const stepDone = s.doneWhen.includes(p.status);
-                const active = i === current;
-                return (
-                  <li key={s.label} className="flex items-center gap-3">
-                    <span
-                      className={`w-5 h-5 rounded-full flex items-center justify-center shrink-0 text-[10px] font-bold ${
-                        stepDone ? 'bg-emerald-500 text-white' : active ? 'bg-white ring-2 ring-blue-500' : 'bg-white ring-2 ring-slate-200'
-                      }`}
-                    >
-                      {stepDone ? '✓' : active ? <span className="w-2 h-2 rounded-full bg-blue-500 animate-pulse" /> : null}
-                    </span>
-                    <span className={`text-xs ${stepDone ? 'font-semibold text-slate-900' : active ? 'font-semibold text-blue-700' : 'text-slate-500'}`}>
-                      {active ? `${s.activeLabel}…` : s.label}
-                    </span>
-                  </li>
-                );
-              })}
-            </ol>
-          </section>
-        )
-      )}
-    </div>
-  );
-}
 
 /** Lee el aviso de la pantalla de pago de Coinflow (puede llegar como texto JSON u objeto). */
 function readCoinflowMessage(raw: unknown): { success: boolean; paymentId: string | null } {

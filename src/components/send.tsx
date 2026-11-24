@@ -4,7 +4,9 @@ import { useEffect, useState } from 'react';
 import { useApi } from '@/lib/api';
 import { CashOutSheet } from './cash-out';
 import { SendUsdcSheet } from './send-usdc';
-import { initialsOf, SheetFrame, UsdcLogo } from './sheet';
+import { AvailableBalance, initialsOf, SheetFrame, UsdcLogo } from './sheet';
+import { Pill } from './ui/button';
+import { BankIcon, ChevronRightIcon, Flag, SearchIcon } from './ui/icons';
 
 type RecentRecipient =
   | { kind: 'usdc'; email: string; lastAmountUsdc: string; lastAt: number }
@@ -39,44 +41,48 @@ export function SendSheet({ balance, onClose }: { balance: string | null; onClos
   }
   if (screen.name === 'cash') {
     return (
-      <SheetFrame title="Send cash" subtitle="Choose where the money goes" onBack={() => setScreen({ name: 'hub' })} onClose={onClose}>
-        <ul className="flex flex-col gap-2">
+      <SheetFrame
+        title="Send cash"
+        subtitle={<AvailableBalance balance={balance} />}
+        mobileTitle="large"
+        aside={<AvailableBalance balance={balance} />}
+        onBack={() => setScreen({ name: 'hub' })}
+        onClose={onClose}
+      >
+        <p className="-mt-3 text-base leading-relaxed text-muted lg:mt-0">Pesos straight to a bank account. Choose where the money goes.</p>
+        <ul className="mt-6 flex flex-col gap-2.5">
           <li>
             <button
               type="button"
               onClick={() => setScreen({ name: 'colombia' })}
-              className="w-full flex items-center gap-4 rounded-2xl bg-white border border-slate-200 px-4 py-4 text-left hover:border-slate-400 transition-colors"
+              className="b-press flex w-full items-center gap-3.5 rounded-[20px] border-[1.5px] border-line-strong bg-white p-4 text-left shadow-card transition-colors hover:border-hero"
             >
-              <span className="text-2xl" aria-hidden>
-                🇨🇴
+              <Flag country="CO" size={40} />
+              <span className="flex min-w-0 flex-1 flex-col">
+                <span className="text-lead font-semibold text-ink">Colombia</span>
+                <span className="text-sm text-muted">Any bank · Bre-B key · arrives in minutes</span>
               </span>
-              <span>
-                <span className="block text-sm font-bold text-slate-900">Colombia</span>
-                <span className="block text-xs text-slate-500">COP · Bre-B key · arrives in minutes</span>
-              </span>
-              <span className="ml-auto text-slate-500">→</span>
+              <ChevronRightIcon className="w-5 h-5 text-hero" strokeWidth={2.2} />
             </button>
           </li>
           <li>
-            <div aria-disabled className="w-full flex items-center gap-4 rounded-2xl bg-slate-100 border border-slate-200 px-4 py-4 opacity-60">
-              <span className="text-2xl grayscale" aria-hidden>
-                🇲🇽
+            <div aria-disabled className="flex items-center gap-3.5 rounded-[20px] bg-surface p-4">
+              <Flag country="MX" size={40} muted />
+              <span className="flex min-w-0 flex-1 flex-col">
+                <span className="text-lead font-semibold text-muted">Mexico</span>
+                <span className="text-sm text-muted">Pesos to someone else&apos;s account</span>
               </span>
-              <span>
-                <span className="block text-sm font-bold text-slate-900">Mexico</span>
-                <span className="block text-xs text-slate-500">MXN · coming soon</span>
-              </span>
-              <span className="ml-auto text-[10px] font-bold uppercase tracking-wider text-slate-500 bg-white rounded-full px-2 py-1">Soon</span>
+              <Pill tone="muted">Soon</Pill>
             </div>
           </li>
         </ul>
       </SheetFrame>
     );
   }
-  return <SendHub onClose={onClose} go={setScreen} />;
+  return <SendHub balance={balance} onClose={onClose} go={setScreen} />;
 }
 
-function SendHub({ onClose, go }: { onClose: () => void; go: (s: Screen) => void }) {
+function SendHub({ balance, onClose, go }: { balance: string | null; onClose: () => void; go: (s: Screen) => void }) {
   const api = useApi();
   const [search, setSearch] = useState('');
   const [recents, setRecents] = useState<RecentRecipient[] | null>(null);
@@ -96,100 +102,102 @@ function SendHub({ onClose, go }: { onClose: () => void; go: (s: Screen) => void
   const filtered = (recents ?? []).filter((r) => !q || label(r).toLowerCase().includes(q) || (r.kind === 'bre-b' && r.keyValue.toLowerCase().includes(q)));
 
   return (
-    <SheetFrame title="Send" onBack={onClose} onClose={onClose}>
-      <div className="relative">
-        <svg viewBox="0 0 24 24" className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-500" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" aria-hidden>
-          <circle cx="11" cy="11" r="7" />
-          <path d="M20 20l-3.5-3.5" />
-        </svg>
+    <SheetFrame title="Send money" subtitle={<AvailableBalance balance={balance} />} mobileTitle="large" aside={<AvailableBalance balance={balance} />} onClose={onClose}>
+      <label className="-mt-2 flex h-[52px] items-center gap-2.5 rounded-2xl bg-surface px-4 transition-shadow focus-within:bg-white focus-within:shadow-[0_0_0_1.5px_#1B4E9B,0_0_0_5.5px_rgba(27,78,155,0.12)] lg:mt-0">
+        <SearchIcon className="w-[18px] h-[18px] text-faint" strokeWidth={2} />
         <input
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           placeholder="Search a contact or enter an email"
           aria-label="Search a contact or enter an email"
-          className="w-full h-12 rounded-full bg-white border border-slate-200 pl-11 pr-4 text-sm text-slate-900 placeholder:text-slate-500 focus:outline-none focus:border-usdc focus:ring-3 focus:ring-usdc/15"
+          autoCapitalize="none"
+          spellCheck={false}
+          className="min-w-0 flex-1 border-0 bg-transparent text-base text-ink outline-none placeholder:text-muted"
         />
-      </div>
+      </label>
       {q.includes('@') && (
         <button
           type="button"
           onClick={() => go({ name: 'usdc', email: search.trim() })}
-          className="mt-2 w-full flex items-center gap-3 rounded-2xl bg-white border border-slate-200 px-4 py-3 text-left hover:border-usdc transition-colors animate-[fade-up_0.25s_ease-out]"
+          className="b-rise mt-2 flex items-center gap-3 rounded-2xl bg-tint px-3.5 py-3 text-left text-ink"
         >
-          <UsdcLogo className="w-9 h-9" />
-          <span className="min-w-0">
-            <span className="block text-sm font-semibold text-slate-900 truncate">Send USDC to {search.trim()}</span>
-            <span className="block text-xs text-slate-500">Look up a USDC Wallet account by email</span>
+          <UsdcLogo className="w-10 h-10" />
+          <span className="flex min-w-0 flex-1 flex-col">
+            <span className="truncate text-copy font-semibold">Send USDC to {search.trim()}</span>
+            <span className="text-meta text-muted">Look up an account by email</span>
           </span>
-          <span className="ml-auto text-slate-500">→</span>
+          <ChevronRightIcon className="w-[18px] h-[18px] text-muted" strokeWidth={2.2} />
         </button>
       )}
 
-      <h2 className="mt-8 text-lg font-semibold tracking-tight text-slate-900">What do you want to send?</h2>
-      <p className="text-sm text-slate-500">Choose cash to a bank account or USDC to another user</p>
-      <div className="mt-4 grid grid-cols-2 gap-3">
+      <h2 className="mt-8 hidden text-lg font-semibold tracking-[-0.02em] text-ink lg:block">What do you want to send?</h2>
+      <div className="mt-[18px] grid grid-cols-2 gap-2.5 lg:mt-4 lg:gap-3">
         <button
           type="button"
           onClick={() => go({ name: 'cash' })}
-          className="rounded-3xl bg-white border border-slate-200 p-5 text-left hover:border-slate-400 hover:shadow-glow-blue transition"
+          className="b-press relative flex h-40 flex-col justify-between overflow-clip rounded-3xl bg-hero p-[18px] text-left text-white lg:h-44"
         >
-          <span className="flex -space-x-2" aria-hidden>
-            <span className="w-10 h-10 rounded-full bg-amber-50 border-2 border-white flex items-center justify-center text-xl">🇨🇴</span>
-            <span className="w-10 h-10 rounded-full bg-slate-100 border-2 border-white flex items-center justify-center text-xl grayscale opacity-60">🇲🇽</span>
+          <svg aria-hidden className="pointer-events-none absolute right-0 top-0" width="170" height="160" viewBox="0 0 170 160" fill="none">
+            <g stroke="#FFFFFF" strokeOpacity="0.09">
+              <circle cx="150" cy="10" r="50" />
+              <circle cx="150" cy="10" r="85" />
+              <circle cx="150" cy="10" r="120" />
+            </g>
+          </svg>
+          <span className="relative flex h-9 w-9 items-center justify-center rounded-full bg-white/20">
+            <BankIcon className="w-[19px] h-[19px]" strokeWidth={1.8} />
           </span>
-          <span className="mt-4 block text-base font-bold text-slate-900">Cash</span>
-          <span className="mt-0.5 block text-xs text-slate-500">Pesos to a bank account. Colombia via Bre-B.</span>
+          <span className="relative flex flex-col gap-1">
+            <span className="text-lg font-semibold tracking-[-0.02em]">Cash</span>
+            <span className="text-meta leading-snug text-white/85">Pesos to a bank account in Colombia</span>
+          </span>
         </button>
-        <button
-          type="button"
-          onClick={() => go({ name: 'usdc' })}
-          className="rounded-3xl bg-white border border-slate-200 p-5 text-left hover:border-usdc hover:shadow-glow-blue transition"
-        >
-          <UsdcLogo />
-          <span className="mt-4 block text-base font-bold text-slate-900">USDC</span>
-          <span className="mt-0.5 block text-xs text-slate-500">To another USDC Wallet user, by email. Free and instant.</span>
+        <button type="button" onClick={() => go({ name: 'usdc' })} className="b-press flex h-40 flex-col justify-between rounded-3xl bg-surface p-[18px] text-left text-ink lg:h-44">
+          <UsdcLogo className="w-9 h-9" />
+          <span className="flex flex-col gap-1">
+            <span className="text-lg font-semibold tracking-[-0.02em]">USDC</span>
+            <span className="text-meta leading-snug text-muted">To another user by email · free and instant</span>
+          </span>
         </button>
       </div>
 
-      <h2 className="mt-8 text-lg font-semibold tracking-tight text-slate-900">Recent</h2>
-      <div className="mt-3 h-px bg-slate-200" />
-      {recentsError && !recents ? (
-        <p className="py-6 text-center text-xs text-rose-600">Could not load recent recipients.</p>
-      ) : !recents ? (
-        <p className="py-6 text-center text-xs text-slate-500">Loading…</p>
-      ) : filtered.length === 0 ? (
-        <div className="py-10 text-center">
-          <p className="text-sm font-semibold text-slate-900">{recents.length === 0 ? 'No recent recipients yet' : 'No matches'}</p>
-          {recents.length === 0 && <p className="mt-1 text-xs text-slate-500">People you send to will show up here.</p>}
-        </div>
-      ) : (
-        <ul className="mt-2">
-          {filtered.map((r) => (
-            <li key={r.kind === 'usdc' ? `u:${r.email}` : `b:${r.keyValue}`}>
-              <button
-                type="button"
-                onClick={() => go(r.kind === 'usdc' ? { name: 'usdc', email: r.email, fromRecent: true } : { name: 'colombia', keyValue: r.keyValue })}
-                className="w-full flex items-center gap-3 py-3 px-2 -mx-2 rounded-xl text-left hover:bg-white transition-colors"
-              >
-                {r.kind === 'usdc' ? (
-                  <span className="w-10 h-10 rounded-full bg-usdc/10 text-usdc text-xs font-bold flex items-center justify-center shrink-0">{initialsOf(r.email)}</span>
-                ) : (
-                  <span className="w-10 h-10 rounded-full bg-amber-50 flex items-center justify-center text-lg shrink-0" aria-hidden>
-                    🇨🇴
+      <section className="mt-7">
+        <h2 className="px-1 text-meta font-semibold text-muted">Recent</h2>
+        {recentsError && !recents ? (
+          <p className="px-1 py-4 text-sm text-danger">Could not load recent recipients.</p>
+        ) : !recents ? (
+          <p className="px-1 py-4 text-sm text-muted" aria-busy>
+            Loading…
+          </p>
+        ) : filtered.length === 0 ? (
+          <p className="px-1 py-3 text-sm text-muted">{recents.length === 0 ? 'People you send to will show up here.' : 'No recent contacts match.'}</p>
+        ) : (
+          <ul className="mt-1">
+            {filtered.map((r) => (
+              <li key={r.kind === 'usdc' ? `u:${r.email}` : `b:${r.keyValue}`}>
+                <button
+                  type="button"
+                  onClick={() => go(r.kind === 'usdc' ? { name: 'usdc', email: r.email, fromRecent: true } : { name: 'colombia', keyValue: r.keyValue })}
+                  className="-mx-1 flex w-[calc(100%+0.5rem)] items-center gap-3.5 rounded-2xl px-1 py-[11px] text-left hover:bg-surface"
+                >
+                  {r.kind === 'usdc' ? (
+                    <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-tint text-sm font-bold text-hero">{initialsOf(r.email)}</span>
+                  ) : (
+                    <Flag country="CO" size={44} />
+                  )}
+                  <span className="flex min-w-0 flex-1 flex-col">
+                    <span className="truncate text-copy font-semibold text-ink">{label(r)}</span>
+                    <span className="truncate text-meta text-muted">
+                      {r.kind === 'usdc' ? `USDC · sent $${r.lastAmountUsdc}` : `Cash · Colombia · ${r.keyValue}`} · {timeAgo(r.lastAt)}
+                    </span>
                   </span>
-                )}
-                <span className="min-w-0">
-                  <span className="block text-sm font-semibold text-slate-900 truncate">{label(r)}</span>
-                  <span className="block text-xs text-slate-500 truncate">
-                    {r.kind === 'usdc' ? `USDC · sent ${r.lastAmountUsdc}` : `Cash · Colombia · ${r.keyValue}`} · {timeAgo(r.lastAt)}
-                  </span>
-                </span>
-                <span className="ml-auto text-slate-500">→</span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
+                  <ChevronRightIcon className="w-[18px] h-[18px] text-faint" strokeWidth={2} />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
     </SheetFrame>
   );
 }

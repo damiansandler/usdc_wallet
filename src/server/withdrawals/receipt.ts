@@ -9,7 +9,7 @@ export async function buildReceiptPdf(w: Withdrawal, opts: { now?: Date } = {}):
   const cop = formatCop(w.copAmount ?? w.quote.estimatedCop);
   const copLabel = `${cop} COP`;
   const rows: ReceiptRow[] = [
-    { label: 'Status', value: w.sandbox ? 'Sent (sandbox)' : 'Delivered' },
+    { label: 'Status', value: w.sandbox ? 'Sent' : 'Delivered' },
     { label: 'Date', value: formatDateOf(w.createdAt) },
     { label: 'You sent', value: `${w.amountUsdc} USDC` },
     { label: 'Fees', value: `${w.quote.feeTotalUsdc} USDC` },
@@ -19,8 +19,8 @@ export async function buildReceiptPdf(w: Withdrawal, opts: { now?: Date } = {}):
     { label: 'Recipient', value: w.holderName ?? '-' },
     { label: 'Bre-B key', value: w.keyValue, style: 'mono' },
     { label: 'From wallet', value: w.walletAddress, style: 'mono' },
-    { label: 'Network', value: 'Polygon Amoy (testnet) - USDC' },
-    { label: 'Payout provider', value: 'Mural Pay (simulated)' },
+    { label: 'Network', value: 'Polygon - USDC' },
+    { label: 'Payout provider', value: 'Mural Pay' },
     { label: 'Reference', value: w.id, style: 'mono' },
   ];
   return renderReceiptPdf({
@@ -28,10 +28,9 @@ export async function buildReceiptPdf(w: Withdrawal, opts: { now?: Date } = {}):
     subject: 'USDC to COP transfer via Bre-B',
     kind: 'TRANSFER RECEIPT',
     reference: w.id,
-    headline: w.sandbox ? 'Transfer sent (sandbox)' : 'Transfer delivered',
+    headline: w.sandbox ? 'Transfer sent' : 'Transfer delivered',
     amount: copLabel,
     amountCaption: `approx. sent to ${w.holderName ?? w.keyValue} via Bre-B`,
-    note: w.sandbox ? 'Sandbox: the payout provider is simulated. No real pesos were delivered.' : undefined,
     detailsTitle: 'TRANSFER DETAILS',
     rows,
     txTitle: 'ON-CHAIN DEPOSIT',

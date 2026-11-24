@@ -4,27 +4,39 @@ import { useCallback, useEffect, useState } from 'react';
 import QRCode from 'qrcode';
 import { useSignMessage } from '@privy-io/react-auth';
 import { ApiError, useApi } from '@/lib/api';
+import { Button, Pill } from '../ui/button';
+import { AlertIcon, CheckIcon, ExternalIcon, FaceScanIcon, IdCardIcon, PhoneIcon } from '../ui/icons';
+import { TextField } from '../ui/inputs';
+import { ProgressBar } from '../ui/progress';
 import { CardArt } from './card-art';
-import { PinPad } from './pin-pad';
+import { PinFlow } from './pin-flow';
 import { formatMoney, type CardState } from './types';
 
-type Step = 'intro' | 'type' | 'verify' | 'checking' | 'details' | 'pin' | 'done';
-
-const primaryCls = 'w-full inline-flex items-center justify-center gap-2 rounded-2xl bg-slate-900 px-5 py-3.5 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-50';
-const ghostCls = 'w-full inline-flex items-center justify-center rounded-2xl border border-slate-200 bg-white px-5 py-3.5 text-sm font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-50';
-const inputCls = 'mt-1 w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-900 placeholder:text-slate-500 focus:outline-none focus:border-usdc focus:ring-3 focus:ring-usdc/15';
-
-function Head({ title, sub }: { title: string; sub?: string }) {
-  return (
-    <div className="text-center">
-      <h1 className="text-3xl font-semibold tracking-tight text-slate-900">{title}</h1>
-      {sub && <p className="mt-2 text-slate-500">{sub}</p>}
-    </div>
-  );
-}
+type Step = 'intro' | 'verify' | 'checking' | 'details' | 'pin' | 'done';
 
 function Err({ error }: { error: string | null }) {
-  return error ? <p className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</p> : null;
+  return error ? (
+    <p role="alert" className="flex gap-2 rounded-2xl bg-danger-tint px-3.5 py-3 text-sm font-medium text-danger">
+      <AlertIcon className="mt-0.5 w-4 h-4 shrink-0" strokeWidth={2.2} />
+      {error}
+    </p>
+  ) : null;
+}
+
+/** Encabezado de un paso del alta: "Step N of 3", barra y título. */
+function StepHead({ n, title, sub }: { n?: number; title: string; sub?: string }) {
+  return (
+    <div>
+      {n && (
+        <>
+          <ProgressBar current={n} total={3} />
+          <p className="mt-4 text-meta font-semibold text-hero">Step {n} of 3</p>
+        </>
+      )}
+      <h2 className="mt-1.5 text-heading font-semibold leading-tight tracking-[-0.03em] text-ink text-balance">{title}</h2>
+      {sub && <p className="mt-2 text-base leading-relaxed text-muted text-pretty">{sub}</p>}
+    </div>
+  );
 }
 
 /** El paso donde está el usuario según el servidor. */
@@ -44,9 +56,11 @@ function stepFor(state: CardState): Step {
   }
 }
 
+const REJECTED = "We couldn't verify your identity. Try again with another document.";
+
 /**
- * Alta de la tarjeta (spec 004): Ready to create your card? → Virtual / Physical → verificar identidad
- * (pantalla de Immersve, con QR para el celular) → datos (teléfono y apodo) → PIN → lista.
+ * Alta de la tarjeta (spec 004, rediseño 006): presentación (virtual; física próximamente) → verificar
+ * identidad (pantalla de Immersve, con QR para seguir en el celular) → datos (teléfono y apodo) → PIN → lista.
  */
 export function GetCardFlow({ initial, onActive }: { initial: CardState; onActive: (s: CardState) => void }) {
   const api = useApi();
@@ -54,10 +68,9 @@ export function GetCardFlow({ initial, onActive }: { initial: CardState; onActiv
   const [state, setState] = useState(initial);
   const [step, setStep] = useState<Step>(() => (initial.stage === 'not_started' || initial.stage === 'login_required' ? 'intro' : stepFor(initial)));
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(initial.stage === 'kyc_rejected' ? 'Immersve could not verify your identity. Try again with another document.' : null);
+  const [error, setError] = useState<string | null>(initial.stage === 'kyc_rejected' ? REJECTED : null);
   const [phone, setPhone] = useState('');
   const [nickname, setNickname] = useState('');
-  const [pin, setPin] = useState('');
   // QR del enlace de verificación, atado a la URL de la que salió (un enlace nuevo genera otro QR).
   const [qr, setQr] = useState<{ url: string; image: string } | null>(null);
 
@@ -79,25 +92,20 @@ export function GetCardFlow({ initial, onActive }: { initial: CardState; onActiv
     return r.state;
   }, [api]);
 
-  // Primer paso: login en el servicio de la tarjeta con la wallet (firma de un mensaje, sin gas).
+  // Login en el servicio de la tarjeta con la wallet (firma de un mensaje, sin gas). Después se piden
+  // estado y enlace de verificación nuevos (el del login pudo haber vencido) y se sigue al paso que toque.
   const start = () =>
     run(async () => {
       let s = state;
       if (s.stage === 'not_started' || s.stage === 'login_required') {
         const { requestId, message } = await api<{ requestId: string; message: string }>('/api/card/login', { method: 'POST' });
-        const { signature } = await signMessage({ message }, { uiOptions: { title: 'Sign in to the card service', description: 'No gas, nothing moves.' } });
+        const { signature } = await signMessage({ message }, { uiOptions: { title: 'Sign in to the card service', description: 'No fee, nothing moves.' } });
         s = (await api<{ state: CardState }>('/api/card/login/complete', { method: 'POST', body: JSON.stringify({ requestId, message, signature }) })).state;
         setState(s);
       }
       if (s.stage === 'active') return onActive(s);
-      setStep('type');
-    });
-
-  // Al elegir la tarjeta se piden estado y enlace de verificación nuevos (el del login pudo haber vencido).
-  const chooseVirtual = () =>
-    run(async () => {
-      const s = await refresh();
-      setStep(stepFor(s) === 'intro' ? 'verify' : stepFor(s));
+      const fresh = await refresh();
+      setStep(stepFor(fresh) === 'intro' ? 'verify' : stepFor(fresh));
     });
 
   // El enlace de Immersve vence a los 5 minutos: se pide uno nuevo cada vez que se muestra o se toca.
@@ -105,7 +113,7 @@ export function GetCardFlow({ initial, onActive }: { initial: CardState; onActiv
     const url = state.kycUrl;
     if (step !== 'verify' || !url) return;
     let cancelled = false;
-    QRCode.toDataURL(url, { margin: 1, width: 220 })
+    QRCode.toDataURL(url, { margin: 1, width: 360, color: { dark: '#0C1220', light: '#FFFFFF' } })
       .then((image) => !cancelled && setQr({ url, image }))
       .catch(() => undefined);
     return () => {
@@ -120,8 +128,7 @@ export function GetCardFlow({ initial, onActive }: { initial: CardState; onActiv
     return () => clearInterval(t);
   }, [step, refresh]);
 
-  // El botón es un enlace al último enlace de verificación (renovado cada 2 minutos), abierto con
-  // `noopener`; al tocarlo se pide otro para la próxima vez.
+  // El botón es un enlace al último enlace de verificación, abierto con `noopener`; al tocarlo se pide otro.
   const afterOpen = () => void refresh().catch(() => undefined);
 
   // Mientras Immersve revisa, se consulta cada 3 segundos.
@@ -131,7 +138,7 @@ export function GetCardFlow({ initial, onActive }: { initial: CardState; onActiv
       try {
         const s = await refresh();
         if (s.stage === 'kyc_rejected') {
-          setError('Immersve could not verify your identity. Try again with another document.');
+          setError(REJECTED);
           setStep('verify');
         } else if (s.stage !== 'kyc_pending' && s.stage !== 'kyc_required') setStep(stepFor(s));
       } catch {
@@ -148,147 +155,190 @@ export function GetCardFlow({ initial, onActive }: { initial: CardState; onActiv
       setStep('pin');
     });
 
-  const savePin = () =>
-    run(async () => {
-      const r = await api<{ state: CardState }>('/api/card/pin', { method: 'POST', body: JSON.stringify({ pin }) });
-      setState(r.state);
-      setPin('');
-      setStep('done');
-    });
-
-  const panel = 'rounded-3xl border border-slate-200/80 bg-white p-6 sm:p-8 space-y-6';
-
   return (
-    <div className="mx-auto w-full max-w-xl space-y-6">
+    <div className="mx-auto flex w-full max-w-[440px] flex-col gap-6 pb-6">
       {step === 'intro' && (
-        <div className="space-y-8">
-          <div className="flex justify-center">
-            <CardArt />
-          </div>
-          <Head title="Ready to create your card?" sub="A virtual Mastercard that spends your USDC balance. Test mode: fake money only." />
-          <Err error={error} />
-          <button type="button" onClick={start} disabled={busy} className={primaryCls}>
-            {busy ? 'Waiting for your signature…' : 'Get your card'}
-          </button>
-          <p className="text-center text-xs text-slate-500">You&apos;ll sign a message with your wallet (no gas) to open your card account.</p>
-        </div>
-      )}
-
-      {step === 'type' && (
-        <div className="space-y-6">
-          <Head title="Add a new card" />
-          <div className="grid grid-cols-2 rounded-2xl bg-slate-100 p-1 text-sm font-semibold">
-            <span className="rounded-xl bg-white py-2.5 text-center shadow">Virtual</span>
-            <span className="py-2.5 text-center text-slate-500">Physical · Soon</span>
-          </div>
-          <p className="text-center text-sm text-slate-500">1 virtual card per account</p>
-          <div className="flex justify-center">
-            <CardArt />
+        <>
+          <div className="flex justify-center pt-2">
+            <CardArt size="md" />
           </div>
           <div className="text-center">
-            <p className="font-semibold text-slate-900">Virtual card</p>
-            <p className="text-sm text-slate-500">Use it online right away. It spends straight from your USDC balance.</p>
+            <h1 className="text-heading font-semibold leading-tight tracking-[-0.035em] text-ink">Your card, in a few minutes</h1>
+            <p className="mt-2 text-base text-muted">A virtual Mastercard that spends straight from your balance.</p>
           </div>
-          <button type="button" onClick={chooseVirtual} className={primaryCls}>
-            Select virtual card
-          </button>
-          <p className="text-center text-[11px] text-slate-500">Issued by Immersve (Mastercard principal member) — test environment.</p>
-        </div>
+          <div className="grid grid-cols-2 rounded-2xl bg-surface p-1 text-sm font-semibold" role="radiogroup" aria-label="Card type">
+            <span role="radio" aria-checked className="flex h-11 items-center justify-center rounded-xl bg-white text-ink shadow-card">
+              Virtual
+            </span>
+            <span role="radio" aria-checked={false} aria-disabled className="flex h-11 items-center justify-center gap-1.5 text-muted">
+              Physical <Pill tone="muted">Soon</Pill>
+            </span>
+          </div>
+          <ol className="flex flex-col gap-3 rounded-[22px] border border-line px-[18px] py-4">
+            {[
+              ['Verify your identity', 'once, with your ID'],
+              ['Add your details', 'phone and a nickname'],
+              ['Set your PIN', 'and start spending'],
+            ].map(([t, d], i) => (
+              <li key={t} className="flex items-center gap-3 text-copy">
+                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-tint text-meta font-bold text-hero">{i + 1}</span>
+                <span>
+                  <span className="font-semibold text-ink">{t}</span> <span className="text-muted">· {d}</span>
+                </span>
+              </li>
+            ))}
+          </ol>
+          <Err error={error} />
+          <div className="flex flex-col gap-2.5">
+            <Button onClick={start} busy={busy} className="w-full">
+              {busy ? 'Waiting for your signature…' : 'Get your card'}
+            </Button>
+            <p className="text-center text-meta text-muted">You&apos;ll confirm with your wallet. Nothing moves, no fee.</p>
+          </div>
+        </>
       )}
 
       {step === 'verify' && (
-        <div className={panel}>
-          <Head title="Verify your identity" sub="Required once by the card issuer. It happens in Immersve's own screen: this app never sees your document." />
-          <ol className="list-decimal space-y-1 pl-5 text-sm text-slate-600">
-            <li>Photo of an ID (front and back)</li>
-            <li>A quick face scan</li>
-          </ol>
+        <>
+          <StepHead n={1} title="Verify your identity" sub="The card issuer asks for this once. It happens on Immersve's secure screen, so we never see your document." />
+          <ul className="flex flex-col gap-2.5">
+            <li className="flex items-center gap-3 rounded-2xl bg-surface px-4 py-3 text-copy text-ink">
+              <IdCardIcon className="w-5 h-5 text-hero" />A photo of your ID, front and back
+            </li>
+            <li className="flex items-center gap-3 rounded-2xl bg-surface px-4 py-3 text-copy text-ink">
+              <FaceScanIcon className="w-5 h-5 text-hero" />A quick face scan
+            </li>
+          </ul>
           <Err error={error} />
-          {state.kycUrl ? (
-            <a href={state.kycUrl} target="_blank" rel="noopener noreferrer" onClick={afterOpen} className={primaryCls}>
-              Verify identity ↗
-            </a>
-          ) : (
-            <button type="button" onClick={() => run(async () => void (await refresh()))} disabled={busy} className={primaryCls}>
-              Get a verification link
-            </button>
-          )}
           {qr && qr.url === state.kycUrl && (
-            <div className="flex flex-col items-center gap-2 rounded-2xl bg-slate-50 p-4">
+            // Visible siempre (como antes): también sirve en una tablet o una ventana angosta de la computadora.
+            <div className="flex items-center gap-4 rounded-[22px] border border-line p-4">
               {/* eslint-disable-next-line @next/next/no-img-element -- QR generado en el navegador (data URL) */}
-              <img src={qr.image} alt="QR code to verify your identity on your phone" className="h-44 w-44" />
-              <p className="text-xs text-slate-500">or scan with your phone (it needs the camera)</p>
+              <img src={qr.image} alt="QR code to verify your identity on your phone" className="h-32 w-32 shrink-0" />
+              <span className="flex flex-col gap-1">
+                <span className="flex items-center gap-2 text-copy font-semibold text-ink">
+                  <PhoneIcon className="w-[18px] h-[18px] text-hero" />
+                  On a computer? Continue on your phone
+                </span>
+                <span className="text-meta leading-relaxed text-muted">Scan with your phone&apos;s camera to do the ID photo and face scan there. The link lasts 5 minutes.</span>
+              </span>
             </div>
           )}
-          <ul className="list-disc space-y-1 pl-5 text-xs text-slate-500">
-            <li>Test mode: you can use Immersve&apos;s test documents.</li>
-            <li>The link is valid for 5 minutes; tapping the button always gets a new one.</li>
-          </ul>
-          <button type="button" onClick={() => setStep('checking')} className={ghostCls}>
-            I&apos;ve finished
-          </button>
-        </div>
+          <div className="flex flex-col gap-1.5">
+            {state.kycUrl ? (
+              <a
+                href={state.kycUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={afterOpen}
+                className="b-press inline-flex h-14 items-center justify-center gap-2 rounded-full bg-hero px-6 text-lead font-semibold text-white hover:bg-hero-deep"
+              >
+                {error ? 'Try again' : 'Verify identity'}
+                <ExternalIcon className="w-4 h-4" />
+              </a>
+            ) : (
+              <Button onClick={() => run(async () => void (await refresh()))} busy={busy} className="w-full">
+                Get a verification link
+              </Button>
+            )}
+            <Button variant="ghost" size="md" onClick={() => setStep('checking')} className="w-full">
+              I&apos;ve finished
+            </Button>
+          </div>
+        </>
       )}
 
       {step === 'checking' && (
-        <div className={`${panel} text-center`}>
-          <div className="flex justify-center text-usdc">
-            <span className="h-10 w-10 animate-spin rounded-full border-4 border-current border-t-transparent" />
-          </div>
-          <Head title="Checking your identity…" sub="Usually a few seconds. You can leave: we check again when you come back." />
-          <button type="button" onClick={() => setStep('verify')} className={ghostCls}>
+        <section className="flex flex-col items-center pt-10 text-center" aria-live="polite">
+          <svg aria-hidden className="animate-spin" width="64" height="64" viewBox="0 0 64 64" fill="none">
+            <circle cx="32" cy="32" r="28" stroke="#EDF0F5" strokeWidth="5" />
+            <path d="M32 4a28 28 0 0 1 28 28" stroke="#1B4E9B" strokeWidth="5" strokeLinecap="round" />
+          </svg>
+          <h2 className="mt-7 text-heading font-semibold tracking-[-0.03em] text-ink">Checking your identity…</h2>
+          <p className="mt-2 text-base text-muted">Usually a few seconds. You can leave; we&apos;ll check again when you come back.</p>
+          <Button variant="secondary" size="md" onClick={() => setStep('verify')} className="mt-8 w-full">
             Back to verification
-          </button>
-        </div>
+          </Button>
+        </section>
       )}
 
       {step === 'details' && (
-        <div className={panel}>
-          <Head title="Card details" />
-          <label className="block">
-            <span className="text-xs text-slate-500">Mobile number (with country code)</span>
-            <input value={phone} onChange={(e) => setPhone(e.target.value)} inputMode="tel" placeholder="+1 555 123 4567" className={inputCls} />
-            {!state.needsPhone && <span className="text-[11px] text-slate-500">Optional: Immersve already has one.</span>}
-          </label>
-          <label className="block">
-            <span className="text-xs text-slate-500">Card nickname (optional)</span>
-            <input value={nickname} onChange={(e) => setNickname(e.target.value)} maxLength={20} placeholder="e.g. Online shopping" className={inputCls} />
-          </label>
-          <p className="text-[11px] text-slate-500">The name on the card comes from your verified ID and can&apos;t be changed.</p>
-          <Err error={error} />
-          <div className="flex gap-3">
-            <button type="button" onClick={() => { setNickname(''); void create(''); }} disabled={busy} className={ghostCls}>
-              Skip
-            </button>
-            <button type="button" onClick={() => void create(nickname)} disabled={busy} className={primaryCls}>
-              {busy ? 'Creating…' : 'Create card'}
-            </button>
+        <>
+          <div className="flex items-center gap-3 rounded-2xl bg-positive-tint px-4 py-3">
+            <CheckIcon className="w-5 h-5 shrink-0 text-positive" strokeWidth={2.6} />
+            <span className="text-sm">
+              <span className="font-semibold text-positive">You&apos;re verified.</span> <span className="text-body">Two quick steps left.</span>
+            </span>
           </div>
-        </div>
+          <StepHead n={2} title="A few details" sub="The name on the card comes from your verified ID and can't be changed." />
+          <TextField
+            label="Mobile number"
+            value={phone}
+            onChange={(e) => setPhone(e.target.value)}
+            inputMode="tel"
+            autoComplete="tel"
+            placeholder="+1 555 123 4567"
+            hint={state.needsPhone ? 'With country code.' : 'With country code. Optional if the card issuer already has one.'}
+          />
+          <TextField label="Card nickname" value={nickname} onChange={(e) => setNickname(e.target.value)} maxLength={20} placeholder="e.g. Online shopping" hint="Optional" />
+          <Err error={error} />
+          <div className="flex flex-col gap-1.5">
+            <Button onClick={() => void create(nickname)} busy={busy} className="w-full">
+              {busy ? 'Creating…' : 'Create card'}
+            </Button>
+            <Button
+              variant="ghost"
+              size="md"
+              onClick={() => {
+                setNickname('');
+                void create('');
+              }}
+              disabled={busy}
+              className="w-full"
+            >
+              Skip for now
+            </Button>
+          </div>
+        </>
       )}
 
       {step === 'pin' && (
-        <div className={panel}>
-          <Head title="Set your PIN" sub="You'll need it when a terminal asks for it." />
-          <PinPad value={pin} onChange={setPin} onSubmit={savePin} />
-          <Err error={error} />
-          <button type="button" onClick={savePin} disabled={busy || pin.length !== 4} className={primaryCls}>
-            {busy ? 'Saving…' : 'Continue'}
-          </button>
-          <button type="button" onClick={() => setStep('done')} disabled={busy} className={ghostCls}>
-            Do this later
-          </button>
-        </div>
+        <>
+          <PinFlow
+            header={
+              <>
+                <ProgressBar current={3} total={3} />
+                <p className="mt-4 text-meta font-semibold text-hero">Step 3 of 3</p>
+              </>
+            }
+            mode="create"
+            onSave={async (pin) => {
+              try {
+                setState((await api<{ state: CardState }>('/api/card/pin', { method: 'POST', body: JSON.stringify({ pin }) })).state);
+              } catch (e) {
+                throw new Error(e instanceof ApiError ? e.message : 'Could not save the PIN. Try again.');
+              }
+            }}
+            onLater={() => setStep('done')}
+            onDone={() => setStep('done')}
+          />
+        </>
       )}
 
       {step === 'done' && (
-        <div className={`${panel} text-center`}>
-          <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-full border-4 border-emerald-500 text-3xl text-emerald-600">✓</div>
-          <Head title="Your card is ready" sub={`It spends your USDC balance: $${formatMoney(state.availableUsdc)} available.`} />
-          <button type="button" onClick={() => run(async () => onActive(await refresh()))} disabled={busy} className={primaryCls}>
+        // Un "momento de plata" (regla 1): la tarjeta lista, en azul.
+        <section className="relative flex flex-col items-center overflow-clip rounded-[28px] bg-hero px-5 pb-6 pt-8 text-center text-white">
+          <div className="b-rise flex w-full justify-center">
+            <CardArt card={state.card} size="md" />
+          </div>
+          <h2 className="mt-8 text-heading font-semibold tracking-[-0.035em]">Your card is ready</h2>
+          <p className="mt-2 text-base text-white/85">
+            It spends straight from your balance: <span className="font-semibold text-white">${formatMoney(state.availableUsdc)}</span> available.
+          </p>
+          <Button variant="onHero" onClick={() => run(async () => onActive(await refresh()))} busy={busy} className="mt-8 w-full">
             View your card
-          </button>
-        </div>
+          </Button>
+        </section>
       )}
     </div>
   );

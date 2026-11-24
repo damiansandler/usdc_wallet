@@ -1,9 +1,55 @@
 @import "tailwindcss";
 
 @theme inline {
-  --font-sans: var(--font-geist-sans), -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif;
-  --font-mono: var(--font-jetbrains-mono), "SF Mono", Menlo, monospace;
+  --font-sans: var(--font-hanken), -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif;
+  --font-mono: "SF Mono", ui-monospace, Menlo, monospace;
   --color-usdc: #2775ca;
+  /* Dirección B (spec 006, ADR 0014): azul para los "momentos de plata", flujos blancos. */
+  --color-hero: #1b4e9b;
+  --color-hero-deep: #0e2a57;
+  --color-ink: #0c1220;
+  --color-body: #3b4352;
+  --color-muted: #5e6676;
+  /* faint (~3,2:1) solo para íconos y adornos: nunca para texto (tests/ui.contrast.test.ts). */
+  --color-faint: #8a92a1;
+  --color-surface: #f3f6fb;
+  --color-canvas: #f7f9fc;
+  --color-tint: #eaf0fa;
+  --color-line: #edf0f5;
+  --color-line-strong: #dce3ee;
+  --color-positive: #12784a;
+  --color-positive-tint: #eaf6ef;
+  --color-danger: #b42318;
+  --color-danger-tint: #fdecea;
+  --color-amber: #8a5a00;
+  --color-amber-tint: #fff5e0;
+  /* Tarjeta congelada: gris azulado (la píldora FROZEN va blanca con texto ink encima). */
+  --color-frozen: #5b6577;
+  /*
+    Escala tipográfica de la dirección B (auditoría de diseño): 9 pasos con nombre en lugar de tamaños
+    sueltos por pantalla. 12 px (text-xs) es el mínimo para texto con significado.
+  */
+  --text-meta: 13px;
+  --text-meta--line-height: 1.4;
+  --text-copy: 15px;
+  --text-copy--line-height: 1.45;
+  --text-lead: 17px;
+  --text-lead--line-height: 1.35;
+  --text-title: 22px;
+  --text-title--line-height: 1.2;
+  --text-heading: 28px;
+  --text-heading--line-height: 1.12;
+  --text-page: 34px;
+  --text-page--line-height: 1.06;
+  --text-display: 40px;
+  --text-display--line-height: 1.05;
+  --text-amount: 52px;
+  --text-amount--line-height: 1;
+  --text-amount-lg: 60px;
+  --text-amount-lg--line-height: 1;
+  --shadow-lift: 0 24px 48px -30px rgba(12, 18, 32, 0.35);
+  --shadow-card: 0 1px 0 rgba(255, 255, 255, 0.2) inset, 0 26px 44px -26px rgba(3, 10, 28, 0.6);
+  --shadow-dialog: 0 40px 80px -30px rgba(3, 10, 28, 0.55);
   --shadow-glow-blue: 0 12px 30px -8px rgba(39, 117, 202, 0.08), 0 4px 6px -4px rgba(39, 117, 202, 0.03);
   --shadow-card-subtle: 0 1px 2px 0 rgba(0, 0, 0, 0.03), 0 1px 6px -1px rgba(0, 0, 0, 0.02);
   --shadow-popover: 0 10px 30px -5px rgba(15, 23, 42, 0.12), 0 4px 12px -2px rgba(15, 23, 42, 0.06);
@@ -11,7 +57,72 @@
 
 body {
   font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
 }
+
+/*
+ * Tailwind v4 deja los botones con la flecha del mouse: todo lo que se puede tocar muestra la manito
+ * (las tarjetas Cash / USDC de Send, filas, acciones). Lo deshabilitado no: no hace nada.
+ */
+button:not(:disabled),
+[role='button']:not([aria-disabled='true']),
+summary,
+label[for] {
+  cursor: pointer;
+}
+
+/* Lo que dibuja el navegador también lleva la marca: cursor de texto y foco del teclado en el azul. */
+input,
+textarea {
+  caret-color: var(--color-hero);
+}
+:focus-visible {
+  outline: 2px solid var(--color-hero);
+  outline-offset: 2px;
+}
+/* Sobre los bloques azules el contorno azul no se ve: ahí va blanco. */
+.bg-hero :focus-visible,
+.bg-hero-deep :focus-visible,
+.bg-frozen :focus-visible {
+  outline-color: #ffffff;
+}
+/* La pantalla de éxito es blanca aunque esté dentro del marco azul de los flujos: ahí el contorno es azul. */
+.on-light :focus-visible {
+  outline-color: var(--color-hero);
+}
+/* Los campos ya marcan el foco con su propio borde azul (TextField, casillas del código, buscador). */
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible {
+  outline: none;
+}
+
+/* Animaciones del rediseño: momentos puntuales, nunca decoración permanente. */
+@keyframes b-pop { 0% { transform: scale(.7); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
+@keyframes b-ring { 0% { transform: scale(1); opacity: .5; } 100% { transform: scale(2.3); opacity: 0; } }
+@keyframes b-rise { from { transform: translateY(10px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes b-ticket { from { transform: translateY(-14px) scale(.98); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes b-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
+@keyframes b-shimmer { 0% { background-position: -200px 0; } 100% { background-position: 200px 0; } }
+@keyframes b-float-a { 0%, 100% { transform: translateY(0) rotate(-12deg); } 50% { transform: translateY(-10px) rotate(-10deg); } }
+@keyframes b-float-b { 0%, 100% { transform: translateY(0) rotate(8deg); } 50% { transform: translateY(9px) rotate(6deg); } }
+@keyframes b-blink { 0%, 49% { opacity: 1; } 50%, 100% { opacity: 0; } }
+@keyframes b-shake { 0%, 100% { transform: translateX(0); } 20% { transform: translateX(-10px); } 40% { transform: translateX(9px); } 60% { transform: translateX(-6px); } 80% { transform: translateX(4px); } }
+/* Desaceleración suave (sin rebote): el check aparece y se asienta. */
+.b-pop { animation: b-pop .45s cubic-bezier(.22, 1, .36, 1) both; }
+.b-ring { animation: b-ring 1.6s ease-out .2s infinite; }
+.b-rise { animation: b-rise .45s ease-out both; }
+.b-ticket { animation: b-ticket .6s cubic-bezier(.16,.9,.25,1) .25s both; }
+.b-pulse { animation: b-pulse 1.2s ease-in-out infinite; }
+.b-shimmer { background: linear-gradient(90deg, #eef2f7 0, #f7f9fc 50%, #eef2f7 100%); background-size: 400px 100%; animation: b-shimmer 1.4s linear infinite; }
+.b-float-a { animation: b-float-a 6s ease-in-out infinite; }
+.b-float-b { animation: b-float-b 7s ease-in-out infinite; }
+.b-caret { animation: b-blink 1s steps(1) infinite; }
+.b-shake { animation: b-shake .4s ease; }
+.b-press { transition: transform .15s ease; }
+.b-press:active { transform: scale(.97); }
+/* El check que se dibuja en las pantallas de éxito. */
+.b-draw { stroke-dasharray: 30; stroke-dashoffset: 30; animation: draw .45s ease-out .3s forwards; }
 
 .glass-card {
   background: #ffffff;
@@ -48,7 +159,9 @@ body {
   100% { transform: translateY(0); opacity: 1; }
 }
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+  /* Las rueditas de carga siguen girando, más lento: congeladas, parecería que la app se colgó. */
+  .animate-spin { animation-duration: 2.4s !important; animation-iteration-count: infinite !important; }
 }
 .check-draw {
   stroke-dasharray: 24;
@@ -64,4 +177,16 @@ body {
 @keyframes float-b {
   0%, 100% { transform: translateY(0) rotate(10deg); }
   50% { transform: translateY(12px) rotate(8deg); }
+}
+
+/*
+ * Ventana de firma de Privy: la centra en toda la ventana del navegador, pero en el escritorio los flujos
+ * empiezan después del menú lateral (16rem). Se corre la mitad del menú para que quede centrada sobre el flujo.
+ * Con `left` y no con margen: Privy centra el panel con márgenes automáticos.
+ */
+@media (min-width: 1024px) {
+  #privy-dialog [id^="headlessui-dialog-panel"] {
+    position: relative;
+    left: 8rem;
+  }
 }

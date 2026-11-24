@@ -130,16 +130,23 @@ expired and the contract confirms the nonce wasn't used (`authorizationState`).
 
 ## Known gaps with these rules
 Pending; don't treat them as met and don't flag them as new failures of another task:
-- `openapi.yaml` documents Add funds and Send → USDC; faucet, admin (except the transfer limits),
-  activity and cash-outs are missing.
+- `openapi.yaml` documents Add funds and Send → USDC (including the USDC receipt); faucet, admin
+  (except the transfer limits), activity and cash-outs are missing.
 - Logging to `logs/` exists only for Coinflow; Mural is missing.
 - There is no real Mural HTTP client yet (`MuralOffRampProvider` not implemented; the simulator
   is used). When written, it goes with timeout, retries, idempotency and logging.
 - The only webhook is Coinflow's (`/api/webhooks/coinflow`).
 
 ## Conventions
-- UI in English, based on `design/stitch/` (Geist, slate, USDC blue `#2775ca`,
-  `rounded-2xl`/`rounded-3xl` cards).
+- UI in English, visual language **direction B** ([ADR 0014](docs/adr/0014-visual-language-direction-b.md),
+  spec 006): Hanken Grotesk; tokens in `src/app/globals.css` (`hero` #1B4E9B for money moments,
+  `ink`, `muted`, `surface`…); shared pieces in `src/components/ui/` (Button, AmountInput,
+  CodeInput, WaitingScreen / DoneScreen / NoticeScreen); screen logic without
+  React in `src/lib/ui/` (tested). Rules checked by `tests/ui.redesign.test.ts` and
+  `tests/ui.contrast.test.ts`: no sandbox/testnet notices on screen, no custom keypads, no
+  bottom-sheet look, the faint gray never as small text, 44 px touch targets. Flows open in
+  `SheetFrame` and end on the standard success screen (`DoneScreen`); every state uses one of four patterns (waiting,
+  delayed, failed, cancelled) and a failure says whether money moved only when it is certain.
 - Documentation in English. Code comments in Spanish, explaining the why, not the what.
 - If a document and the code disagree, the code wins: fix the document.
 - Git: work on a `build/<name>` branch; don't merge into `main` unless asked. Conventional
