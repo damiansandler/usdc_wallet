@@ -5,6 +5,7 @@ import { useSignTypedData } from '@privy-io/react-auth';
 import { ApiError, useApi } from '@/lib/api';
 import { message, withDomainType, type TypedData } from '@/lib/ui/flow';
 import { mxCancelCopy, mxFailure, mxNotice, mxPattern } from '@/lib/ui/mx';
+import { mxPrompt } from '@/lib/ui/sign';
 import { mxSteps } from '@/lib/ui/steps';
 import { AvailableBalance, SheetFrame } from './sheet';
 import { Button, Pill } from './ui/button';
@@ -193,7 +194,7 @@ export function WithdrawMxSheet({ balance, onClose }: { balance: string | null; 
     try {
       setBusy(WAITING_CONFIRMATION);
       const { signature } = await signTypedData(withDomainType(typedData), {
-        uiOptions: { title: 'Confirm withdrawal', description: `Withdraw ${withdrawal.amountUsdc} USDC to your card in Mexico`, buttonText: 'Sign and withdraw' },
+        uiOptions: mxPrompt(withdrawal.amountUsdc),
       });
       setBusy('Sending your USDC');
       const r = await api<{ withdrawal: Withdrawal }>(`/api/mx-withdrawals/${withdrawal.id}/submit`, { method: 'POST', body: JSON.stringify({ signature }) });

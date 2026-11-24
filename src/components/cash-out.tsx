@@ -7,6 +7,7 @@ import { formatCop } from '@/lib/format';
 import { floor2, message, withDomainType, type TypedData } from '@/lib/ui/flow';
 import { cashFailureMoney, cashNoticeKind, cleanProviderText, exactUsd } from '@/lib/ui/cash';
 import { cashSteps } from '@/lib/ui/steps';
+import { cashPrompt } from '@/lib/ui/sign';
 import { AvailableBalance, SheetFrame } from './sheet';
 import { Button } from './ui/button';
 import { AlertIcon, CheckIcon, Flag, InfoIcon, Spinner } from './ui/icons';
@@ -183,11 +184,7 @@ export function CashOutSheet({
       // Mientras Privy muestra su ventana de confirmación no se tapa la pantalla.
       setBusy(WAITING_CONFIRMATION);
       const { signature } = await signTypedData(withDomainType(created.typedData), {
-        uiOptions: {
-          title: 'Confirm transfer',
-          description: `Send ${form.amountUsdc} USDC to ${holder.name ?? form.keyValue} (Bre-B)`,
-          buttonText: 'Confirm & send',
-        },
+        uiOptions: cashPrompt(created.withdrawal.amountUsdc, holder.name ?? form.keyValue),
       });
 
       setBusy('Sending your USDC');

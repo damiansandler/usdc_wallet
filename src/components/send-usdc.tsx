@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useSignTypedData } from '@privy-io/react-auth';
 import { ApiError, useApi } from '@/lib/api';
 import { floor2, message, withDomainType, type TypedData } from '@/lib/ui/flow';
+import { usdcPrompt } from '@/lib/ui/sign';
 import { AvailableBalance, initialsOf, SheetFrame } from './sheet';
 import { Button, Pill } from './ui/button';
 import { AlertIcon, CheckIcon, ChevronRightIcon, InfoIcon, MailIcon, Spinner } from './ui/icons';
@@ -186,7 +187,7 @@ export function SendUsdcSheet({
       // Mientras Privy muestra su ventana de confirmación no se tapa la pantalla.
       setBusy(WAITING_CONFIRMATION);
       const { signature } = await signTypedData(withDomainType(created.typedData), {
-        uiOptions: { title: 'Confirm transfer', description: `Send ${amount} USDC to ${recipientEmail}`, buttonText: 'Confirm & send' },
+        uiOptions: usdcPrompt(amount, recipientEmail),
       });
 
       setBusy('Sending your USDC');

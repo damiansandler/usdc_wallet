@@ -7,12 +7,15 @@ import { withDomainType, type TypedData } from '@/lib/ui/flow';
 import { secondsLeft, sentence } from '@/lib/ui/format';
 import { SheetFrame } from '../sheet';
 import { Button } from '../ui/button';
-import { AlertIcon, BagIcon, CheckIcon, ChevronDownIcon, ChevronRightIcon, EyeIcon, InfoIcon, LockIcon, SnowflakeIcon, Spinner, WalletIcon } from '../ui/icons';
+import { AlertIcon, BagIcon, ChevronDownIcon, ChevronRightIcon, EyeIcon, InfoIcon, LockIcon, SnowflakeIcon, Spinner, WalletIcon } from '../ui/icons';
 import { AmountInput, TextField } from '../ui/inputs';
+import { DoneScreen } from '../ui/outcome';
+import { cardHint, embossedLabel, isPlaceholderHolder, purchaseDone } from '@/lib/ui/card';
+import { cardPaymentPrompt } from '@/lib/ui/sign';
 import { CardArt, CardDetailsList } from './card-art';
 import { GetCardFlow } from './get-card';
 import { PinFlow } from './pin-flow';
-import { expiryLabel, formatMoney, holderLabel, type CardPayment, type CardState, type SecureDetails } from './types';
+import { expiryLabel, formatMoney, type CardPayment, type CardState, type SecureDetails } from './types';
 
 const REVEAL_SECONDS = 60;
 
@@ -114,6 +117,8 @@ function CardScreen({
   const [now, setNow] = useState(() => Date.now());
   const left = secondsLeft(until, now);
   const [busy, setBusy] = useState<string | null>(null);
+  // Error propio de Details: la recarga de la tarjeta limpia el error general y este se perdía sin verse.
+  const [revealError, setRevealError] = useState<string | null>(null);
   const [address, setAddress] = useState<string | null | undefined>(undefined);
   const [editing, setEditing] = useState(false);
   const [nickname, setNickname] = useState(card.nickname ?? '');
@@ -141,17 +146,26 @@ function CardScreen({
     }
   };
 
-  const reveal = () =>
-    act('reveal', async () => {
+  const reveal = async () => {
+    setBusy('reveal');
+    setRevealError(null);
+    try {
       const { url } = await api<{ url: string }>('/api/card/details-token', { method: 'POST' });
       // El navegador pide los datos directo a Immersve (enlace de un solo uso): nuestro servidor nunca los ve.
       const res = await fetch(url, { cache: 'no-store' });
-      if (!res.ok) throw new ApiError(res.status, 'Tap Details again.', {});
+      if (!res.ok) throw new Error(`issuer ${res.status}`);
       const d = (await res.json()) as { pan: string; expiry: string; cvv2: string; embossedName?: string };
-      setDetails({ pan: String(d.pan), expiry: expiryLabel(String(d.expiry)), cvv: String(d.cvv2), name: d.embossedName ? holderLabel(d.embossedName) : null });
+      setDetails({ pan: String(d.pan), expiry: expiryLabel(String(d.expiry)), cvv: String(d.cvv2), name: embossedLabel(d.embossedName, card.holderName) });
       setNow(Date.now());
       setUntil(Date.now() + REVEAL_SECONDS * 1000);
-    });
+    } catch (e) {
+      // Ver los datos no mueve plata: alcanza con decir qué pasó y que se puede volver a intentar.
+      setRevealError(e instanceof ApiError ? `${sentence(e.message)} Try again.` : "Couldn't load your card details. Try again.");
+    } finally {
+      setBusy(null);
+    }
+  };
+  const hint = cardHint({ loading: busy === 'reveal', shown: details !== null, frozen: card.frozen, revealError });
 
   const update = (name: string, path: string, init: RequestInit, after?: () => void) =>
     act(name, async () => {
@@ -220,8 +234,10 @@ function CardScreen({
             </CardAction>
           </div>
           {details && <CardDetailsList details={details} />}
-          <p className="text-center text-meta text-white/85" aria-live="polite">
-            {busy === 'reveal' ? 'Loading card details…' : details ? 'Details come straight from the card issuer and hide on their own.' : card.frozen ? 'Frozen: payments are declined until you unfreeze it.' : 'Card details stay hidden until you tap Details.'}
+          {/* Junto al botón: si Details falla, el aviso aparece acá y no abajo, lejos de lo que se tocó. */}
+          <p className={`flex items-center justify-center gap-1.5 text-center text-meta ${hint.error ? 'font-semibold text-white' : 'text-white/85'}`} aria-live="polite" role={hint.error ? 'alert' : undefined}>
+            {hint.error && <AlertIcon className="w-4 h-4 shrink-0" strokeWidth={2.2} />}
+            {hint.text}
           </p>
         </div>
       </section>
@@ -304,10 +320,13 @@ function CardScreen({
             </dd>
           )}
         </div>
-        <div className="flex min-h-14 items-center justify-between gap-4">
-          <dt className="text-copy text-muted">Cardholder</dt>
-          <dd className="truncate text-copy font-semibold text-ink">{holderLabel(card.holderName)}</dd>
-        </div>
+        {/* El nombre inventado del emisor de prueba no le dice nada al usuario: sin titular real, no hay fila. */}
+        {!isPlaceholderHolder(card.holderName) && (
+          <div className="flex min-h-14 items-center justify-between gap-4">
+            <dt className="text-copy text-muted">Cardholder</dt>
+            <dd className="truncate text-copy font-semibold text-ink">{card.holderName}</dd>
+          </div>
+        )}
         <div>
           <dt>
             <button type="button" onClick={toggleAddress} aria-expanded={address !== undefined} className="flex min-h-14 w-full items-center justify-between gap-4 text-left">
@@ -463,6 +482,8 @@ function TestPurchase({ card, available, onDone, onClose }: { card: NonNullable<
   const [confirm, setConfirm] = useState<{ payment: CardPayment; typedData: TypedData } | null>(null);
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null);
+  // Compra aprobada: se muestra con el comprobante en forma de ticket, como los demás movimientos.
+  const [approved, setApproved] = useState<CardPayment | null>(null);
   const [key, setKey] = useState(() => crypto.randomUUID());
   // Ya firmó: ahora se espera a la red de la tarjeta (antes, a la ventana de firma).
   const [signed, setSigned] = useState(false);
@@ -489,11 +510,12 @@ function TestPurchase({ card, available, onDone, onClose }: { card: NonNullable<
     // Variable local (no el estado): el `catch` la necesita con su valor actual.
     let didSign = false;
     try {
-      const { signature } = await signTypedData(withDomainType(confirm.typedData), { uiOptions: { title: 'Confirm card payment', description: 'No network fee.' } });
+      const { signature } = await signTypedData(withDomainType(confirm.typedData), { uiOptions: cardPaymentPrompt(confirm.payment.amountUsdc, confirm.payment.merchant, card.last4) });
       didSign = true;
       setSigned(true);
       const r = await api<{ payment: CardPayment }>(`/api/card/payments/${confirm.payment.id}/submit`, { method: 'POST', body: JSON.stringify({ signature }) });
       const p = r.payment;
+      if (p.status !== 'declined' && p.status !== 'expired' && p.status !== 'not_collected') setApproved(p);
       setResult(
         p.status === 'declined'
           ? { ok: false, text: `Declined at ${p.merchant}: ${p.declineReason ?? 'declined'}. No money was moved.` }
@@ -529,6 +551,15 @@ function TestPurchase({ card, available, onDone, onClose }: { card: NonNullable<
     }
   };
 
+  if (approved) {
+    const done = purchaseDone(approved, card.last4);
+    return (
+      <SheetFrame title="Test purchase" onClose={onClose} hero>
+        <DoneScreen title={done.title} subtitle={done.subtitle} ticket={done.ticket} onDone={onClose} />
+      </SheetFrame>
+    );
+  }
+
   return (
     <SheetFrame
       title="Test purchase"
@@ -537,11 +568,7 @@ function TestPurchase({ card, available, onDone, onClose }: { card: NonNullable<
       onClose={onClose}
       disabled={busy}
       footer={
-        result?.ok ? (
-          <Button onClick={onClose} className="w-full">
-            Back to card
-          </Button>
-        ) : confirm ? (
+        confirm ? (
           <Button onClick={signAndPay} busy={busy} className="w-full">
             {busy ? (signed ? 'Waiting for the card network…' : 'Waiting for your signature…') : 'Sign and pay'}
           </Button>
@@ -555,15 +582,7 @@ function TestPurchase({ card, available, onDone, onClose }: { card: NonNullable<
         )
       }
     >
-      {result?.ok ? (
-        <section className="flex flex-col items-center pt-8 text-center" role="status">
-          <span className="b-pop flex h-20 w-20 items-center justify-center rounded-full bg-positive-tint text-positive">
-            <CheckIcon className="w-9 h-9" strokeWidth={2.6} />
-          </span>
-          <h2 className="mt-6 text-heading font-semibold tracking-[-0.03em] text-ink">Approved</h2>
-          <p className="mt-2 text-base text-muted">{result.text}</p>
-        </section>
-      ) : confirm ? (
+      {confirm ? (
         <section>
           <p className="text-center text-sm font-medium text-muted">You pay</p>
           <p className="mt-1.5 text-center text-amount font-semibold leading-none tracking-[-0.05em] tabular-nums">${formatMoney(confirm.payment.amountUsdc)}</p>
