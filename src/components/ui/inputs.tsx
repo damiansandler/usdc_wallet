@@ -84,7 +84,7 @@ export function AmountInput({
               onChange(accepted);
             }}
             // Encima del texto espejo y de su mismo tamaño: el ancho propio del input no cuenta.
-            className={`absolute inset-0 h-full w-full min-w-0 border-0 bg-transparent p-0 caret-hero outline-none placeholder:text-faint ${invalid ? 'text-danger' : 'text-ink'}`}
+            className={`absolute inset-0 h-full w-full min-w-0 border-0 bg-transparent p-0 text-amount-lg caret-hero outline-none placeholder:text-faint ${invalid ? 'text-danger' : 'text-ink'}`}
             style={{ font: 'inherit', letterSpacing: 'inherit' }}
           />
         </span>
