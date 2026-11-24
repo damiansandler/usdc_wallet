@@ -53,9 +53,10 @@
 - **Our use:** `https://usdcwallet-testnet.up.railway.app/?demo` signs in with these credentials
   automatically (`src/lib/demo.ts`, `useDemoLogin` in `wallet-app.tsx`). They are public by decision
   (ADR 0016). The demo email must not be in `ADMIN_EMAILS` (the app refuses to auto-login if it is).
-- **Not documented by Privy, to confirm by hand (spec 007, criteria 7–8):** whether the code is
-  reusable indefinitely, whether the headless `useLoginWithEmail` flow accepts it, whether the
-  account gets its embedded wallet. Record the result here after the first Railway run.
+- **Confirmed by hand (2026-11-24, local run of spec 007):** the headless `useLoginWithEmail` flow
+  (`sendCode` → `loginWithCode`) accepts the test account's code, the account gets its embedded
+  wallet and lands on Home, and the code works again after signing out (same day). Still to confirm:
+  the code still works on a later day (spec 007, criterion 8).
 
 ## Pitfalls
 - Exported private keys come **without `0x`**; `config.treasuryKey()` normalizes it.
