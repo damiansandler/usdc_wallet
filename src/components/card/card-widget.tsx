@@ -6,10 +6,10 @@ import { ApiError, useApi } from '@/lib/api';
 import { Pill } from '../ui/button';
 import { AlertIcon, CardIcon, ChevronRightIcon } from '../ui/icons';
 import { MastercardMark } from './card-art';
-import { formatMoney, type CardState } from './types';
+import type { CardState } from './types';
 
 /**
- * Tarjeta en la Home (dirección B): la tarjeta azul con "Available to spend" si ya la tiene,
+ * Tarjeta en la Home (dirección B): la tarjeta azul con sus últimos 4 números si ya la tiene,
  * o un aviso compacto "Get your virtual card" si todavía no.
  */
 export function CardWidget({ refreshKey }: { refreshKey: number }) {
@@ -41,7 +41,7 @@ export function CardWidget({ refreshKey }: { refreshKey: number }) {
       </section>
     );
   }
-  if (!state) return <div className="b-shimmer mx-auto aspect-[330/206] w-full max-w-[330px] rounded-[20px] bg-surface lg:aspect-auto lg:h-full lg:min-h-[206px] lg:max-w-none" aria-busy aria-label="Loading your card" />;
+  if (!state) return <div className="b-shimmer mx-auto aspect-[330/206] w-full max-w-[330px] rounded-[20px] bg-surface lg:max-w-none" aria-busy aria-label="Loading your card" />;
 
   if (state.stage === 'active' && state.card) {
     const card = state.card;
@@ -50,7 +50,7 @@ export function CardWidget({ refreshKey }: { refreshKey: number }) {
         href="/card"
         aria-label={`Open your card ending in ${card.last4}`}
         // Como el lienzo: 330×206 centrada en el celular, azul oscuro (gris si está congelada).
-        className={`b-press group relative mx-auto flex aspect-[330/206] w-full max-w-[330px] flex-col justify-between overflow-hidden rounded-[20px] px-[22px] py-5 text-white shadow-[0_24px_40px_-22px_rgba(3,10,28,0.6)] transition-transform hover:-translate-y-0.5 lg:aspect-auto lg:h-full lg:min-h-[206px] lg:max-w-none ${
+        className={`b-press group relative mx-auto flex aspect-[330/206] w-full max-w-[330px] flex-col justify-between overflow-hidden rounded-[20px] px-[22px] py-5 text-white shadow-[0_24px_40px_-22px_rgba(3,10,28,0.6)] transition-transform hover:-translate-y-0.5 lg:max-w-none ${
           card.frozen ? 'bg-frozen' : 'bg-hero-deep'
         }`}
       >
@@ -75,10 +75,10 @@ export function CardWidget({ refreshKey }: { refreshKey: number }) {
           )}
         </div>
         <div className="relative flex items-end justify-between gap-3">
-          <span className="flex flex-col gap-0.5">
-            <span className="text-xs text-white/85">Available to spend</span>
-            <span className="text-title font-semibold leading-tight tracking-[-0.03em] tabular-nums">${formatMoney(state.availableUsdc)}</span>
-            <span className="text-meta font-medium tracking-[0.08em] tabular-nums text-white/85">•••• {card.last4}</span>
+          {/* El saldo ya está arriba (la tarjeta gasta del mismo saldo): acá va lo que identifica a la tarjeta. */}
+          <span className="flex flex-col gap-1">
+            <span className="text-xs text-white/85">{card.frozen ? 'Frozen · tap to unfreeze' : 'Spends from your balance'}</span>
+            <span className="text-title font-semibold leading-tight tracking-[0.08em] tabular-nums">•••• {card.last4}</span>
           </span>
           <MastercardMark className="h-7" />
         </div>
