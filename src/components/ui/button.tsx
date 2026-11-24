@@ -1,10 +1,12 @@
 import { Spinner } from './icons';
 
-type Variant = 'primary' | 'secondary' | 'ghost' | 'onHero' | 'onHeroGhost' | 'danger';
+type Variant = 'primary' | 'secondary' | 'outline' | 'ghost' | 'onHero' | 'onHeroGhost' | 'danger';
 
 const VARIANTS: Record<Variant, string> = {
   primary: 'bg-hero text-white hover:bg-hero-deep disabled:bg-line-strong disabled:text-muted',
   secondary: 'bg-surface text-ink hover:bg-line disabled:text-muted',
+  // Con borde, como las acciones de la tarjeta (referencia ether.fi).
+  outline: 'border border-line-strong bg-white text-ink hover:bg-surface disabled:text-muted disabled:hover:bg-white',
   ghost: 'bg-transparent text-ink hover:bg-surface disabled:text-muted',
   onHero: 'bg-white text-hero font-bold hover:bg-white/90 disabled:opacity-60',
   onHeroGhost: 'bg-transparent text-white border border-white/40 hover:bg-white/10 disabled:opacity-60',

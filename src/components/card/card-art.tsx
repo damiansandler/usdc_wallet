@@ -40,15 +40,15 @@ export function CardDetailsList({ details }: { details: SecureDetails }) {
     <span className="sr-only" aria-live="polite">
       {copied ? `${copied} copied` : ''}
     </span>
-    <ul className="divide-y divide-white/15 rounded-[20px] bg-white/10 px-4">
+    <ul className="divide-y divide-line rounded-[20px] bg-surface px-4 lg:border lg:border-line lg:bg-white">
       {rows.map(([label, shown, value]) => (
         <li key={label} className="flex min-h-12 items-center justify-between gap-3">
           <span className="flex min-w-0 flex-col py-1.5">
-            <span className="text-xs text-white/85">{label}</span>
-            <span className="truncate text-copy font-semibold tabular-nums text-white">{shown}</span>
+            <span className="text-xs text-muted">{label}</span>
+            <span className="truncate text-copy font-semibold tabular-nums text-ink">{shown}</span>
           </span>
           <button type="button" aria-label={`Copy ${label.toLowerCase()}`} onClick={() => void copy(label, value)} className="flex h-11 shrink-0 items-center">
-            <span className="rounded-full bg-white px-3 py-1.5 text-meta font-semibold text-hero">{copied === label ? 'Copied' : 'Copy'}</span>
+            <span className="rounded-full border border-line-strong bg-white px-3 py-1.5 text-meta font-semibold text-hero">{copied === label ? 'Copied' : 'Copy'}</span>
           </button>
         </li>
       ))}

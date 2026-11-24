@@ -1,7 +1,7 @@
 /** Arreglos de la critique de impeccable (2026-11-23): tarjeta y ventana de firma (src/lib/ui/card.ts, sign.ts). */
 import { describe, expect, it } from 'vitest';
 import type { CardPayment } from '@/components/card/types';
-import { cardHint, embossedLabel, isPlaceholderHolder, purchaseDone } from '@/lib/ui/card';
+import { cardHint, embossedLabel, isPlaceholderHolder, purchaseDone, revealErrorText } from '@/lib/ui/card';
 import { cardPaymentPrompt, cashPrompt, mxPrompt, usdcPrompt } from '@/lib/ui/sign';
 
 const SANDBOX_HOLDER = 'test_RXhLJZwCJj PASSALL SiZcThPwcQ';
@@ -25,14 +25,23 @@ describe('card identity', () => {
 
 describe('card hint under the actions', () => {
   const base = { loading: false, shown: false, frozen: false, revealError: null };
-  it('shows the reveal error there, next to the Details button', () => {
+  it('shows the reveal error there, next to the Show card details button', () => {
     expect(cardHint({ ...base, revealError: "Couldn't load your card details. Try again." })).toEqual({ text: "Couldn't load your card details. Try again.", error: true });
   });
   it('keeps the other states', () => {
-    expect(cardHint({ ...base, loading: true }).text).toBe('Loading card details…');
+    // Mientras carga y en reposo, el botón ya lo dice: la línea queda vacía.
+    expect(cardHint({ ...base, loading: true }).text).toBe('');
     expect(cardHint({ ...base, shown: true }).text).toMatch(/hide on their own/);
     expect(cardHint({ ...base, frozen: true }).text).toMatch(/^Frozen/);
-    expect(cardHint(base)).toEqual({ text: 'Card details stay hidden until you tap Details.', error: false });
+    expect(cardHint(base)).toEqual({ text: '', error: false });
+  });
+});
+
+describe('reveal error text', () => {
+  it('does not repeat "Try again" when the server already says it', () => {
+    expect(revealErrorText('The card service is unavailable. Nothing was charged or moved. Try again later.')).toBe('The card service is unavailable. Nothing was charged or moved. Try again later.');
+    expect(revealErrorText('Card not active')).toBe('Card not active. Try again.');
+    expect(revealErrorText(null)).toBe("Couldn't load your card details. Try again.");
   });
 });
 

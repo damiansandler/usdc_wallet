@@ -7,10 +7,10 @@ import { withDomainType, type TypedData } from '@/lib/ui/flow';
 import { secondsLeft, sentence } from '@/lib/ui/format';
 import { SheetFrame } from '../sheet';
 import { Button } from '../ui/button';
-import { AlertIcon, BagIcon, ChevronDownIcon, ChevronRightIcon, EyeIcon, InfoIcon, LockIcon, SnowflakeIcon, Spinner, WalletIcon } from '../ui/icons';
+import { AlertIcon, BagIcon, ChevronDownIcon, ChevronRightIcon, EyeIcon, InfoIcon, LockIcon, Spinner, WalletIcon } from '../ui/icons';
 import { AmountInput, TextField } from '../ui/inputs';
 import { DoneScreen } from '../ui/outcome';
-import { cardHint, embossedLabel, isPlaceholderHolder, purchaseDone } from '@/lib/ui/card';
+import { cardHint, embossedLabel, isPlaceholderHolder, purchaseDone, revealErrorText } from '@/lib/ui/card';
 import { cardPaymentPrompt } from '@/lib/ui/sign';
 import { CardArt, CardDetailsList } from './card-art';
 import { GetCardFlow } from './get-card';
@@ -160,7 +160,7 @@ function CardScreen({
       setUntil(Date.now() + REVEAL_SECONDS * 1000);
     } catch (e) {
       // Ver los datos no mueve plata: alcanza con decir qué pasó y que se puede volver a intentar.
-      setRevealError(e instanceof ApiError ? `${sentence(e.message)} Try again.` : "Couldn't load your card details. Try again.");
+      setRevealError(revealErrorText(e instanceof ApiError ? e.message : null));
     } finally {
       setBusy(null);
     }
@@ -194,194 +194,180 @@ function CardScreen({
   };
 
   return (
-    <div className="flex flex-col gap-4 lg:gap-5">
-      <h1 className="hidden text-heading font-semibold tracking-[-0.03em] text-ink lg:block">Card</h1>
+    // Pedido del PM (referencia ether.fi): sin el bloque azul detrás. La tarjeta es el único azul de la pantalla;
+    // las acciones son botones con borde y los ajustes, filas. Escritorio: tarjeta a la izquierda, ajustes a la derecha.
+    <div className="flex flex-col gap-5 lg:grid lg:grid-cols-[minmax(0,360px)_minmax(0,1fr)] lg:items-start lg:gap-x-10 lg:gap-y-6">
+      <header className="flex items-center justify-between lg:col-span-2">
+        <h1 className="text-heading font-semibold tracking-[-0.03em] text-ink">Card</h1>
+        <span className="rounded-full border border-line-strong px-2.5 py-1 text-xs font-semibold tracking-[0.06em] text-muted">VIRTUAL</span>
+      </header>
 
-      {/*
-        La tarjeta y sus acciones: un "momento de plata", en azul (lienzo). En el celular el azul ocupa
-        todo el ancho, con el título adentro; en el escritorio es un bloque redondeado.
-      */}
-      <section className="relative -mx-5 -mt-5 overflow-hidden bg-hero px-5 pb-7 pt-5 text-white md:mx-0 md:mt-0 md:rounded-[28px] md:px-8 lg:flex lg:items-center lg:gap-10 lg:px-10 lg:py-9">
-        <div className="mb-5 flex items-center justify-between lg:hidden">
-          <h1 className="text-heading font-semibold tracking-[-0.03em]">Card</h1>
-          <span className="rounded-full bg-white/15 px-2.5 py-1 text-xs font-semibold">Virtual</span>
-        </div>
-        <div className="flex justify-center lg:flex-1">
-          <CardArt card={card} details={details} />
-        </div>
-        <div className="mt-6 flex flex-col gap-4 lg:mt-0 lg:w-80">
-          <div className="flex justify-center gap-8">
-            {details ? (
-              <CardAction label={`Hide (${left}s)`} active onClick={() => setDetails(null)}>
-                <EyeIcon className="w-5 h-5" />
-              </CardAction>
-            ) : (
-              <CardAction label="Details" onClick={reveal} disabled={busy !== null}>
-                {busy === 'reveal' ? <Spinner className="w-5 h-5" /> : <EyeIcon className="w-5 h-5" />}
-              </CardAction>
-            )}
-            <CardAction
-              label={card.frozen ? 'Unfreeze' : 'Freeze'}
-              active={card.frozen}
-              pressed={card.frozen}
-              disabled={busy !== null}
-              onClick={() => update('freeze', '/api/card/freeze', { method: 'POST', body: JSON.stringify({ frozen: !card.frozen }) })}
-            >
-              {busy === 'freeze' ? <Spinner className="w-5 h-5" /> : <SnowflakeIcon className="w-5 h-5" />}
-            </CardAction>
-            <CardAction label={card.pinSet ? 'Change PIN' : 'Set PIN'} onClick={openPin} disabled={busy !== null}>
-              <LockIcon className="w-5 h-5" />
-            </CardAction>
+      <section className="flex flex-col items-center gap-4">
+        <CardArt card={card} details={details} />
+        <Button variant="outline" size="md" className="w-full max-w-[330px]" busy={busy === 'reveal'} disabled={busy !== null && busy !== 'reveal'} onClick={details ? () => setDetails(null) : reveal}>
+          {busy !== 'reveal' && <EyeIcon className="w-[18px] h-[18px]" />}
+          {busy === 'reveal' ? 'Loading card details…' : details ? `Hide card details (${left}s)` : 'Show card details'}
+        </Button>
+        {details && (
+          <div className="w-full max-w-[330px]">
+            <CardDetailsList details={details} />
           </div>
-          {details && <CardDetailsList details={details} />}
-          {/* Junto al botón: si Details falla, el aviso aparece acá y no abajo, lejos de lo que se tocó. */}
-          <p className={`flex items-center justify-center gap-1.5 text-center text-meta ${hint.error ? 'font-semibold text-white' : 'text-white/85'}`} aria-live="polite" role={hint.error ? 'alert' : undefined}>
+        )}
+        {/* Junto al botón: si Show card details falla, el aviso aparece acá y no lejos de lo que se tocó. */}
+        {/* Solo con algo para decir (en reposo el botón ya lo dice): así no queda un hueco. */}
+        {hint.text && (
+          <p className={`flex items-center justify-center gap-1.5 text-center text-meta ${hint.error ? 'font-semibold text-danger' : card.frozen && !details ? 'font-semibold text-frozen' : 'text-muted'}`} role={hint.error ? 'alert' : 'status'}>
             {hint.error && <AlertIcon className="w-4 h-4 shrink-0" strokeWidth={2.2} />}
             {hint.text}
           </p>
-        </div>
-      </section>
+        )}
 
-      {error && <ErrorBox text={error} />}
-
-      {/* Lienzo: "Available to spend" en una fila, con el monto a la derecha. */}
-      <section className="pt-1 lg:rounded-3xl lg:border lg:border-line lg:bg-white lg:px-6 lg:py-5">
-        <p className="flex items-baseline justify-between gap-4">
-          <span className="text-copy font-medium text-muted">Available to spend</span>
-          <span className="text-2xl font-semibold tracking-[-0.03em] text-ink tabular-nums">${formatMoney(state.availableUsdc)}</span>
-        </p>
-        <p className="mt-0.5 text-meta text-muted">{state.mirror === 'pending' ? 'Syncing with your balance…' : 'Same as your balance. The card spends straight from it.'}</p>
-      </section>
-
-      {!card.pinSet && (
-        <button type="button" onClick={openPin} className="b-press flex items-center gap-3 rounded-[20px] bg-surface p-4 text-left hover:bg-line lg:border lg:border-line lg:bg-white lg:hover:bg-surface">
-          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-white text-hero">
-            <LockIcon className="w-5 h-5" />
-          </span>
-          <span className="flex min-w-0 flex-1 flex-col">
-            <span className="text-copy font-semibold text-ink">Set a PIN for your card</span>
-            <span className="text-meta text-muted">You&apos;ll need it when a terminal asks for it.</span>
-          </span>
-          <ChevronRightIcon className="w-5 h-5 text-muted" strokeWidth={2.2} />
-        </button>
-      )}
-
-      {/* Lienzo: los datos de la tarjeta en un bloque gris claro. */}
-      <dl className="divide-y divide-line-strong/60 rounded-[20px] bg-surface px-4 lg:bg-white lg:border lg:border-line lg:px-5">
-        <div className="flex min-h-14 flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2">
-          <dt className="text-copy text-muted">Card name</dt>
-          {editing ? (
-            // El campo en su propia línea y los botones debajo: en el celular, todo en una fila lo dejaba sin ancho.
-            <dd className="flex basis-full flex-col gap-2 pb-1">
-              <input
-                aria-label="Card name"
-                autoFocus
-                value={nickname}
-                onChange={(e) => setNickname(e.target.value)}
-                maxLength={20}
-                className="h-11 w-full rounded-xl border-[1.5px] border-line-strong px-3 text-copy text-ink outline-none focus:border-hero"
-              />
-              <span className="flex justify-end gap-2">
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  disabled={busy === 'edit'}
-                  onClick={() => {
-                    setEditing(false);
-                    setEditError(null);
-                  }}
-                >
-                  Cancel
-                </Button>
-                <Button size="sm" busy={busy === 'edit'} onClick={saveName}>
-                  Save
-                </Button>
+        {!card.pinSet && (
+          <div className="flex w-full flex-col gap-3.5 rounded-[20px] border border-line bg-white p-4">
+            <div className="flex items-start gap-3">
+              <LockIcon className="mt-0.5 w-5 h-5 shrink-0 text-hero" />
+              <span className="flex flex-col">
+                <span className="text-copy font-semibold text-ink">Set a PIN for your card</span>
+                <span className="text-meta text-muted">You&apos;ll need it when a terminal asks for it.</span>
               </span>
-            </dd>
-          ) : (
-            <dd className="flex min-w-0 items-center gap-1">
-              <span className="truncate text-copy font-semibold text-ink">{card.nickname ?? 'My card'}</span>
-              <button
-                type="button"
-                onClick={() => {
-                  setNickname(card.nickname ?? '');
-                  setEditing(true);
-                }}
-                className="min-h-11 px-2 text-sm font-semibold text-hero"
-              >
-                Edit
-              </button>
-            </dd>
-          )}
-          {/* El error de guardar el nombre se ve junto al campo; los demás errores siguen arriba. */}
-          {editing && editError && (
-            <dd role="alert" className="basis-full pb-1 text-meta font-semibold text-danger">
-              {editError}
-            </dd>
-          )}
-        </div>
-        {/* El nombre inventado del emisor de prueba no le dice nada al usuario: sin titular real, no hay fila. */}
-        {!isPlaceholderHolder(card.holderName) && (
-          <div className="flex min-h-14 items-center justify-between gap-4">
-            <dt className="text-copy text-muted">Cardholder</dt>
-            <dd className="truncate text-copy font-semibold text-ink">{card.holderName}</dd>
+            </div>
+            <Button size="md" className="w-full" onClick={openPin} disabled={busy !== null}>
+              Set PIN
+            </Button>
           </div>
         )}
-        <div>
-          <dt>
-            <button type="button" onClick={toggleAddress} aria-expanded={address !== undefined} className="flex min-h-14 w-full items-center justify-between gap-4 text-left">
-              <span className="text-copy text-muted">Billing address</span>
-              {busy === 'address' ? <Spinner className="w-4 h-4 text-muted" /> : <ChevronDownIcon className={`w-[18px] h-[18px] text-muted transition-transform ${address !== undefined ? 'rotate-180' : ''}`} strokeWidth={2.2} />}
-            </button>
-          </dt>
-          {address !== undefined && (
-            <dd className="pb-4">
-              <p className="text-copy font-semibold text-ink">{address ?? 'Not available'}</p>
-              <p className="mt-0.5 text-meta text-muted">From your verified ID. Use it when a store asks for a billing address.</p>
-            </dd>
-          )}
-        </div>
-        {/* Lienzo: título y "Not available yet" debajo (en una fila con píldora se cortaba en el celular). */}
-        <div className="flex min-h-14 items-center gap-3 py-2.5">
-          <WalletIcon className="w-5 h-5 shrink-0 text-muted" />
-          <span className="flex flex-col">
-            <dt className="text-copy text-ink">Add to Apple or Google Wallet</dt>
-            <dd className="text-meta text-muted">Not available yet</dd>
-          </span>
-        </div>
-      </dl>
+      </section>
 
-      <CardTransactions payments={payments} onRefunded={onRefresh} setError={setError} onPurchase={state.mirror !== 'off' ? openPurchase : undefined} />
+      <div className="flex flex-col gap-5">
+        {error && <ErrorBox text={error} />}
+
+        {/* Billeteras: todavía no hay; el botón queda como en la referencia, deshabilitado y con "Soon". */}
+        <Button variant="outline" size="md" disabled className="w-full">
+          <WalletIcon className="w-[18px] h-[18px]" />
+          Add to Apple or Google Wallet
+          <span className="rounded-full bg-surface px-2 py-0.5 text-xs font-semibold text-muted">Soon</span>
+        </Button>
+
+        <dl className="divide-y divide-line border-y border-line lg:rounded-3xl lg:border lg:bg-white lg:px-6">
+          <div className="flex min-h-14 items-center justify-between gap-4 py-2">
+            <dt className="text-copy text-muted">Available to spend</dt>
+            <dd className="text-copy font-semibold tabular-nums text-ink">${formatMoney(state.availableUsdc)}</dd>
+          </div>
+          <div className="flex min-h-14 flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2">
+            <dt className="text-copy text-muted">Card name</dt>
+            {editing ? (
+              // El campo en su propia línea y los botones debajo: en el celular, todo en una fila lo dejaba sin ancho.
+              <dd className="flex basis-full flex-col gap-2 pb-1">
+                <input
+                  aria-label="Card name"
+                  autoFocus
+                  value={nickname}
+                  onChange={(e) => setNickname(e.target.value)}
+                  maxLength={20}
+                  className="h-11 w-full rounded-xl border-[1.5px] border-line-strong px-3 text-copy text-ink outline-none focus:border-hero"
+                />
+                <span className="flex justify-end gap-2">
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    disabled={busy === 'edit'}
+                    onClick={() => {
+                      setEditing(false);
+                      setEditError(null);
+                    }}
+                  >
+                    Cancel
+                  </Button>
+                  <Button size="sm" busy={busy === 'edit'} onClick={saveName}>
+                    Save
+                  </Button>
+                </span>
+              </dd>
+            ) : (
+              <dd className="flex min-w-0 items-center gap-1">
+                <span className="truncate text-copy font-semibold text-ink">{card.nickname ?? 'My card'}</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setNickname(card.nickname ?? '');
+                    setEditing(true);
+                  }}
+                  className="-mr-2 min-h-11 px-2 text-sm font-semibold text-hero"
+                >
+                  Edit
+                </button>
+              </dd>
+            )}
+            {editing && editError && (
+              <dd role="alert" className="basis-full pb-1 text-meta font-semibold text-danger">
+                {editError}
+              </dd>
+            )}
+          </div>
+          {/* El nombre inventado del emisor de prueba no le dice nada al usuario: sin titular real, no hay fila. */}
+          {!isPlaceholderHolder(card.holderName) && (
+            <div className="flex min-h-14 items-center justify-between gap-4">
+              <dt className="text-copy text-muted">Cardholder</dt>
+              <dd className="truncate text-copy font-semibold text-ink">{card.holderName}</dd>
+            </div>
+          )}
+          <div className="flex min-h-14 items-center justify-between gap-4 py-2">
+            <dt className="flex flex-col">
+              <span className="text-copy text-ink">Freeze card</span>
+              <span className="text-meta text-muted">Payments are declined while it&apos;s frozen.</span>
+            </dt>
+            <dd>
+              <Switch
+                label="Freeze card"
+                on={card.frozen}
+                busy={busy === 'freeze'}
+                disabled={busy !== null}
+                onToggle={() => update('freeze', '/api/card/freeze', { method: 'POST', body: JSON.stringify({ frozen: !card.frozen }) })}
+              />
+            </dd>
+          </div>
+          {card.pinSet && (
+            <div className="flex min-h-14 items-center justify-between gap-4">
+              <dt className="text-copy text-muted">PIN</dt>
+              <dd className="flex items-center gap-1">
+                <span className="text-copy font-semibold tracking-[0.2em] text-ink">••••</span>
+                <button type="button" onClick={openPin} disabled={busy !== null} className="-mr-2 min-h-11 px-2 text-sm font-semibold text-hero">
+                  Change
+                </button>
+              </dd>
+            </div>
+          )}
+          <div>
+            <dt>
+              <button type="button" onClick={toggleAddress} aria-expanded={address !== undefined} className="flex min-h-14 w-full items-center justify-between gap-4 text-left">
+                <span className="text-copy text-muted">Billing address</span>
+                {busy === 'address' ? <Spinner className="w-4 h-4 text-muted" /> : <ChevronDownIcon className={`w-[18px] h-[18px] text-muted transition-transform ${address !== undefined ? 'rotate-180' : ''}`} strokeWidth={2.2} />}
+              </button>
+            </dt>
+            {address !== undefined && (
+              <dd className="pb-4">
+                <p className="text-copy font-semibold text-ink">{address ?? 'Not available'}</p>
+                <p className="mt-0.5 text-meta text-muted">From your verified ID. Use it when a store asks for a billing address.</p>
+              </dd>
+            )}
+          </div>
+        </dl>
+
+        <CardTransactions payments={payments} onRefunded={onRefresh} setError={setError} onPurchase={state.mirror !== 'off' ? openPurchase : undefined} />
+      </div>
     </div>
   );
 }
 
-/** Acción redonda sobre el azul, con el texto debajo (como las de la Home). */
-function CardAction({
-  label,
-  onClick,
-  disabled,
-  active,
-  pressed,
-  children,
-}: {
-  label: string;
-  onClick: () => void;
-  disabled?: boolean;
-  active?: boolean;
-  pressed?: boolean;
-  children: React.ReactNode;
-}) {
+/** Interruptor (Freeze card): se ve de 48×28 y el área que se toca mide 44 px de alto. */
+function Switch({ label, on, busy, disabled, onToggle }: { label: string; on: boolean; busy: boolean; disabled: boolean; onToggle: () => void }) {
   return (
-    <button type="button" onClick={onClick} disabled={disabled} aria-pressed={pressed} className="group flex min-w-16 flex-col items-center gap-2 disabled:cursor-not-allowed">
-      <span
-        className={`b-press flex h-[52px] w-[52px] items-center justify-center rounded-full transition-colors group-disabled:opacity-60 ${
-          active ? 'bg-white text-hero' : 'bg-white/15 text-white group-hover:bg-white/20'
-        }`}
-      >
-        {children}
+    <button type="button" role="switch" aria-checked={on} aria-label={label} aria-busy={busy} disabled={disabled} onClick={onToggle} className="-mr-1 flex h-11 w-14 items-center justify-end disabled:cursor-not-allowed">
+      <span className={`relative h-7 w-12 rounded-full transition-colors ${on ? 'bg-hero' : 'bg-line-strong'} ${busy ? 'opacity-60' : ''}`}>
+        <span className={`absolute left-0.5 top-0.5 flex h-6 w-6 items-center justify-center rounded-full bg-white shadow-[0_1px_3px_rgba(5,14,35,0.25)] transition-transform ${on ? 'translate-x-5' : ''}`}>
+          {busy && <Spinner className="w-3.5 h-3.5 text-muted" />}
+        </span>
       </span>
-      <span className="text-meta font-medium tabular-nums text-white">{label}</span>
     </button>
   );
 }

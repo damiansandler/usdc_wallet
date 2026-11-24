@@ -1,6 +1,7 @@
 /** Lógica de pantalla de la tarjeta, sin React (probada en tests/ui.card-polish.test.ts). */
 import { formatMoney, type CardPayment } from '@/components/card/types';
 import type { TicketRow } from '@/components/ui/outcome';
+import { sentence } from './format';
 
 /**
  * En su entorno de prueba, Immersve reemplaza el nombre del documento por uno inventado ("test_…").
@@ -20,13 +21,23 @@ export function embossedLabel(embossed: string | null | undefined, holderName: s
   return embossed.trim();
 }
 
-/** La línea debajo de Details / Freeze / PIN: ahí, junto al botón, se ve también el error de Details. */
+/**
+ * La línea debajo de "Show card details": el error de ese botón, que los datos se tapan solos o que está
+ * congelada. Vacía en reposo y mientras carga (el botón ya lo dice).
+ */
 export function cardHint(s: { loading: boolean; shown: boolean; frozen: boolean; revealError: string | null }): { text: string; error: boolean } {
-  if (s.loading) return { text: 'Loading card details…', error: false };
+  if (s.loading) return { text: '', error: false };
   if (s.revealError) return { text: s.revealError, error: true };
   if (s.shown) return { text: 'Details come straight from the card issuer and hide on their own.', error: false };
   if (s.frozen) return { text: 'Frozen: payments are declined until you unfreeze it.', error: false };
-  return { text: 'Card details stay hidden until you tap Details.', error: false };
+  return { text: '', error: false };
+}
+
+/** Texto del error de "Show card details": el del servidor si hay, sin repetir "Try again" si ya lo dice. */
+export function revealErrorText(serverMessage: string | null): string {
+  if (!serverMessage?.trim()) return "Couldn't load your card details. Try again.";
+  const text = sentence(serverMessage.trim());
+  return /try again/i.test(text) ? text : `${text} Try again.`;
 }
 
 /** Comprobante de una compra aprobada: el mismo ticket que los demás movimientos de plata. */
