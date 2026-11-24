@@ -2,7 +2,9 @@
 
 import { useState } from 'react';
 import { Button } from './button';
+import { animatedAmount } from '@/lib/ui/motion';
 import { splitReceiptRows } from '@/lib/ui/receipt';
+import { useTween } from './use-tween';
 import { AlertIcon, BagIcon, BankIcon, CardIcon, CheckIcon, ChevronDownIcon, ClockIcon, CloseIcon, DownloadIcon, ExternalIcon, PersonIcon } from './icons';
 import { StatusSteps, type Step } from './progress';
 
@@ -115,6 +117,9 @@ export function DoneScreen({
 }) {
   const [open, setOpen] = useState(false);
   const { main, technical } = splitReceiptRows(ticket.rows);
+  // Delight: el monto sube hasta su valor mientras el check se dibuja (la plata "llega"). Los botones están
+  // disponibles desde el primer instante y el último cuadro es el texto exacto.
+  const counting = useTween(1, 650);
   return (
     <div className="on-light flex min-h-full flex-1 flex-col bg-white px-5 pb-safe pt-safe text-ink lg:pb-12 lg:pt-10">
       <div className="mx-auto flex w-full max-w-[440px] flex-1 flex-col lg:flex-none">
@@ -122,15 +127,17 @@ export function DoneScreen({
           <span aria-hidden className="b-pop flex h-[104px] w-[104px] items-center justify-center rounded-full bg-[#F1F9F4]">
             <span className="flex h-20 w-20 items-center justify-center rounded-full bg-positive-tint">
               <span className="flex h-14 w-14 items-center justify-center rounded-full bg-positive text-white shadow-[0_10px_22px_-10px_rgba(18,120,74,0.7)]">
-                <CheckIcon className="w-[26px] h-[26px]" strokeWidth={3} />
+                <CheckIcon className="check-draw w-[26px] h-[26px]" strokeWidth={3} />
               </span>
             </span>
           </span>
           <h2 className="mt-4 text-lead font-semibold text-body">{title}</h2>
-          <p className="mt-2 flex items-baseline gap-2 tabular-nums" aria-label={`${ticket.label} ${ticket.approx ? 'about ' : ''}${ticket.amount} ${ticket.unit}`}>
+          {/* El lector de pantalla lee el monto final; los cuadros intermedios son solo visuales. */}
+          <p className="sr-only">{`${ticket.label} ${ticket.approx ? 'about ' : ''}${ticket.amount} ${ticket.unit}`}</p>
+          <p aria-hidden className="mt-2 flex items-baseline gap-2 tabular-nums">
             <span className="text-amount font-semibold leading-none tracking-[-0.045em]">
               {ticket.approx && <span className="text-muted">≈ </span>}
-              {ticket.amount}
+              {animatedAmount(ticket.amount, counting)}
             </span>
             <span className="text-title font-semibold tracking-[-0.01em] text-muted">{ticket.unit}</span>
           </p>

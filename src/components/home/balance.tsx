@@ -1,6 +1,9 @@
 'use client';
 
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
+import { tweenBalance } from '@/lib/ui/motion';
+import { useTween } from '../ui/use-tween';
 import { balanceParts } from '@/lib/ui/format';
 import { Pill } from '../ui/button';
 import { DepositIcon, PlusIcon, ReceiveIcon, RefreshIcon, SendIcon, ShieldIcon } from '../ui/icons';
@@ -22,7 +25,24 @@ export function BalanceCard(props: {
   onWithdraw: () => void;
   onReceive: () => void;
 }) {
-  const parts = props.balance === null ? null : balanceParts(props.balance);
+  // Delight: cuando entra plata (faucet, Add money, USDC recibido), el saldo sube del valor anterior al nuevo
+  // y aparece un momento "+$X received". Solo al subir: un envío propio ya tuvo su pantalla de éxito.
+  const [prev, setPrev] = useState(props.balance);
+  const [arrival, setArrival] = useState<{ from: string; delta: string; key: number } | null>(null);
+  if (props.balance !== prev) {
+    setPrev(props.balance);
+    if (prev !== null && props.balance !== null && Number(props.balance) > Number(prev)) {
+      setArrival({ from: prev, delta: (Number(props.balance) - Number(prev)).toFixed(2), key: (arrival?.key ?? 0) + 1 });
+    }
+  }
+  const rolling = useTween(arrival ? arrival.key : null, 900);
+  useEffect(() => {
+    if (!arrival) return;
+    const t = setTimeout(() => setArrival(null), 3200);
+    return () => clearTimeout(t);
+  }, [arrival]);
+  const shown = props.balance !== null && arrival ? tweenBalance(arrival.from, props.balance, rolling) : props.balance;
+  const parts = shown === null ? null : balanceParts(shown);
   const blocked = 'The treasury account cannot add money or send';
   return (
     <section
@@ -56,7 +76,7 @@ export function BalanceCard(props: {
             )}
           </div>
           {/* El "$" va del mismo tamaño y en la misma línea que los números (estaba más chico y desalineado). */}
-          <p className="mt-2 flex items-baseline text-amount-lg font-semibold leading-none tracking-[-0.045em] tabular-nums lg:text-amount-lg lg:tracking-[-0.05em]" aria-live="polite">
+          <p className="mt-2 flex items-baseline text-amount-lg font-semibold leading-none tracking-[-0.045em] tabular-nums lg:text-amount-lg lg:tracking-[-0.05em]" aria-live="polite" aria-busy={rolling < 1}>
             {parts ? (
               <>
                 <span>${parts.whole}</span>
@@ -68,6 +88,10 @@ export function BalanceCard(props: {
           </p>
           {props.error ? (
             <p className="mt-3 text-sm text-white/85">{props.error}</p>
+          ) : arrival ? (
+            <span className="b-pop mt-3.5 inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1 text-meta font-semibold tabular-nums text-hero" role="status">
+              +${Number(arrival.delta).toLocaleString('en-US', { minimumFractionDigits: 2 })} received
+            </span>
           ) : (
             parts && (
               <span className="mt-3.5 rounded-full bg-white/15 px-3 py-1 text-meta font-medium tabular-nums lg:hidden">
