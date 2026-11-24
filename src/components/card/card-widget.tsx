@@ -4,13 +4,13 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { ApiError, useApi } from '@/lib/api';
 import { Pill } from '../ui/button';
-import { AlertIcon, CardIcon, ChevronRightIcon } from '../ui/icons';
+import { AlertIcon, ArrowRightIcon } from '../ui/icons';
 import { MastercardMark } from './card-art';
 import type { CardState } from './types';
 
 /**
  * Tarjeta en la Home (dirección B): la tarjeta azul con sus últimos 4 números si ya la tiene,
- * o un aviso compacto "Get your virtual card" si todavía no.
+ * o el aviso "Get your virtual card" del diseño si todavía no.
  */
 export function CardWidget({ refreshKey }: { refreshKey: number }) {
   const api = useApi();
@@ -89,21 +89,37 @@ export function CardWidget({ refreshKey }: { refreshKey: number }) {
 
   const approved = state.stage === 'ready';
   const relogin = state.stage === 'login_required';
+  // Aviso "Get your virtual card" tal como quedó en el lienzo (HomeEmpty): panel gris azulado, etiqueta,
+  // botón azul y dos tarjetitas apiladas. Toda la pieza es el enlace; el "botón" es solo la señal visual.
   return (
-    <Link href="/card" className="b-press group flex items-center gap-4 rounded-3xl border border-line bg-white p-5 transition-colors hover:bg-surface lg:h-full">
-      <span className="relative flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-hero text-white">
-        <CardIcon className="w-7 h-7" strokeWidth={1.8} />
+    <Link
+      href="/card"
+      className="b-press group flex w-full items-center gap-4 rounded-[20px] bg-surface p-5 lg:min-h-[206px] transition-colors hover:bg-tint lg:h-full lg:px-6"
+    >
+      <span className="flex min-w-0 flex-1 flex-col items-start gap-1">
+        {relogin ? null : approved ? <Pill tone="positive">You&apos;ve been approved</Pill> : <Pill tone="positive">NEW</Pill>}
+        <span className="mt-1 text-lead font-semibold tracking-[-0.02em] text-ink">{relogin ? 'Open your card' : approved ? 'Finish your card' : 'Get your virtual card'}</span>
+        <span className="text-meta text-muted text-pretty">{relogin ? 'Sign in again to see your card.' : 'Spend your balance anywhere Mastercard is accepted.'}</span>
+        <span className="mt-3 inline-flex h-10 items-center gap-1.5 rounded-full bg-hero px-4 text-meta font-semibold text-white">
+          {relogin ? 'Open your card' : approved ? 'Finish your card' : 'Get your card'}
+          <ArrowRightIcon className="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5" strokeWidth={2.4} />
+        </span>
       </span>
-      <span className="flex min-w-0 flex-1 flex-col">
-        {approved && (
-          <Pill tone="positive" className="mb-1 w-fit">
-            You&apos;ve been approved
-          </Pill>
-        )}
-        <span className="text-lead font-semibold tracking-[-0.02em] text-ink">{relogin ? 'Open your card' : approved ? 'Finish your card' : 'Get your virtual card'}</span>
-        <span className="text-sm text-muted text-pretty">{relogin ? 'Sign in again to see your card.' : 'Spend your USDC anywhere Mastercard is accepted.'}</span>
-      </span>
-      <ChevronRightIcon className="w-5 h-5 shrink-0 text-muted transition-transform group-hover:translate-x-0.5" strokeWidth={2.2} />
+      <CardStack />
     </Link>
+  );
+}
+
+/** Dos tarjetitas apiladas (la de atrás clara, la de adelante azul oscuro), como en el diseño. Solo adorno. */
+function CardStack() {
+  return (
+    <span aria-hidden className="relative h-[104px] w-24 shrink-0 lg:scale-110">
+      <span className="absolute left-3.5 top-2.5 h-[52px] w-20 rotate-[10deg] rounded-[9px] bg-[#c9d4e6]" />
+      <span className="absolute left-1 top-[30px] h-[54px] w-[84px] -rotate-[8deg] overflow-clip rounded-[9px] bg-hero-deep shadow-[0_14px_22px_-12px_rgba(3,10,28,0.6)] transition-transform group-hover:-rotate-[5deg]">
+        <span className="absolute left-2 top-[7px] h-3 w-3 rounded-[4px] bg-white/20" />
+        <span className="absolute bottom-[7px] right-[15px] h-[11px] w-[11px] rounded-full bg-white/30" />
+        <span className="absolute bottom-[7px] right-2 h-[11px] w-[11px] rounded-full bg-white/55" />
+      </span>
+    </span>
   );
 }
