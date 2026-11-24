@@ -141,11 +141,11 @@ Pending; don't treat them as met and don't flag them as new failures of another 
 - UI in English, visual language **direction B** ([ADR 0014](docs/adr/0014-visual-language-direction-b.md),
   spec 006): Hanken Grotesk; tokens in `src/app/globals.css` (`hero` #1B4E9B for money moments,
   `ink`, `muted`, `surface`…); shared pieces in `src/components/ui/` (Button, AmountInput,
-  CodeInput, WaitingScreen / DoneScreen / NoticeScreen, ReceiptTicket); screen logic without
+  CodeInput, WaitingScreen / DoneScreen / NoticeScreen); screen logic without
   React in `src/lib/ui/` (tested). Rules checked by `tests/ui.redesign.test.ts` and
   `tests/ui.contrast.test.ts`: no sandbox/testnet notices on screen, no custom keypads, no
   bottom-sheet look, the faint gray never as small text, 44 px touch targets. Flows open in
-  `SheetFrame` and end on the receipt ticket; every state uses one of four patterns (waiting,
+  `SheetFrame` and end on the standard success screen (`DoneScreen`); every state uses one of four patterns (waiting,
   delayed, failed, cancelled) and a failure says whether money moved only when it is certain.
 - Documentation in English. Code comments in Spanish, explaining the why, not the what.
 - If a document and the code disagree, the code wins: fix the document.

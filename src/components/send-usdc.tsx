@@ -239,6 +239,7 @@ export function SendUsdcSheet({
           <DoneScreen
             title="USDC sent"
             subtitle={`to ${transfer.recipientEmail}`}
+            via="person"
             ticket={{
               label: 'They got',
               amount: amountText,

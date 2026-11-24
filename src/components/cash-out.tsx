@@ -241,10 +241,13 @@ export function CashOutSheet({
           <DoneScreen
             title="Cash sent"
             subtitle={`to ${recipient} via Bre-B`}
+            via="bank"
             ticket={{
               label: 'They got about',
               amount: cop,
               unit: 'COP',
+              // La tasa final la fija el proveedor al pagar: el monto en pesos es una estimación.
+              approx: true,
               rows: [
                 { label: 'You sent', value: `$${usd(w.amountUsdc)}` },
                 { label: 'Rate', value: `$1 = ${rate} COP` },

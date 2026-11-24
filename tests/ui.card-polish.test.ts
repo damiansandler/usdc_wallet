@@ -93,3 +93,18 @@ describe('signing window speaks in plain words', () => {
     expect(mxPrompt('10').buttonText).toBe('Withdraw $10.00');
   });
 });
+
+describe('success screen rows', () => {
+  it('folds only the technical rows (anything to copy or open) into Technical details', async () => {
+    const { splitReceiptRows } = await import('@/lib/ui/receipt');
+    const { main, technical } = splitReceiptRows([
+      { label: 'You sent', value: '$1.00' },
+      { label: 'Bre-B key', value: 'pepe', mono: true },
+      { label: 'Transak order', value: 'abc…', mono: true, copy: 'abcdef' },
+      { label: 'Transaction', value: '0x12…34', href: 'https://x/tx', copy: '0x1234' },
+      { label: 'Date', value: 'Nov 23' },
+    ]);
+    expect(main.map((r) => r.label)).toEqual(['You sent', 'Bre-B key', 'Date']);
+    expect(technical.map((r) => r.label)).toEqual(['Transak order', 'Transaction']);
+  });
+});

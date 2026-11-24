@@ -23,7 +23,7 @@ Use **B · Blue hour** as the app's visual language, with these lasting rules:
 - Deep blue `#1B4E9B` for the Home balance, success screens and the card; flows are white and calm;
   Hanken Grotesk; light theme.
 - No sandbox/testnet notices in the UI; no custom on-screen keypads; no bottom-sheet look.
-- Success screens end on a receipt ticket; users see three plain-language progress steps.
+- Success screens end on a standard fintech success screen (white, green check, amount, destination, a details card, Done; changed from the blue receipt ticket on 2026-11-23 after the PM's review); users see three plain-language progress steps.
 - Desktop keeps the production structure (sidebar, account top-right, centered column, flows as pages).
 
 ## Consequences

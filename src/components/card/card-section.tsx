@@ -543,7 +543,7 @@ function TestPurchase({ card, available, onDone, onClose }: { card: NonNullable<
     const done = purchaseDone(approved, card.last4);
     return (
       <SheetFrame title="Test purchase" onClose={onClose} hero>
-        <DoneScreen title={done.title} subtitle={done.subtitle} ticket={done.ticket} onDone={onClose} />
+        <DoneScreen title={done.title} subtitle={done.subtitle} via="store" ticket={done.ticket} onDone={onClose} />
       </SheetFrame>
     );
   }

@@ -2,13 +2,14 @@
 
 import { useState } from 'react';
 import { Button } from './button';
-import { AlertIcon, CheckIcon, ClockIcon, CloseIcon, DownloadIcon, ExternalIcon } from './icons';
+import { splitReceiptRows } from '@/lib/ui/receipt';
+import { AlertIcon, BagIcon, BankIcon, CardIcon, CheckIcon, ChevronDownIcon, ClockIcon, CloseIcon, DownloadIcon, ExternalIcon, PersonIcon } from './icons';
 import { StatusSteps, type Step } from './progress';
 
 /**
  * Pantallas de resultado de un movimiento de plata (spec 006, regla 5 y 8):
  * - `WaitingScreen`: azul, ruedita, 3 pasos y "Close" (la operación sigue sola).
- * - `DoneScreen`: azul con el comprobante en forma de ticket, Done y Download receipt.
+ * - `DoneScreen`: pantalla de éxito estándar (blanco, check verde, monto, detalle), Done y Download receipt.
  * En el escritorio (pedido del PM) las dos van sobre fondo claro: contenido centrado en un ancho acotado y los
  * botones justo debajo; a pantalla completa en azul quedaban vacías y con los botones lejos, al pie.
  * - `NoticeScreen`: blanco, para demorado / falló / cancelado, diciendo siempre si se movió plata.
@@ -67,36 +68,140 @@ export function WaitingScreen({
 
 export type TicketRow = { label: string; value: string; tone?: 'positive'; mono?: boolean; copy?: string; href?: string };
 
-/** Comprobante con forma de ticket: monto arriba, línea punteada con muescas, detalle abajo. */
-export function ReceiptTicket({ label, amount, unit, pill, rows }: { label: string; amount: string; unit: string; pill?: string; rows: TicketRow[] }) {
+/** Datos del comprobante que arma cada flujo (los mismos de antes: monto, unidad, estado y filas). */
+export type Receipt = {
+  /** Qué representa el monto ("You received", "They got about"…): queda para el lector de pantalla. */
+  label: string;
+  amount: string;
+  unit: string;
+  /** El monto es una estimación (Colombia: el proveedor fija la tasa al pagar): se muestra con "≈". */
+  approx?: boolean;
+  /** Estado que no es "completado" (ej. "Not confirmed by Transak"): fila Status con etiqueta ámbar. */
+  pill?: string;
+  rows: TicketRow[];
+};
+
+export type DoneVia = 'card' | 'person' | 'bank' | 'store';
+const VIA_ICON: Record<DoneVia, (p: { className?: string }) => React.ReactNode> = {
+  card: (p) => <CardIcon {...p} />,
+  person: (p) => <PersonIcon {...p} />,
+  bank: (p) => <BankIcon {...p} />,
+  store: (p) => <BagIcon {...p} />,
+};
+
+/**
+ * Pantalla de éxito estándar de fintech (lienzo "Standard fintech success screen", aprobada por el PM):
+ * blanco, check verde con dos halos, título, monto grande, a dónde fue, el detalle en una tarjeta y Done.
+ * Celular: los botones al pie. Escritorio: todo en una columna centrada de 440 px, con los botones debajo.
+ */
+export function DoneScreen({
+  title,
+  subtitle,
+  via = 'card',
+  ticket,
+  onDone,
+  onDownload,
+  downloading = false,
+  downloadError,
+}: {
+  title: string;
+  subtitle?: string;
+  via?: DoneVia;
+  ticket: Receipt;
+  onDone: () => void;
+  onDownload?: () => void;
+  downloading?: boolean;
+  downloadError?: string | null;
+}) {
+  const [open, setOpen] = useState(false);
+  const { main, technical } = splitReceiptRows(ticket.rows);
   return (
-    <article className="b-ticket relative rounded-3xl bg-white text-ink shadow-dialog lg:border lg:border-line lg:shadow-none">
-      <div className="flex flex-col items-center px-[22px] pb-[18px] pt-5 text-center">
-        <span className="text-meta font-semibold text-muted">{label}</span>
-        <span className="mt-1.5 text-display font-semibold leading-none tracking-[-0.05em] tabular-nums">{amount}</span>
-        <span className="mt-1.5 text-meta font-bold tracking-[0.06em] text-hero">{unit}</span>
-        {pill && <span className="mt-3 rounded-full bg-amber-tint px-2.5 py-1 text-xs font-semibold text-amber">{pill}</span>}
+    <div className="flex min-h-full flex-1 flex-col bg-white px-5 pb-safe pt-safe text-ink lg:pb-12 lg:pt-10">
+      <div className="mx-auto flex w-full max-w-[440px] flex-1 flex-col lg:flex-none">
+        <section className="flex flex-col items-center pt-12 text-center lg:pt-4" role="status">
+          <span aria-hidden className="b-pop flex h-[104px] w-[104px] items-center justify-center rounded-full bg-[#F1F9F4]">
+            <span className="flex h-20 w-20 items-center justify-center rounded-full bg-positive-tint">
+              <span className="flex h-14 w-14 items-center justify-center rounded-full bg-positive text-white shadow-[0_10px_22px_-10px_rgba(18,120,74,0.7)]">
+                <CheckIcon className="w-[26px] h-[26px]" strokeWidth={3} />
+              </span>
+            </span>
+          </span>
+          <h2 className="mt-4 text-lead font-semibold text-body">{title}</h2>
+          <p className="mt-2 flex items-baseline gap-2 tabular-nums" aria-label={`${ticket.label} ${ticket.approx ? 'about ' : ''}${ticket.amount} ${ticket.unit}`}>
+            <span className="text-amount font-semibold leading-none tracking-[-0.045em]">
+              {ticket.approx && <span className="text-muted">≈ </span>}
+              {ticket.amount}
+            </span>
+            <span className="text-title font-semibold tracking-[-0.01em] text-muted">{ticket.unit}</span>
+          </p>
+          {subtitle && (
+            <span className="mt-4 inline-flex max-w-full items-center gap-2.5 rounded-full bg-surface py-1.5 pl-1.5 pr-3.5">
+              <span aria-hidden className="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-full bg-white text-hero shadow-[0_1px_2px_rgba(12,18,32,0.08)]">
+                {VIA_ICON[via]({ className: 'w-4 h-4' })}
+              </span>
+              <span className="truncate text-sm font-semibold tabular-nums">{subtitle}</span>
+            </span>
+          )}
+        </section>
+
+        <section className="mt-6 rounded-[22px] border border-line bg-white px-[18px] pb-0.5 pt-1.5 shadow-[0_1px_2px_rgba(12,18,32,0.03),0_12px_28px_-20px_rgba(12,18,32,0.18)] lg:px-5">
+          <dl>
+            {main.map((r) => (
+              <DetailLine key={r.label} row={r} />
+            ))}
+            {ticket.pill && (
+              <div className="flex items-center justify-between gap-4 py-[9px]">
+                <dt className="text-copy text-muted">Status</dt>
+                <dd className="inline-flex items-center gap-1.5 rounded-full bg-amber-tint px-2.5 py-1 text-meta font-semibold text-amber">
+                  <ClockIcon className="w-3.5 h-3.5" strokeWidth={2.2} />
+                  {ticket.pill}
+                </dd>
+              </div>
+            )}
+          </dl>
+          {technical.length > 0 && (
+            <div className="mt-1 border-t border-line">
+              <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} className="flex min-h-12 w-full items-center justify-between text-sm font-semibold text-muted">
+                Technical details
+                <ChevronDownIcon className={`w-4 h-4 transition-transform ${open ? 'rotate-180' : ''}`} strokeWidth={2.2} />
+              </button>
+              {open && (
+                <dl className="pb-3">
+                  {technical.map((r) => (
+                    <DetailLine key={r.label} row={r} small />
+                  ))}
+                </dl>
+              )}
+            </div>
+          )}
+        </section>
+
+        <div className="mt-auto flex flex-col gap-1 pt-8 lg:mt-0 lg:pt-6">
+          <Button onClick={onDone} className="w-full">
+            Done
+          </Button>
+          {onDownload && (
+            <Button variant="ghost" size="md" busy={downloading} onClick={onDownload} className="w-full !text-hero">
+              {!downloading && <DownloadIcon className="w-[18px] h-[18px]" />}
+              {downloading ? 'Preparing receipt…' : 'Download receipt'}
+            </Button>
+          )}
+          {downloadError && <p className="text-center text-xs text-muted">{downloadError}</p>}
+        </div>
       </div>
-      <div aria-hidden className="relative mx-[18px] h-0 border-t-2 border-dashed border-line-strong">
-        {/* Muescas del color del fondo: azul en el celular, claro en el escritorio. */}
-        <span className="absolute -left-8 -top-[13px] h-6 w-6 rounded-full bg-hero lg:border-r lg:border-line lg:bg-canvas" />
-        <span className="absolute -right-8 -top-[13px] h-6 w-6 rounded-full bg-hero lg:border-l lg:border-line lg:bg-canvas" />
-      </div>
-      <dl className="flex flex-col px-[22px] pb-3 pt-2">
-        {rows.map((r) => (
-          <TicketLine key={r.label} row={r} />
-        ))}
-      </dl>
-    </article>
+    </div>
   );
 }
 
-function TicketLine({ row }: { row: TicketRow }) {
+/** Fila del detalle: etiqueta a la izquierda, valor a la derecha (con enlace y "Copy" en las técnicas). */
+function DetailLine({ row, small = false }: { row: TicketRow; small?: boolean }) {
   const [copied, setCopied] = useState(false);
+  const text = small ? 'text-sm' : 'text-copy';
   return (
-    <div className="flex items-center justify-between gap-4 py-2">
-      <dt className="text-sm text-muted">{row.label}</dt>
-      <dd className={`flex min-w-0 items-center gap-2 text-right text-sm font-semibold tabular-nums ${row.tone === 'positive' ? 'text-positive' : ''} ${row.mono ? 'font-mono' : ''}`}>
+    <div className="flex items-center justify-between gap-4 py-[9px]">
+      <dt className={`${text} text-muted`}>{row.label}</dt>
+      <dd className={`flex min-w-0 items-center gap-2 text-right ${text} font-semibold tabular-nums ${row.tone === 'positive' ? 'text-positive' : ''}`}>
+        {row.tone === 'positive' && <CheckIcon className="w-3.5 h-3.5 shrink-0" strokeWidth={3} />}
         {row.href ? (
           // min-h-11 con margen negativo: área táctil de 44 px sin agrandar la fila.
           <a href={row.href} target="_blank" rel="noopener noreferrer" className="-my-3 inline-flex min-h-11 items-center gap-1 truncate text-hero">
@@ -125,57 +230,6 @@ function TicketLine({ row }: { row: TicketRow }) {
           </button>
         )}
       </dd>
-    </div>
-  );
-}
-
-export function DoneScreen({
-  title,
-  subtitle,
-  ticket,
-  onDone,
-  onDownload,
-  downloading = false,
-  downloadError,
-}: {
-  title: string;
-  subtitle?: string;
-  ticket: React.ComponentProps<typeof ReceiptTicket>;
-  onDone: () => void;
-  onDownload?: () => void;
-  downloading?: boolean;
-  downloadError?: string | null;
-}) {
-  return (
-    <div className="relative flex min-h-full flex-1 flex-col overflow-hidden bg-hero px-5 pb-8 text-white lg:bg-canvas lg:pb-12 lg:text-ink">
-      <HeroRings cy={100} />
-      <div className="relative mx-auto flex w-full max-w-[420px] flex-1 flex-col lg:max-w-[480px] lg:flex-none">
-        {/* Escritorio: encabezado centrado, con el check verde más grande y un halo suave (pedido del PM). */}
-        <section className="flex items-center gap-3.5 pt-16 lg:flex-col lg:gap-5 lg:pt-12 lg:text-center">
-          <span className="b-pop flex h-[52px] w-[52px] shrink-0 items-center justify-center rounded-full bg-white text-hero shadow-[0_14px_28px_-12px_rgba(5,14,35,0.6)] lg:h-16 lg:w-16 lg:bg-positive lg:text-white lg:shadow-[0_0_0_10px_var(--color-positive-tint)]">
-            <CheckIcon className="w-[26px] h-[26px] lg:w-8 lg:h-8" strokeWidth={3} />
-          </span>
-          <span className="flex min-w-0 flex-col gap-0.5 lg:items-center lg:gap-1">
-            <h2 className="text-heading font-semibold tracking-[-0.03em]">{title}</h2>
-            {subtitle && <span className="truncate text-sm text-white/80 lg:text-muted">{subtitle}</span>}
-          </span>
-        </section>
-        <div className="mt-6">
-          <ReceiptTicket {...ticket} />
-        </div>
-        <div className="mt-auto flex flex-col gap-1.5 pt-8 lg:mt-0 lg:pt-6">
-          <Button variant="onHero" onClick={onDone} className="w-full lg:!bg-hero lg:!text-white lg:hover:!bg-hero-deep">
-            Done
-          </Button>
-          {onDownload && (
-            <Button variant="ghost" size="md" busy={downloading} onClick={onDownload} className="w-full !text-white hover:!bg-white/10 lg:!text-hero lg:hover:!bg-surface">
-              {!downloading && <DownloadIcon className="w-[18px] h-[18px]" />}
-              {downloading ? 'Preparing receipt…' : 'Download receipt'}
-            </Button>
-          )}
-          {downloadError && <p className="text-center text-xs text-white/85 lg:text-muted">{downloadError}</p>}
-        </div>
-      </div>
     </div>
   );
 }
