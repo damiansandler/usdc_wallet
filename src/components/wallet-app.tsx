@@ -260,24 +260,15 @@ function AppShell({ view, address, email, onLogout }: { view: AppView; address: 
               onWithdraw={() => setSheet('withdraw')}
               onReceive={() => setSheet('wallet')}
             />
-            {/*
-              Celular: tarjeta, actividad y Borrow (que todavía no se usa) al final, así la actividad entra antes.
-              Escritorio: tarjeta y Borrow en una columna a la izquierda, la actividad a la derecha.
-            */}
-            <div className="mx-auto flex w-full flex-col gap-4 px-5 pt-5 md:max-w-[640px] lg:grid lg:max-w-none lg:grid-cols-[340px_minmax(0,1fr)] lg:items-start lg:gap-5 lg:px-0">
+            {/* Pedido del PM: Borrow al lado de la tarjeta en el escritorio (mismo ancho y alto) y debajo en el celular. */}
+            <div className="mx-auto flex w-full flex-col gap-4 px-5 pt-5 md:max-w-[640px] lg:max-w-none lg:gap-5 lg:px-0">
               {canTransact && (
-                <div className="lg:col-start-1 lg:row-start-1">
+                <div className="grid gap-4 lg:grid-cols-2 lg:gap-5">
                   <CardWidget refreshKey={activityKey} />
-                </div>
-              )}
-              <div className={canTransact ? 'lg:col-start-2 lg:row-span-2 lg:row-start-1' : 'lg:col-span-2'}>
-                <RecentActivity refreshKey={activityKey} />
-              </div>
-              {canTransact && (
-                <div className="lg:col-start-1 lg:row-start-2">
                   <BorrowWidget />
                 </div>
               )}
+              <RecentActivity refreshKey={activityKey} />
             </div>
           </>
         ) : view === 'card' ? (
