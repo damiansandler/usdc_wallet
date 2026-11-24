@@ -9,7 +9,7 @@ import { Button, Pill } from '../ui/button';
 import { AlertIcon, CheckIcon, ExternalIcon, FaceScanIcon, IdCardIcon, PhoneIcon } from '../ui/icons';
 import { TextField } from '../ui/inputs';
 import { ProgressBar } from '../ui/progress';
-import { CardArt } from './card-art';
+import { CardArt, MastercardMark } from './card-art';
 import { PinFlow } from './pin-flow';
 import { formatMoney, type CardState } from './types';
 
@@ -369,7 +369,7 @@ export function GetCardFlow({ initial, onActive }: { initial: CardState; onActiv
 
 /**
  * La tarjeta de "Your card is ready" tal como está en el lienzo (CardReady): marca arriba, "VIRTUAL" y los
- * últimos 4 números abajo, y los dos círculos de la marca en blanco translúcido para que no compitan con el azul.
+ * últimos 4 números abajo, y el logo de Mastercard en blanco translúcido (el mismo de todas las tarjetas).
  */
 function ReadyCard({ last4 }: { last4?: string }) {
   return (
@@ -389,10 +389,7 @@ function ReadyCard({ last4 }: { last4?: string }) {
           <span className="text-xs font-semibold tracking-[0.08em] text-white/85">VIRTUAL</span>
           <span className="text-copy font-medium tracking-[0.08em] tabular-nums">•••• {last4 ?? '••••'}</span>
         </span>
-        <span aria-label="Mastercard" role="img" className="flex">
-          <span className="h-[26px] w-[26px] rounded-full bg-white/55" />
-          <span className="-ml-2.5 h-[26px] w-[26px] rounded-full bg-white/30" />
-        </span>
+        <MastercardMark className="h-7" />
       </div>
     </div>
   );

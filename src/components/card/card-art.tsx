@@ -1,15 +1,17 @@
 'use client';
 
 import { useState } from 'react';
-import { Mark } from '../ui/icons';
 import type { CardView, SecureDetails } from './types';
 
-/** Logo de Mastercard (dos círculos). */
+/**
+ * Logo de Mastercard (dos círculos) en blanco translúcido, como en el lienzo: sobre el azul oscuro el rojo y
+ * naranja competían con la marca. Pedido del PM: el mismo en todas las tarjetas.
+ */
 export function MastercardMark({ className = 'h-8' }: { className?: string }) {
   return (
     <svg viewBox="0 0 48 30" className={className} aria-label="Mastercard" role="img">
-      <circle cx="17" cy="15" r="13" fill="#eb001b" />
-      <circle cx="31" cy="15" r="13" fill="#f79e1b" fillOpacity=".9" />
+      <circle cx="17" cy="15" r="13" fill="#FFFFFF" fillOpacity=".55" />
+      <circle cx="31" cy="15" r="13" fill="#FFFFFF" fillOpacity=".3" />
     </svg>
   );
 }
@@ -98,18 +100,23 @@ export function CardArt({
       </svg>
 
       <div className="relative flex items-center justify-between">
-        {/* Lienzo: la marca con el nombre de la tarjeta a la izquierda; "FROZEN" a la derecha si está congelada. */}
-        <span className="flex min-w-0 items-center gap-2">
-          <Mark size={small ? 20 : 26} tone="onHero" />
-          {!small && <span className="truncate text-meta font-semibold text-white/90">{card ? (card.nickname ?? 'My card') : 'VIRTUAL'}</span>}
+        {/* Igual que la tarjeta de la Home: la marca a la izquierda y "VIRTUAL" (o "FROZEN") a la derecha. */}
+        <span aria-hidden className={`flex items-center justify-center bg-white/20 ${small ? 'h-5 w-5 rounded-md' : 'h-[26px] w-[26px] rounded-lg'}`}>
+          <span className={`rounded-full border-white ${small ? 'h-2 w-2 border-[1.8px]' : 'h-2.5 w-2.5 border-[2.2px]'}`} />
         </span>
         {/* Congelada: píldora blanca con texto oscuro (sobre el gris, el blanco translúcido no llega a 4,5:1). */}
-        {!small && frozen && <span className="rounded-full bg-white px-2.5 py-1 text-xs font-bold tracking-[0.06em] text-ink">FROZEN</span>}
+        {!small &&
+          (frozen ? (
+            <span className="rounded-full bg-white px-2.5 py-1 text-xs font-bold tracking-[0.06em] text-ink">FROZEN</span>
+          ) : (
+            <span className="text-xs font-semibold tracking-[0.08em] text-white/85">VIRTUAL</span>
+          ))}
       </div>
 
       {card ? (
         <div className="relative flex flex-col gap-1.5">
           {details?.name && <p className="text-xs font-semibold tracking-[0.06em] text-white/90">{details.name.toUpperCase()}</p>}
+          {!details && !small && <p className="text-xs text-white/85">{frozen ? 'Frozen' : 'Spends from your balance'}</p>}
           {/* Fuente proporcional con cifras parejas: el número entra en una línea aun en 360 px. */}
           <p className={`whitespace-nowrap tabular-nums ${small ? 'text-xs tracking-[0.12em]' : 'text-xl font-semibold tracking-[0.07em]'}`}>{pan ?? `•••• ${card.last4}`}</p>
           <div className="flex items-end justify-between gap-2">

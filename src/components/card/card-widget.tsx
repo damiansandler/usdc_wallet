@@ -63,11 +63,9 @@ export function CardWidget({ refreshKey }: { refreshKey: number }) {
           </g>
         </svg>
         <div className="relative flex items-center justify-between">
-          <span className="flex items-center gap-2">
-            <span aria-hidden className="flex h-[26px] w-[26px] items-center justify-center rounded-lg bg-white/20">
-              <span className="h-2.5 w-2.5 rounded-full border-[2.2px] border-white" />
-            </span>
-            {card.nickname && <span className="truncate text-meta font-semibold">{card.nickname}</span>}
+          {/* Igual que la tarjeta de la pantalla Card: solo la marca, sin el nombre de la tarjeta. */}
+          <span aria-hidden className="flex h-[26px] w-[26px] items-center justify-center rounded-lg bg-white/20">
+            <span className="h-2.5 w-2.5 rounded-full border-[2.2px] border-white" />
           </span>
           {card.frozen ? (
             <span className="rounded-full bg-white px-2.5 py-1 text-xs font-bold tracking-[0.06em] text-ink">FROZEN</span>
