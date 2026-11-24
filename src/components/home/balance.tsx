@@ -27,8 +27,12 @@ export function BalanceCard(props: {
   return (
     <section
       aria-label="Balance"
-      className="relative overflow-hidden bg-hero text-white lg:rounded-[28px] lg:shadow-lift"
+      className="relative overflow-clip bg-hero text-white lg:rounded-[28px] lg:shadow-lift"
     >
+      {/*
+        overflow-clip (no hidden): los anillos se salen del bloque y, con hidden, el navegador podía desplazar
+        el bloque por dentro al abrir un flujo; el saldo quedaba cortado ("…19.07"). clip no se desplaza nunca.
+      */}
       <Rings />
       {/* Celular: saldo centrado (como el lienzo). Escritorio: saldo a la izquierda y acciones a la derecha. */}
       {/* Tablet: el contenido del azul en una columna de 600 px (si no, las acciones quedaban muy separadas). */}

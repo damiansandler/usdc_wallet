@@ -41,7 +41,7 @@ export function WaitingScreen({
   closeHint?: string;
 }) {
   return (
-    <div className="relative flex min-h-full flex-1 flex-col overflow-hidden bg-hero px-5 pb-8 text-white">
+    <div className="relative flex min-h-full flex-1 flex-col overflow-clip bg-hero px-5 pb-8 text-white">
       <HeroRings />
       <section className="relative mx-auto flex w-full max-w-[400px] flex-col items-center pt-24 text-center" aria-live="polite">
         <svg role="img" aria-label="In progress" className="animate-spin text-white" width="88" height="88" viewBox="0 0 96 96" fill="none">

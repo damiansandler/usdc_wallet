@@ -51,7 +51,7 @@ export function CardWidget({ refreshKey }: { refreshKey: number }) {
         aria-label={`Open your card ending in ${card.last4}`}
         // Pedido del PM (referencia ether.fi): mismo ancho y alto que Borrow, en el celular y en el escritorio.
         // Azul oscuro (gris si está congelada).
-        className={`b-press group relative flex min-h-[206px] w-full flex-col justify-between overflow-hidden rounded-[20px] px-[22px] py-5 text-white shadow-[0_24px_40px_-22px_rgba(3,10,28,0.6)] transition-transform hover:-translate-y-0.5 lg:h-full ${
+        className={`b-press group relative flex min-h-[206px] w-full flex-col justify-between overflow-clip rounded-[20px] px-[22px] py-5 text-white shadow-[0_24px_40px_-22px_rgba(3,10,28,0.6)] transition-transform hover:-translate-y-0.5 lg:h-full ${
           card.frozen ? 'bg-frozen' : 'bg-hero-deep'
         }`}
       >

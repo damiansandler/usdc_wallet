@@ -142,7 +142,7 @@ function FloatingCards() {
 function HeroSide({ flow }: { flow: Flow }) {
   const codeStep = flow.step === 'code';
   return (
-    <section className="relative flex flex-1 flex-col overflow-hidden bg-hero px-6 pb-8 pt-safe lg:min-h-dvh lg:items-center lg:justify-center lg:gap-11 lg:px-16 lg:py-24 lg:text-center">
+    <section className="relative flex flex-1 flex-col overflow-clip bg-hero px-6 pb-8 pt-safe lg:min-h-dvh lg:items-center lg:justify-center lg:gap-11 lg:px-16 lg:py-24 lg:text-center">
       <Rings className="-top-[220px] lg:top-[42%] lg:-translate-y-1/2" />
 
       {/* Celular: marca (y volver en el paso del código). Escritorio: marca arriba a la izquierda. */}

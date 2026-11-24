@@ -85,7 +85,7 @@ export function CardArt({
     <Tag
       type={onClick ? 'button' : undefined}
       onClick={onClick}
-      className={`relative flex aspect-[1.586] w-full ${width} flex-col justify-between overflow-hidden text-left text-white shadow-lift transition-colors ${
+      className={`relative flex aspect-[1.586] w-full ${width} flex-col justify-between overflow-clip text-left text-white shadow-lift transition-colors ${
         small ? 'rounded-xl p-3' : 'rounded-[20px] p-5'
       } ${frozen ? 'bg-frozen' : 'bg-hero-deep'} ${onClick ? 'b-press cursor-pointer' : ''}`}
     >

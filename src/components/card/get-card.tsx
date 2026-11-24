@@ -327,7 +327,7 @@ export function GetCardFlow({ initial, onActive }: { initial: CardState; onActiv
 
       {step === 'done' && (
         // Un "momento de plata" (regla 1): la tarjeta lista, en azul.
-        <section className="relative flex flex-col items-center overflow-hidden rounded-[28px] bg-hero px-5 pb-6 pt-8 text-center text-white">
+        <section className="relative flex flex-col items-center overflow-clip rounded-[28px] bg-hero px-5 pb-6 pt-8 text-center text-white">
           <div className="b-rise flex w-full justify-center">
             <CardArt card={state.card} size="md" />
           </div>

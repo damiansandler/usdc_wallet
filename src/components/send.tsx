@@ -135,7 +135,7 @@ function SendHub({ balance, onClose, go }: { balance: string | null; onClose: ()
         <button
           type="button"
           onClick={() => go({ name: 'cash' })}
-          className="b-press relative flex h-40 flex-col justify-between overflow-hidden rounded-3xl bg-hero p-[18px] text-left text-white lg:h-44"
+          className="b-press relative flex h-40 flex-col justify-between overflow-clip rounded-3xl bg-hero p-[18px] text-left text-white lg:h-44"
         >
           <svg aria-hidden className="pointer-events-none absolute right-0 top-0" width="170" height="160" viewBox="0 0 170 160" fill="none">
             <g stroke="#FFFFFF" strokeOpacity="0.09">
