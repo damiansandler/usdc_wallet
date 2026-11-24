@@ -69,7 +69,8 @@ export function PinFlow({
   const sub = mismatch ? "The PINs don't match. Try again." : confirming ? 'Enter the same 4 digits again.' : 'Avoid easy ones like 1234 or your birth year.';
 
   return (
-    <section className="flex flex-col">
+    // flex-1: las acciones van al pie en el celular, como en el resto de los flujos.
+    <section className="flex flex-1 flex-col">
       {header ?? <ProgressBar current={confirming ? 2 : 1} total={2} />}
       <h2 className="mt-6 text-heading font-semibold leading-tight tracking-[-0.03em] text-ink">{title}</h2>
       <p className={`mt-2 text-base ${mismatch ? 'font-semibold text-danger' : 'text-muted'}`} aria-live="polite">
@@ -100,17 +101,22 @@ export function PinFlow({
         ) : (
           <CodeInput key="first" length={4} masked boxSize="lg" autoFocus label="4-digit PIN" value={first} onChange={setFirst} />
         )}
-        <p className="mt-3 text-center text-meta text-muted">Tap the boxes and type with your keyboard</p>
       </div>
       {error && (
         <p role="alert" className="mt-5 rounded-2xl bg-danger-tint px-3.5 py-3 text-sm font-medium text-danger">
           {error}
         </p>
       )}
-      <div className="mt-8 flex flex-col gap-1.5">
-        <Button onClick={() => void save(first)} disabled={step !== 'ok'} busy={busy} className="w-full">
-          {busy ? 'Saving…' : mode === 'create' ? 'Set PIN' : 'Save PIN'}
-        </Button>
+      {/*
+        Cada paso avanza solo al completar las 4 cifras y la confirmación guarda sola: no hay un botón que no haga
+        nada. El principal aparece mientras guarda ("Saving…") o para reintentar si falló.
+      */}
+      <div className="mt-auto flex flex-col gap-1.5 pt-8 lg:mt-8">
+        {(busy || (error && step === 'ok')) && (
+          <Button onClick={() => void save(first)} busy={busy} className="w-full">
+            {busy ? 'Saving…' : 'Try again'}
+          </Button>
+        )}
         {confirming && !busy && (
           <Button
             variant="ghost"

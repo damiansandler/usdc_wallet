@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useApi } from '@/lib/api';
-import { activityStatus, activityTitle, filterActivity, groupByDay, moneyNote, receiptFor, shortReference, type ActivityFilter, type ActivityItem } from '@/lib/ui/activity';
+import { activityStatus, activitySubtitle, activityTitle, filterActivity, groupByDay, moneyNote, receiptFor, shortReference, type ActivityFilter, type ActivityItem } from '@/lib/ui/activity';
 import { SheetFrame } from '../sheet';
 import { Button } from '../ui/button';
 import { AlertIcon, ChevronRightIcon, CopyIcon, DepositIcon, DownloadIcon, ExternalIcon, ListIcon, SendIcon } from '../ui/icons';
@@ -84,7 +84,7 @@ function Row({ item, when, onOpen }: { item: ActivityItem; when: string; onOpen:
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="truncate text-copy font-semibold text-ink">{titleOf(item)}</span>
           <span className="truncate text-meta text-muted">
-            {item.description} · {when}
+            {activitySubtitle(item, when)}
           </span>
         </span>
         <span className="flex shrink-0 flex-col items-end gap-0.5">

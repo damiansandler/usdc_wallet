@@ -80,6 +80,32 @@ export function activityTitle(item: ActivityItem): string {
   return item.type === 'deposit' ? 'Money in' : 'Money out';
 }
 
+// Comienzos de descripción que repiten lo que ya dice el título de la fila (y con qué reemplazarlos).
+const REPEATS_TITLE: [RegExp, string][] = [
+  [/^Withdrawal · Mexico(?: · )?/, ''],
+  [/^Bought with card(?: · )?/, ''],
+  [/^Cash out to /, 'To '],
+  [/^Sent to /, 'To '],
+  [/^Received from /, 'From '],
+];
+
+/**
+ * Subtítulo de una fila de actividad: solo lo que el título no dice, y la hora. Antes se leía
+ * "Withdrawal to Mexico / Withdrawal · Mexico · card •••• 5119 · 2m ago" y la línea se cortaba.
+ */
+export function activitySubtitle(item: ActivityItem, when: string): string {
+  let d = item.description.trim();
+  if (d === activityTitle(item)) d = '';
+  for (const [re, rep] of REPEATS_TITLE) {
+    if (re.test(d)) {
+      d = d.replace(re, rep);
+      break;
+    }
+  }
+  d = d ? d.charAt(0).toUpperCase() + d.slice(1) : '';
+  return d ? `${d} · ${when}` : when;
+}
+
 export type ActivityFilter = 'all' | 'in' | 'out';
 
 export function filterActivity(items: ActivityItem[], filter: ActivityFilter) {

@@ -10,12 +10,12 @@ describe('cash to Colombia: 3 user-facing steps', () => {
     for (const st of ['quoted', 'payout_created', 'awaiting_deposit'] as const) {
       expect(states(cashSteps(st, null))).toEqual(['active', 'todo', 'todo']);
     }
-    expect(labels(cashSteps('awaiting_deposit', null))).toEqual(['Sending your dollars', 'Convert to pesos', 'Deliver via Bre-B']);
+    expect(labels(cashSteps('awaiting_deposit', null))).toEqual(['Sending your dollars', 'Converting to pesos', 'Sending via Bre-B']);
   });
 
   it('moves to converting, then delivering', () => {
     expect(states(cashSteps('deposit_confirmed', null))).toEqual(['done', 'active', 'todo']);
-    expect(labels(cashSteps('deposit_confirmed', null))).toEqual(['Dollars sent', 'Converting to pesos', 'Deliver via Bre-B']);
+    expect(labels(cashSteps('deposit_confirmed', null))).toEqual(['Dollars sent', 'Converting to pesos', 'Sending via Bre-B']);
     expect(states(cashSteps('executed_pending', null))).toEqual(['done', 'done', 'active']);
     expect(labels(cashSteps('executed_pending', null))[2]).toBe('Sending via Bre-B');
   });
@@ -41,7 +41,7 @@ describe('add money: 3 user-facing steps', () => {
 
   it('waits on the card first, also while in review', () => {
     for (const x of ['created', 'processing', 'in_review'] as const) expect(st(x)).toEqual(['active', 'todo', 'todo']);
-    expect(addSteps('processing').map((s) => s.label)).toEqual(['Processing your card', 'Receive the USDC', 'Send to your wallet']);
+    expect(addSteps('processing').map((s) => s.label)).toEqual(['Processing your card', 'Waiting for the USDC', 'Sending to your wallet']);
   });
 
   it('after payment waits for the USDC (also when delayed), then sends it', () => {
@@ -80,7 +80,7 @@ describe('withdraw to Mexico: 3 user-facing steps', () => {
     expect(mxSteps('sending')[0].label).toBe('Sending your dollars');
     expect(st('processing')).toEqual(['done', 'active', 'todo']);
     expect(st('on_hold')).toEqual(['done', 'active', 'todo']);
-    expect(mxSteps('processing').map((s) => s.label)).toEqual(['Dollars sent to Transak', 'Transak is processing', 'Pesos to your card']);
+    expect(mxSteps('processing').map((s) => s.label)).toEqual(['Dollars sent to Transak', 'Transak is processing', 'Sending pesos to your card']);
   });
 
   it('is all done when completed', () => {

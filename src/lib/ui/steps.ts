@@ -13,9 +13,9 @@ export type CashFailedStep = 'payout' | 'deposit' | 'confirmed' | 'executed' | '
 
 // [hecho, en curso, pendiente] para cada paso del usuario.
 const CASH: [string, string, string][] = [
-  ['Dollars sent', 'Sending your dollars', 'Send your dollars'],
-  ['Converted to pesos', 'Converting to pesos', 'Convert to pesos'],
-  ['Delivered via Bre-B', 'Sending via Bre-B', 'Deliver via Bre-B'],
+  ['Dollars sent', 'Sending your dollars', 'Sending your dollars'],
+  ['Converted to pesos', 'Converting to pesos', 'Converting to pesos'],
+  ['Delivered via Bre-B', 'Sending via Bre-B', 'Sending via Bre-B'],
 ];
 
 /** Paso del usuario en curso según el estado técnico (3 = todo hecho). */
@@ -47,9 +47,9 @@ export function cashSteps(status: CashStatus, failedStep: CashFailedStep): UserS
 export type AddStatus = 'created' | 'processing' | 'in_review' | 'paid' | 'forwarding' | 'deposited' | 'failed' | 'delayed' | 'refunded' | 'charged_back';
 
 const ADD: [string, string, string][] = [
-  ['Payment approved', 'Processing your card', 'Approve the payment'],
-  ['USDC received from Coinflow', 'Waiting for the USDC', 'Receive the USDC'],
-  ['In your wallet', 'Sending to your wallet', 'Send to your wallet'],
+  ['Payment approved', 'Processing your card', 'Processing your card'],
+  ['USDC received from Coinflow', 'Waiting for the USDC', 'Waiting for the USDC'],
+  ['In your wallet', 'Sending to your wallet', 'Sending to your wallet'],
 ];
 
 /**
@@ -85,10 +85,12 @@ export function addPattern(status: AddStatus): Pattern {
 /** Estados en curso o terminados de un retiro a México (API `/api/mx-withdrawals`) que muestran pasos. */
 export type MxProgressStatus = 'sending' | 'processing' | 'on_hold' | 'completed';
 
+// [terminado, en curso, pendiente]: el pendiente usa la misma forma que el en curso (lienzo: "Sending via Bre-B"),
+// así los tres pasos se leen parejos en vez de mezclar pasado, gerundio e imperativo.
 const MX: [string, string, string][] = [
-  ['Dollars sent to Transak', 'Sending your dollars', 'Send your dollars'],
-  ['Transak processed it', 'Transak is processing', 'Transak processes it'],
-  ['Pesos sent to your card', 'Sending pesos to your card', 'Pesos to your card'],
+  ['Dollars sent to Transak', 'Sending your dollars', 'Sending your dollars'],
+  ['Transak processed it', 'Transak is processing', 'Transak is processing'],
+  ['Pesos sent to your card', 'Sending pesos to your card', 'Sending pesos to your card'],
 ];
 
 /**

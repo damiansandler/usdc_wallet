@@ -42,7 +42,6 @@ export function AmountInput({
     setPrevValue(value);
     if (sanitizeAmount(raw, maxDecimals) !== value) setRaw(value);
   }
-  const chars = Math.max(1, raw.length);
   return (
     <div className="flex flex-col items-center">
       {label && (
@@ -56,28 +55,39 @@ export function AmountInput({
             {prefix}
           </span>
         )}
-        <input
-          id={id}
-          type="text"
-          inputMode="decimal"
-          autoComplete="off"
-          autoFocus={autoFocus}
-          disabled={disabled}
-          aria-label={label ? undefined : ariaLabel}
-          aria-invalid={invalid || undefined}
-          placeholder="0"
-          value={raw}
-          onChange={(e) => {
-            const next = e.target.value.replace(/[^0-9.,]/g, '');
-            const accepted = acceptAmount(next, maxDecimals);
-            if (accepted === null) return; // decimales de más: la tecla no se toma
-            setRaw(next);
-            onChange(accepted);
-          }}
-          // Ancho calculado (no field-sizing, que Firefox no soporta): el número queda pegado al símbolo.
-          style={{ width: `${chars * 0.62 + 0.1}em` }}
-          className={`min-w-[0.7em] max-w-[6.5em] border-0 bg-transparent p-0 text-amount-lg font-semibold leading-tight tracking-[-0.05em] caret-hero outline-none tabular-nums placeholder:text-faint ${invalid ? 'text-danger' : 'text-ink'}`}
-        />
+        {/*
+          El ancho lo da un texto espejo invisible con el mismo contenido (funciona en todos los navegadores):
+          el número queda pegado al símbolo y el cursor justo después del último dígito. Cifras proporcionales:
+          con las de ancho fijo, un "1" solo dejaba un hueco antes del cursor.
+        */}
+        <span className="relative inline-block max-w-[6.5em] text-amount-lg font-semibold leading-tight tracking-[-0.05em]">
+          <span aria-hidden className="invisible block overflow-hidden whitespace-pre pr-[0.06em]">
+            {raw || '0'}
+          </span>
+          <input
+            id={id}
+            type="text"
+            inputMode="decimal"
+            autoComplete="off"
+            size={1}
+            autoFocus={autoFocus}
+            disabled={disabled}
+            aria-label={label ? undefined : ariaLabel}
+            aria-invalid={invalid || undefined}
+            placeholder="0"
+            value={raw}
+            onChange={(e) => {
+              const next = e.target.value.replace(/[^0-9.,]/g, '');
+              const accepted = acceptAmount(next, maxDecimals);
+              if (accepted === null) return; // decimales de más: la tecla no se toma
+              setRaw(next);
+              onChange(accepted);
+            }}
+            // Encima del texto espejo y de su mismo tamaño: el ancho propio del input no cuenta.
+            className={`absolute inset-0 h-full w-full min-w-0 border-0 bg-transparent p-0 caret-hero outline-none placeholder:text-faint ${invalid ? 'text-danger' : 'text-ink'}`}
+            style={{ font: 'inherit', letterSpacing: 'inherit' }}
+          />
+        </span>
         {suffix && <span className="ml-2 text-2xl font-bold text-hero">{suffix}</span>}
       </div>
     </div>

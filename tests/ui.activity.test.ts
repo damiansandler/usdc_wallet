@@ -109,3 +109,22 @@ describe('format helpers', () => {
     expect(clock(75)).toBe('1:15');
   });
 });
+
+describe('activity row subtitle (polish)', () => {
+  // La fila no repite lo que ya dice el título: queda solo lo nuevo, y la hora.
+  const base = { type: 'transfer' as const, amountUsdc: '1', status: 'delivered' as const, txHash: null, createdAt: 0 };
+  it('drops the parts the title already says', async () => {
+    const { activitySubtitle } = await import('@/lib/ui/activity');
+    expect(activitySubtitle({ ...base, id: 'mx_1', description: 'Withdrawal · Mexico · card •••• 5119' }, '2m ago')).toBe('Card •••• 5119 · 2m ago');
+    expect(activitySubtitle({ ...base, id: 'mx_1', description: 'Withdrawal · Mexico · card •••• 5119 · in review' }, '2m ago')).toBe('Card •••• 5119 · in review · 2m ago');
+    expect(activitySubtitle({ ...base, id: 'wd_1', description: 'Cash out to Simulated Holder · Bre-B' }, '3h ago')).toBe('To Simulated Holder · Bre-B · 3h ago');
+    expect(activitySubtitle({ ...base, id: 'drip_1', type: 'deposit', description: 'Faucet' }, '17m ago')).toBe('17m ago');
+    expect(activitySubtitle({ ...base, id: 'buy_1', type: 'deposit', description: 'Bought with card' }, '1d ago')).toBe('1d ago');
+    expect(activitySubtitle({ ...base, id: 'buy_1', type: 'deposit', description: 'Bought with card · in review' }, '1d ago')).toBe('In review · 1d ago');
+  });
+  it('keeps descriptions that add something', async () => {
+    const { activitySubtitle } = await import('@/lib/ui/activity');
+    expect(activitySubtitle({ ...base, id: 'tr_1', description: 'Sent to ana@example.com' }, 'Just now')).toBe('To ana@example.com · Just now');
+    expect(activitySubtitle({ ...base, id: 'cp_1', title: 'Card purchase', description: 'Test Store' }, '3m ago')).toBe('Test Store · 3m ago');
+  });
+});
