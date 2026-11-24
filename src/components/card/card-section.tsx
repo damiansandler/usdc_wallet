@@ -195,9 +195,10 @@ function CardScreen({
 
   return (
     // Pedido del PM (referencia ether.fi): sin el bloque azul detrás. La tarjeta es el único azul de la pantalla;
-    // las acciones son botones con borde y los ajustes, filas. Escritorio: tarjeta a la izquierda, ajustes a la derecha.
-    <div className="flex flex-col gap-5 lg:grid lg:grid-cols-[minmax(0,360px)_minmax(0,1fr)] lg:items-start lg:gap-x-10 lg:gap-y-6">
-      <header className="flex items-center justify-between lg:col-span-2">
+    // las acciones son botones con borde y los ajustes, filas. Una sola columna centrada, también en el escritorio
+    // (en dos columnas los bloques quedaban desparejos).
+    <div className="mx-auto flex w-full max-w-[520px] flex-col gap-5">
+      <header className="flex items-center justify-between">
         <h1 className="text-heading font-semibold tracking-[-0.03em] text-ink">Card</h1>
         <span className="rounded-full border border-line-strong px-2.5 py-1 text-xs font-semibold tracking-[0.06em] text-muted">VIRTUAL</span>
       </header>
