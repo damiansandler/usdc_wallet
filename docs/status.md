@@ -15,8 +15,8 @@ Last updated: 2026-11-24. Read this when starting a new session.
 | Manage wallet (address, Copy, Polygonscan, test faucet) from the account menu or Receive | ✅ |
 | Transactions (`/transactions`, up to 50 movements) | ✅ |
 | **Add funds / Deposit**: buying USDC with a card via Coinflow (see `specs/001-add-funds/spec.md`) | ✅ tested end to end in sandbox |
-| **Send**: screen to choose **Cash** or **USDC** (see `specs/002-send-usdc/spec.md`) | ✅ published |
-| **Send → Cash → Colombia**: cash-out to COP via Bre-B with a **simulated** Mural | ✅ (real Mural never tested) |
+| **Send**: screen to choose **Bank account** or **USDC** (see `specs/002-send-usdc/spec.md`) | ✅ published |
+| **Send → Bank account → Colombia**: cash-out to COP via Bre-B with a **simulated** Mural | ✅ (real Mural never tested) |
 | **Send → USDC**: transfer to another registered user by email (treasury pays the gas, min. 1 / max. 500 USDC in 24 h) | ✅ published and tested with two real accounts on Amoy |
 | New users get their wallet created even if the code sign-in doesn't create it | ✅ |
 | Test faucet (0.01 USDC, max. 1/day) and treasury `/admin` | ✅ |
@@ -49,7 +49,7 @@ Last updated: 2026-11-24. Read this when starting a new session.
 - **"Send pays with card":** if the balance isn't enough when sending, pay the difference with a card. It was out of scope for Add funds; start with `/spec`.
 - **Withdraw → Mexico, first staging run:** see the open questions in `docs/providers/transak.md` (TRNSK from the treasury, MXN card payouts in staging, KYC for a Mexican user). Before: Transak partner fee to 0%, TRNSK in the treasury, the `TRANSAK_*` / `WITHDRAW_*` variables in `.env.local` (and `.env.example`).
 - **Withdraw → Mexico on Railway:** Transak wants whitelisted static egress IPs and the referrer domain; Railway needs a static IP. Ask Transak support.
-- **Send to Mexico (pay someone else):** still *Soon* in Send → Cash. Neither Transak nor MoonPay pays third parties in MXN; MoonPay Enterprise plans SPEI for Q4 2026.
+- **Send to Mexico (pay someone else):** still *Soon* in Send → Bank account. Neither Transak nor MoonPay pays third parties in MXN; MoonPay Enterprise plans SPEI for Q4 2026.
 - **Send → USDC, pending:** edit the limits from `/admin` (today they are only shown), email notifications to the recipient, inviting people without an account, sending to external addresses (decided: not for now).
 
 Product vision, actors, rules and open questions: `docs/business.md`.

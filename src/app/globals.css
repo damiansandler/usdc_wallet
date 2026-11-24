@@ -62,7 +62,7 @@ body {
 
 /*
  * Tailwind v4 deja los botones con la flecha del mouse: todo lo que se puede tocar muestra la manito
- * (las tarjetas Cash / USDC de Send, filas, acciones). Lo deshabilitado no: no hace nada.
+ * (las tarjetas Bank account / USDC de Send, filas, acciones). Lo deshabilitado no: no hace nada.
  */
 button:not(:disabled),
 [role='button']:not([aria-disabled='true']),
