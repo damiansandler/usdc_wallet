@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { DEMO_TIMEOUT_MS, DEMO_UNAVAILABLE, demoCredentials, demoIsAdmin, demoStatus, runDemoLogin, shouldStartDemo, stripDemoParam, wantsDemo } from '@/lib/demo';
+import { DEMO_TIMEOUT_MS, DEMO_UNAVAILABLE, demoCredentials, demoIsAdmin, demoStatus, isDemoAccount, runDemoLogin, shouldStartDemo, stripDemoParam, wantsDemo } from '@/lib/demo';
 
 // Spec 007: el enlace "Launch demo" entra solo con la cuenta de prueba de Privy.
 
@@ -124,5 +124,19 @@ describe('demo: what the sign-in gate shows (criteria 1, 2, 4, 5)', () => {
 
   it('after signing out, the normal sign-in comes back (no endless loading)', () => {
     expect(demoStatus({ authenticated: false, creds, result: 'ok' })).toBe('idle');
+  });
+});
+
+describe('demo: is this the demo account? (Withdraw → Mexico is off in the demo)', () => {
+  it('matches the signed-in email with the demo email, ignoring case and spaces', () => {
+    expect(isDemoAccount('test-1234@privy.io', 'test-1234@privy.io')).toBe(true);
+    expect(isDemoAccount('Test-1234@Privy.io', ' test-1234@privy.io ')).toBe(true);
+  });
+
+  it('is false for anyone else, or when the demo is off', () => {
+    expect(isDemoAccount('someone@x.com', 'test-1234@privy.io')).toBe(false);
+    expect(isDemoAccount('test-1234@privy.io', undefined)).toBe(false);
+    expect(isDemoAccount('test-1234@privy.io', '')).toBe(false);
+    expect(isDemoAccount('', '')).toBe(false);
   });
 });

@@ -33,6 +33,15 @@ export function demoCredentials(env: {
   return { email, code };
 }
 
+/**
+ * ¿La sesión es la cuenta demo? Sirve para apagar lo que el visitante no puede terminar,
+ * por ejemplo el retiro a México: Transak manda un código al email de prueba, que nadie lee.
+ */
+export function isDemoAccount(email: string | undefined, demoEmail: string | undefined): boolean {
+  const demo = demoEmail?.trim().toLowerCase();
+  return !!demo && email?.trim().toLowerCase() === demo;
+}
+
 export function wantsDemo(search: string): boolean {
   return new URLSearchParams(search).has('demo');
 }
