@@ -121,6 +121,16 @@ select:focus-visible {
 .b-shake { animation: b-shake .4s ease; }
 .b-press { transition: transform .15s ease; }
 .b-press:active { transform: scale(.97); }
+/* "Your card is ready" (lienzo CardReady): la tarjeta llega inclinada, un brillo la cruza y el texto sube después. */
+@keyframes b-card-in { 0% { transform: perspective(900px) translateY(220px) rotateX(55deg) rotateZ(-8deg) scale(.85); opacity: 0; } 60% { opacity: 1; } 100% { transform: perspective(900px) translateY(0) rotateX(0) rotateZ(-4deg) scale(1); opacity: 1; } }
+@keyframes b-sweep { 0% { transform: translateX(-160%) skewX(-18deg); } 100% { transform: translateX(460%) skewX(-18deg); } }
+@keyframes b-glow { 0%, 100% { opacity: .45; } 50% { opacity: .8; } }
+.b-card-in { animation: b-card-in 1.1s cubic-bezier(.16,.9,.25,1) .15s both; }
+.b-sweep { animation: b-sweep 1.4s ease-in-out 1.1s both; }
+.b-glow { animation: b-glow 3.2s ease-in-out infinite; }
+.b-rise-1 { animation: b-rise .6s ease-out 1s both; }
+.b-rise-2 { animation: b-rise .6s ease-out 1.15s both; }
+.b-rise-3 { animation: b-rise .6s ease-out 1.3s both; }
 /* El check que se dibuja en las pantallas de éxito. */
 .b-draw { stroke-dasharray: 30; stroke-dashoffset: 30; animation: draw .45s ease-out .3s forwards; }
 
