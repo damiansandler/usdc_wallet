@@ -369,7 +369,7 @@ export function WithdrawMxSheet({ balance, onClose }: { balance: string | null; 
           {quote.state === 'error' && <ErrorBox text={quote.error ?? 'Could not get a quote. Try again.'} />}
           {q && (
             <>
-              <dl className="b-rise flex flex-col divide-y divide-line-strong/60 rounded-[22px] bg-surface px-[18px] py-1">
+              <dl className="b-rise flex flex-col rounded-[22px] bg-surface px-[18px] py-1">
                 <Line label="Rate" value={`$1 ≈ ${q.rateMxn ?? '—'} MXN`} />
                 <Line label="Transak fee" value={`${num2(q.feeMxn)} MXN`} />
                 <Line label="Network fee" value="Covered by the app" positive />
@@ -380,14 +380,14 @@ export function WithdrawMxSheet({ balance, onClose }: { balance: string | null; 
           )}
         </div>
 
-        <ol className="mt-6 flex flex-col gap-3 rounded-[22px] border border-line px-[18px] py-4">
+        <ol className="mt-5 flex flex-col gap-2.5 px-1">
           {[
             'Our partner Transak converts your dollars to pesos',
             'The first time, you add your debit card with them',
             'Pesos land on your card',
           ].map((t, i) => (
-            <li key={t} className="flex items-center gap-3 text-copy text-body">
-              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-tint text-meta font-bold text-hero">{i + 1}</span>
+            <li key={t} className="flex items-start gap-3 text-sm leading-snug text-body">
+              <span className="flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full bg-tint text-xs font-bold text-hero">{i + 1}</span>
               {t}
             </li>
           ))}
@@ -772,9 +772,10 @@ function StatusScreen({ withdrawal: w, now, onClose, onRetry }: { withdrawal: Wi
 
 function Line({ label, value, positive, strong, mono }: { label: string; value: string; positive?: boolean; strong?: boolean; mono?: boolean }) {
   return (
-    <div className="flex items-center justify-between gap-4 py-[13px]">
-      <dt className={`text-copy ${strong ? 'font-semibold text-ink' : 'text-muted'}`}>{label}</dt>
-      <dd className={`text-right tabular-nums ${strong ? 'text-lg font-semibold text-ink' : 'text-copy font-semibold'} ${positive ? 'text-positive' : 'text-ink'} ${mono ? 'font-mono' : ''}`}>
+    // El total ("You receive about") va separado por una línea punteada y más grande, como en el lienzo.
+    <div className={`flex items-center justify-between gap-4 ${strong ? 'mt-0.5 border-t border-dashed border-line-strong pb-[13px] pt-[15px]' : 'py-[13px]'}`}>
+      <dt className={`text-copy ${strong ? 'font-bold text-ink' : 'text-muted'}`}>{label}</dt>
+      <dd className={`text-right tabular-nums ${strong ? 'text-title font-bold tracking-[-0.02em] text-ink' : 'text-copy font-semibold'} ${positive ? 'text-positive' : 'text-ink'} ${mono ? 'font-mono' : ''}`}>
         {value}
       </dd>
     </div>

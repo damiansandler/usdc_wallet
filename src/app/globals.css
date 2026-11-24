@@ -86,11 +86,9 @@ textarea {
 .bg-frozen :focus-visible {
   outline-color: #ffffff;
 }
-/* Esperas y comprobantes: azules en el celular, claros en el escritorio (`lg:bg-canvas`): ahí el contorno vuelve a azul. */
-@media (min-width: 1024px) {
-  .lg\:bg-canvas :focus-visible {
-    outline-color: var(--color-hero);
-  }
+/* La pantalla de éxito es blanca aunque esté dentro del marco azul de los flujos: ahí el contorno es azul. */
+.on-light :focus-visible {
+  outline-color: var(--color-hero);
 }
 /* Los campos ya marcan el foco con su propio borde azul (TextField, casillas del código, buscador). */
 input:focus-visible,

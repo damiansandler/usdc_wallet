@@ -10,7 +10,7 @@ import { cashSteps } from '@/lib/ui/steps';
 import { cashPrompt } from '@/lib/ui/sign';
 import { AvailableBalance, SheetFrame } from './sheet';
 import { Button } from './ui/button';
-import { AlertIcon, CheckIcon, Flag, InfoIcon, Spinner } from './ui/icons';
+import { AlertIcon, BankIcon, CheckIcon, Flag, InfoIcon, Spinner } from './ui/icons';
 import { AmountInput, TextField } from './ui/inputs';
 import { DoneScreen, NoticeScreen, WaitingScreen } from './ui/outcome';
 import { StatusSteps } from './ui/progress';
@@ -368,10 +368,17 @@ export function CashOutSheet({
           <span className="text-sm font-medium text-muted">They get</span>
           <p className="mt-1.5 text-amount font-semibold leading-none tracking-[-0.05em] tabular-nums">
             {formatCop(quote.estimatedCop)}
-            <span className="ml-1.5 text-xl font-bold tracking-normal text-hero">COP</span>
+            <span className="ml-2 text-title font-semibold tracking-[-0.01em] text-muted">COP</span>
           </p>
         </section>
-        <div className="mt-6 flex items-center gap-3 rounded-[18px] border border-line px-4 py-3">
+        {/* Lienzo: el destinatario con el ícono del banco y la banderita de Colombia en la esquina. */}
+        <div className="mt-6 flex items-center gap-3.5 rounded-[20px] bg-surface px-4 py-3.5">
+          <span aria-hidden className="relative flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white text-hero">
+            <BankIcon className="w-5 h-5" strokeWidth={1.8} />
+            <span className="absolute -bottom-0.5 -right-0.5 flex rounded-full border-2 border-surface">
+              <Flag country="CO" size={16} />
+            </span>
+          </span>
           <span className="flex min-w-0 flex-1 flex-col">
             <span className="truncate text-copy font-semibold text-ink">{holder.name}</span>
             <span className="truncate text-meta text-muted">Bre-B key · {form.keyValue}</span>
@@ -380,7 +387,7 @@ export function CashOutSheet({
             Change
           </button>
         </div>
-        <dl className="mt-3 flex flex-col divide-y divide-line-strong/60 rounded-[22px] bg-surface px-[18px] py-1">
+        <dl className="mt-4 flex flex-col divide-y divide-line px-1">
           <Line label="You send" value={`$${usd(form.amountUsdc)}`} />
           <Line label="Fees" value={`$${exactUsd(quote.feeTotalUsdc)}`} note={`(${quote.exchangeFeePercent}% + $${quote.transactionFeeUsdc})`} />
           <Line label="Rate" value={`$1 = ${formatCop(quote.exchangeRate)} COP`} />

@@ -58,8 +58,8 @@ export function SheetFrame({
 
   if (hero) {
     return (
-      // Escritorio: fondo claro (pedido del PM); el contenido de la espera y el comprobante va centrado encima.
-      <div ref={ref} tabIndex={-1} className="fixed inset-0 lg:left-64 z-50 flex bg-hero outline-none lg:bg-canvas" role="dialog" aria-modal aria-label={title}>
+      // Azul para la espera; la pantalla de éxito trae su propio fondo blanco y lo cubre entero.
+      <div ref={ref} tabIndex={-1} className="fixed inset-0 lg:left-64 z-50 flex bg-hero outline-none" role="dialog" aria-modal aria-label={title}>
         <div className="relative flex h-full w-full flex-col overflow-y-auto">{children}</div>
         {overlay}
       </div>

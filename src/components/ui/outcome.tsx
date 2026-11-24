@@ -8,7 +8,7 @@ import { StatusSteps, type Step } from './progress';
 
 /**
  * Pantallas de resultado de un movimiento de plata (spec 006, regla 5 y 8):
- * - `WaitingScreen`: azul, ruedita, 3 pasos y "Close" (la operación sigue sola).
+ * - `WaitingScreen`: azul (también en el escritorio, pedido del PM), ruedita, 3 pasos y "Close" (la operación sigue sola).
  * - `DoneScreen`: pantalla de éxito estándar (blanco, check verde, monto, detalle), Done y Download receipt.
  * En el escritorio (pedido del PM) las dos van sobre fondo claro: contenido centrado en un ancho acotado y los
  * botones justo debajo; a pantalla completa en azul quedaban vacías y con los botones lejos, al pie.
@@ -17,7 +17,7 @@ import { StatusSteps, type Step } from './progress';
 
 function HeroRings({ cy = 218 }: { cy?: number }) {
   return (
-    <svg aria-hidden className="pointer-events-none absolute left-1/2 top-0 -translate-x-1/2 lg:hidden" width="900" height="900" viewBox="0 0 900 900" fill="none">
+    <svg aria-hidden className="pointer-events-none absolute left-1/2 top-0 -translate-x-1/2" width="900" height="900" viewBox="0 0 900 900" fill="none">
       <g stroke="#FFFFFF" strokeOpacity="0.06">
         {[110, 170, 230, 290, 350, 410].map((r) => (
           <circle key={r} cx="450" cy={cy} r={r} />
@@ -41,23 +41,23 @@ export function WaitingScreen({
   closeHint?: string;
 }) {
   return (
-    <div className="relative flex min-h-full flex-1 flex-col overflow-hidden bg-hero px-5 pb-8 text-white lg:bg-canvas lg:pb-12 lg:text-ink">
+    <div className="relative flex min-h-full flex-1 flex-col overflow-hidden bg-hero px-5 pb-8 text-white">
       <HeroRings />
-      <section className="relative mx-auto flex w-full max-w-[400px] flex-col items-center pt-24 text-center lg:max-w-[480px] lg:pt-16" aria-live="polite">
-        <svg role="img" aria-label="In progress" className="animate-spin text-white lg:text-hero" width="88" height="88" viewBox="0 0 96 96" fill="none">
+      <section className="relative mx-auto flex w-full max-w-[400px] flex-col items-center pt-24 text-center" aria-live="polite">
+        <svg role="img" aria-label="In progress" className="animate-spin text-white" width="88" height="88" viewBox="0 0 96 96" fill="none">
           <circle cx="48" cy="48" r="44" stroke="currentColor" strokeOpacity="0.18" strokeWidth="6" />
           <path d="M48 4a44 44 0 0 1 44 44" stroke="currentColor" strokeWidth="6" strokeLinecap="round" />
         </svg>
         <h2 className="mt-8 text-page font-semibold leading-none tracking-[-0.045em] tabular-nums">{title}</h2>
-        {subtitle && <p className="mt-3.5 text-base leading-relaxed text-white/80 lg:text-muted">{subtitle}</p>}
+        {subtitle && <p className="mt-3.5 text-base leading-relaxed text-white/80">{subtitle}</p>}
         <div className="mt-9 w-full text-left">
-          <StatusSteps steps={steps} tone="adaptive" />
+          <StatusSteps steps={steps} />
         </div>
       </section>
       {onClose && (
-        <div className="relative mx-auto mt-auto flex w-full max-w-[400px] flex-col items-center gap-2.5 pt-10 lg:mt-0 lg:max-w-[480px] lg:pt-6">
-          <span className="text-meta text-white/75 lg:text-muted">{closeHint}</span>
-          <Button variant="onHeroGhost" className="w-full lg:!border-line-strong lg:!bg-white lg:!text-ink lg:hover:!bg-surface" onClick={onClose}>
+        <div className="relative mx-auto mt-auto flex w-full max-w-[400px] flex-col items-center gap-2.5 pt-10">
+          <span className="text-meta text-white/75">{closeHint}</span>
+          <Button variant="onHeroGhost" className="w-full" onClick={onClose}>
             Close
           </Button>
         </div>
@@ -116,7 +116,7 @@ export function DoneScreen({
   const [open, setOpen] = useState(false);
   const { main, technical } = splitReceiptRows(ticket.rows);
   return (
-    <div className="flex min-h-full flex-1 flex-col bg-white px-5 pb-safe pt-safe text-ink lg:pb-12 lg:pt-10">
+    <div className="on-light flex min-h-full flex-1 flex-col bg-white px-5 pb-safe pt-safe text-ink lg:pb-12 lg:pt-10">
       <div className="mx-auto flex w-full max-w-[440px] flex-1 flex-col lg:flex-none">
         <section className="flex flex-col items-center pt-12 text-center lg:pt-4" role="status">
           <span aria-hidden className="b-pop flex h-[104px] w-[104px] items-center justify-center rounded-full bg-[#F1F9F4]">
