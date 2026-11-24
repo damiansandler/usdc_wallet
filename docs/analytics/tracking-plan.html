@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>USDC Wallet Tracking Plan</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a reference the team reads and builds from
+   IDEA the app's own design language (direction B): money moments in hero blue
+   PICTURE the lifecycle of each money flow drawn as a route of stations, client vs server
+   COLOUR white ground, ink #0c1220, hero #1b4e9b field, positive green, danger red
+   TYPE Hanken Grotesk (the app's face) + JetBrains Mono for event and property names
+   LAYOUT title and figures across the top, full-width blue band with the routes, then sticky tabs over the reference */
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#0b1120);--ink:light-dark(#0c1220,#eef2f8);--body:light-dark(#3b4352,#c4ccd9);--muted:light-dark(#5e6676,#97a1b2);
+--surface:light-dark(#f3f6fb,#121a2c);--line:light-dark(#e3e8f0,#1f2a40);--line2:light-dark(#d2dae6,#2b3854);
+--hero:light-dark(#1b4e9b,#163f80);--heroInk:light-dark(#1b4e9b,#8fb4f0);--tint:light-dark(#eaf0fa,#16233d);
+--pos:light-dark(#12784a,#4fd08f);--posT:light-dark(#eaf6ef,#10291e);--neg:light-dark(#b42318,#ff8a7e);--negT:light-dark(#fdecea,#311512);
+--amb:light-dark(#8a5a00,#f0c062);--ambT:light-dark(#fff5e0,#2c2210)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:130px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Hanken Grotesk",-apple-system,BlinkMacSystemFont,sans-serif;overflow-x:clip;-webkit-font-smoothing:antialiased}
+code,.mono{font-family:"JetBrains Mono",ui-monospace,Menlo,monospace;font-size:.86em}
+code{overflow-wrap:anywhere}
+.wrap{max-width:1240px;margin:0 auto;padding-inline:max(5vw,16px)}
+header{padding-block:clamp(28px,4vw,52px) 28px}
+h1{font-size:clamp(32px,4.4vw,48px);line-height:1.05;letter-spacing:-.02em;margin:0 0 12px;text-wrap:balance;font-weight:700}
+.lede{color:var(--body);max-width:62ch;margin:0;font-size:17px}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(9em,1fr));gap:12px;margin-top:28px;max-width:760px}
+.fig1{border-top:2px solid var(--ink);padding-top:8px}
+.fig1 b{display:block;font-size:clamp(28px,3.4vw,38px);line-height:1.1;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.fig1 span{color:var(--muted);font-size:14px}
+.band{background:var(--hero);color:#fff;padding-block:clamp(28px,4vw,48px)}
+.band h2{margin:0 0 6px;font-size:24px;letter-spacing:-.01em}
+.band p{margin:0 0 22px;color:#d6e2f6;max-width:70ch}
+.legend{display:flex;flex-wrap:wrap;gap:16px;margin-bottom:22px;font-size:14px;color:#d6e2f6}
+.legend i{display:inline-block;width:18px;height:12px;border-radius:6px;vertical-align:-1px;margin-right:6px}
+.route{display:grid;grid-template-columns:130px minmax(0,1fr);gap:12px 18px;align-items:center;padding-block:12px;border-top:1px solid rgba(255,255,255,.18)}
+.route>b{font-size:17px}
+.stops{display:flex;flex-wrap:wrap;align-items:center;gap:8px 0}
+.stop{font:500 13.5px/1 "JetBrains Mono",monospace;padding:9px 12px;border-radius:999px;border:1.5px solid rgba(255,255,255,.75);color:#fff;background:transparent;cursor:pointer;white-space:nowrap;min-height:36px}
+.stop.s{background:#fff;color:#1b4e9b;border-color:#fff}
+.stop.g{background:#d9f7e6;color:#0b5a37;border-color:#d9f7e6}
+.stop:hover,.stop:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.arr{width:22px;height:2px;background:rgba(255,255,255,.55);position:relative;flex:none}
+.arr:after{content:"";position:absolute;right:-1px;top:-4px;border:5px solid transparent;border-left:6px solid rgba(255,255,255,.75);border-right:0}
+.side{margin-left:14px;display:flex;gap:6px;flex-wrap:wrap;padding-left:14px;border-left:1px dashed rgba(255,255,255,.4)}
+.side .stop{font-size:12.5px;padding:7px 10px;min-height:32px;border-color:rgba(255,255,255,.5);color:#ffd9d4}
+.side .stop.s{background:rgba(255,255,255,.14);color:#ffe1dc;border-color:transparent}
+nav.tabs{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line)}
+nav.tabs .wrap{display:flex;gap:4px;overflow-x:auto}
+nav.tabs a{flex:none;padding:16px 14px 14px;color:var(--muted);text-decoration:none;font-weight:600;border-bottom:2.5px solid transparent;min-height:44px}
+nav.tabs a[aria-current=page]{color:var(--ink);border-color:var(--hero)}
+nav.tabs a:focus-visible{outline:2px solid var(--heroInk);outline-offset:-2px}
+main{padding-block:28px 72px}
+.view[hidden]{display:none}
+.tools{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-bottom:8px}
+.tools input{font:inherit;font-size:16px;padding:10px 14px;border:1px solid var(--line2);border-radius:12px;background:var(--bg);color:var(--ink);width:min(100%,340px);min-height:44px}
+.tools input:focus-visible{outline:2px solid var(--heroInk);outline-offset:1px}
+.seg{display:inline-flex;border:1px solid var(--line2);border-radius:12px;padding:3px}
+.seg button{font:inherit;font-weight:600;font-size:15px;border:0;background:none;color:var(--muted);padding:8px 14px;border-radius:9px;min-height:38px;cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--tint);color:var(--heroInk)}
+.count{color:var(--muted);font-size:14px}
+.auto{background:var(--surface);border-radius:16px;padding:16px 18px;margin:18px 0 8px;color:var(--body);font-size:15px}
+.auto b{color:var(--ink)}
+.grp{margin-top:36px}
+.grp h3{font-size:22px;margin:0;letter-spacing:-.01em}
+.grp>p{margin:4px 0 12px;color:var(--muted);max-width:75ch}
+.ev{display:grid;grid-template-columns:minmax(0,300px) minmax(0,1fr) minmax(0,1.25fr);gap:6px 24px;padding:16px 0;border-top:1px solid var(--line)}
+.ev:target{background:var(--tint);box-shadow:0 0 0 12px var(--tint);border-radius:2px}
+.nm{display:flex;flex-direction:column;gap:6px;align-items:flex-start}
+.nm button{font:600 14.5px/1.3 "JetBrains Mono",monospace;color:var(--ink);background:none;border:0;padding:0;text-align:left;cursor:copy}
+.nm button:hover{color:var(--heroInk)}
+.tags{display:flex;gap:6px;flex-wrap:wrap}
+.tag{font-size:12.5px;font-weight:600;padding:3px 9px;border-radius:999px;border:1px solid var(--line2);color:var(--muted)}
+.tag.server{background:var(--hero);border-color:var(--hero);color:#fff}
+.tag.client{color:var(--heroInk);border-color:color-mix(in srgb,var(--heroInk) 45%,transparent)}
+.tag.goal{background:var(--posT);border-color:transparent;color:var(--pos)}
+.tag.test{background:var(--ambT);border-color:transparent;color:var(--amb)}
+.tag.custom{background:var(--surface);border-color:var(--line2);color:var(--body)}
+.common{margin:-4px 0 12px;font-size:14px;color:var(--body)}
+.common code{color:var(--ink)}
+.warn{background:var(--ambT);color:var(--ink);border-radius:16px;padding:16px 18px;margin:0 0 8px;font-size:15px}
+.warn b{color:var(--amb)}
+.ds{color:var(--body);font-size:15.5px}
+.ds small{display:block;color:var(--muted);font-size:14px;margin-top:4px}
+.props{display:grid;gap:6px;align-content:start}
+.pr{display:grid;grid-template-columns:minmax(0,auto) minmax(0,1fr);gap:2px 10px;font-size:14px}
+.pr code{color:var(--ink);font-weight:500}
+.pr span{color:var(--muted)}
+.pr em{font-style:normal;color:var(--body)}
+.none{color:var(--muted);font-size:14px}
+.empty{padding:40px 0;color:var(--muted)}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th{text-align:left;font-size:13.5px;color:var(--muted);font-weight:600;padding:8px 12px 8px 0;border-bottom:1px solid var(--line2)}
+td{padding:12px 12px 12px 0;border-bottom:1px solid var(--line);vertical-align:top;color:var(--body)}
+td:first-child code{color:var(--ink);font-weight:600;font-size:14px}
+.scroll{overflow-x:auto}
+h2.sec{font-size:26px;letter-spacing:-.01em;margin:0 0 6px}
+.sub{color:var(--muted);margin:0 0 18px;max-width:75ch}
+.rules{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:14px}
+.rule{background:var(--surface);border-radius:16px;padding:18px}
+.rule h4{margin:0 0 6px;font-size:17px}
+.rule p{margin:0;color:var(--body);font-size:15px}
+.rule .ex{margin-top:10px;display:flex;flex-wrap:wrap;gap:6px}
+.ok{font-family:"JetBrains Mono",monospace;font-size:13px;padding:3px 8px;border-radius:8px}
+.ok{background:var(--posT);color:var(--pos)}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none}
+.toast.on{opacity:1}
+@media(prefers-reduced-motion:reduce){.toast{transition:none}}
+@media(max-width:900px){.ev{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.ev .props{grid-column:1/-1}}
+@media(max-width:600px){.route{grid-template-columns:minmax(0,1fr)}.ev{grid-template-columns:minmax(0,1fr)}.side{margin-left:0;border-left:0;padding-left:0;margin-top:6px;width:100%}
+table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{border:0;padding:3px 0;display:grid;grid-template-columns:8em minmax(0,1fr);gap:8px}.stack td::before{content:attr(data-l);color:var(--muted);font-size:13px}}
+</style>
+</head>
+<body>
+<header class="wrap">
+  <h1>USDC Wallet tracking plan</h1>
+  <p class="lede">Every money flow is measured with the same lifecycle, money outcomes come only from the server, and nothing personal leaves the app. Page views, sessions and attribution come from Amplitude's autocapture, so they are not listed here.</p>
+  <div class="figs" id="figs"></div>
+</header>
+
+<section class="band" aria-labelledby="lc">
+  <div class="wrap">
+    <h2 id="lc">How each money flow is measured</h2>
+    <p>Same shape for every flow: it starts on the client, the outcome is decided on the server. Each step is a funnel stage in Amplitude. Click a step to see its properties.</p>
+    <div class="legend"><span><i style="border:1.5px solid #fff"></i>Client event</span><span><i style="background:#fff"></i>Server event</span><span><i style="background:#d9f7e6"></i>Goal (conversion)</span><span><i style="background:rgba(255,255,255,.14);border:1px dashed rgba(255,255,255,.5)"></i>Other endings</span></div>
+    <div id="routes"></div>
+  </div>
+</section>
+
+<nav class="tabs" aria-label="Sections"><div class="wrap">
+  <a href="#events" data-v="events">Events</a>
+  <a href="#user-properties" data-v="user-properties">User properties</a>
+  <a href="#conventions" data-v="conventions">Conventions</a>
+</div></nav>
+
+<main class="wrap">
+  <section class="view" id="v-events">
+    <div class="tools">
+      <label for="q" class="count" style="position:absolute;left:-9999px">Search events</label>
+      <input id="q" type="search" placeholder="Search events or properties" autocomplete="off">
+      <div class="seg" role="group" aria-label="Source">
+        <button type="button" data-s="all" aria-pressed="true">All</button>
+        <button type="button" data-s="client" aria-pressed="false">Client</button>
+        <button type="button" data-s="server" aria-pressed="false">Server</button>
+      </div>
+      <span class="count" id="cnt"></span>
+    </div>
+    <div class="auto"><b>Recorded by autocapture, with no code:</b> page views (named as the Screens below; the app's routes carry no ids, so paths are safe), sessions, and marketing attribution (UTM and referrer, which also set the <code>initial_utm_*</code> user properties). Receipts are built inside the page, so autocapture can't be trusted to see them: they keep their own event. Click an event name to copy it.</div>
+    <div class="warn"><b>Privacy:</b> element-click autocapture and Session Replay read the text on screen. Recent contacts show emails and Bre-B keys, the account menu shows the email, Receive shows the address, and the card screen shows the number and CVC. Keep element clicks off, and mark those elements with Amplitude's masking class (<code>amp-mask</code>, or <code>amp-block</code> for the card details) before turning Session Replay on.</div>
+    <section class="grp" id="screens-grp"><h3>Screens</h3><p>No code: these are custom events created in Amplitude from the automatic page view, so they show up by name in every chart. Flows that open as a panel (Deposit, Transfer, Cash out, Card application) have no address of their own; their Started event plays this role.</p><p class="common">SDK setting this needs: <code>autocapture.pageViews.trackHistoryChanges: 'pathOnly'</code>, so moving between screens without a reload also counts. Split any of them by the user properties, for example Card Viewed by <code>card_status</code>.</p><div id="screens"></div></section>
+    <div id="groups"></div>
+  </section>
+
+  <section class="view" id="v-user-properties" hidden>
+    <h2 class="sec">User properties</h2>
+    <p class="sub">Only what describes the user's current state. Anything that can be worked out from events (counts, first and last dates, totals) is left to Amplitude's cohorts and computed properties.</p>
+    <div class="scroll"><table class="stack"><thead><tr><th>Property</th><th>Type and values</th><th>What it means</th><th>Set when</th><th>Source</th></tr></thead><tbody id="up"></tbody></table></div>
+    <div class="auto" style="margin-top:22px"><b>Set by Amplitude automatically, no code:</b> country and city (from IP), device, OS, browser, language, first seen, and the <code>initial_utm_*</code> and <code>initial_referrer</code> attribution properties.</div>
+  </section>
+
+  <section class="view" id="v-conventions" hidden>
+    <h2 class="sec">Conventions</h2>
+    <p class="sub">The rules that keep the taxonomy clean as the app grows. A new event that breaks one of them needs a reason.</p>
+    <div class="rules" id="rules"></div>
+  </section>
+</main>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+{
+const C='client',S='server';
+const amt=['amount_usdc','number','USDC, 6 decimals'];
+const dur=['duration_seconds','number','from when the server created the operation'];
+const mm=['money_moved','enum','yes, no, unknown'];
+const groups=[
+ {id:'account',name:'Sign in and account',desc:'From typing an email to having a wallet.',ev:[
+  ['Sign In Code Requested',C,0,'User submits their email and a code is sent.',[['is_resend','boolean']],'Never the email itself.'],
+  ['Sign In Failed',C,0,'Sign-in cannot continue at the email or the code step.',[['step','enum','email, code'],['error_code','enum','invalid_email, invalid_code, expired_code, too_many_attempts, network, unknown']]],
+  ['Sign In Completed',C,1,'User is signed in.',[['is_new_user','boolean']],'Only on a real sign-in, not when a saved session is restored on reload. Call setUserId with the internal user id just before it, and reset() on sign-out.'],
+  ['Wallet Created',C,0,'The user’s embedded wallet is created for the first time.',[['created_by','enum','privy, app_fallback']],'app_fallback: the app created it because the email-code sign-in did not.']]},
+ {id:'wallet',name:'Wallet and test funds',desc:'Receiving USDC and the test faucet.',ev:[
+  ['Address Copied',C,0,'User copies their wallet address.',[['location','enum','receive, manage_wallet']],'Never the address.'],
+  ['Test Funds Received',S,2,'The treasury sends test USDC to the user.',[['drip_id','string'],amt],'Disappears on mainnet, so it is not a goal.'],
+  ['Test Funds Rejected',S,2,'The faucet refuses the request or the send fails.',[['reason','enum','daily_limit, admin_user, treasury_empty, chain_error']]]]},
+ {id:'activity',name:'Activity',desc:'Looking back at movements.',ev:[
+  ['Activity Filtered',C,0,'User changes the activity filter.',[['filter','enum','all, in, out']]],
+  ['Transaction Viewed',C,0,'User opens a movement’s detail.',[['activity_type','enum','deposit, transfer_in, transfer_out, cash_out, card_payment, test_funds'],['status','enum','pending, done, failed'],['entry_point','enum','home, activity']]],
+  ['Receipt Downloaded',C,0,'User downloads the PDF receipt.',[['activity_type','enum','same values as Transaction Viewed']]]]},
+ {id:'deposit',name:'Deposit',desc:'Add money: buying USDC with a card through Coinflow.',route:['Deposit Started','Deposit Checkout Opened','Deposit Payment Submitted','Deposit Payment Confirmed','Deposit Completed'],side:['Deposit Delayed','Deposit Failed'],common:'flow_id',ev:[
+  ['Deposit Started',C,0,'Add money opens.',[['entry_point','enum','home, activity, other']]],
+  ['Deposit Checkout Opened',C,0,'User confirms the amount, the server creates the purchase, and Coinflow’s checkout is shown.',[['deposit_id','string'],amt,['fee_usd','number'],['preset','enum','10, 25, 50, none']]],
+  ['Deposit Payment Submitted',C,0,'User submits the card payment inside the checkout.',[['deposit_id','string'],amt],'No card data.'],
+  ['Deposit Payment Confirmed',S,0,'Coinflow confirms the charge, by webhook or by query.',[['deposit_id','string'],amt],'Once per deposit, even if the webhook repeats.'],
+  ['Deposit Completed',S,1,'The USDC reaches the user’s wallet.',[['deposit_id','string'],amt,['fee_usd','number'],dur,['is_first_deposit','boolean']]],
+  ['Deposit Delayed',S,0,'The purchase goes into review or takes longer than usual.',[['deposit_id','string'],['reason','enum','in_review, slow']]],
+  ['Deposit Failed',S,0,'The purchase ends without funds.',[['deposit_id','string'],['outcome','enum','failed, refunded, charged_back'],['failure_reason','enum','card_declined, provider_rejected, chain_error, unknown'],mm],'The server maps the provider’s own reason into this fixed list.']]},
+ {id:'transfer',name:'Transfer',desc:'Send USDC to another user, found by email.',route:['Transfer Started','Transfer Recipient Checked','Transfer Reviewed','Transfer Submitted','Transfer Completed'],side:['Transfer Failed','Transfer Received'],common:'flow_id',ev:[
+  ['Transfer Started',C,0,'Send → USDC opens.',[['entry_point','enum','send_menu, recent_contact']]],
+  ['Transfer Recipient Checked',C,0,'The typed email is looked up, when the user presses Continue (not on every keystroke).',[['result','enum','found, not_found, own_email, cannot_receive, error']],'Never the email typed. Skipped when a recent contact jumps straight to the amount, so make it an optional funnel step.'],
+  ['Transfer Reviewed',C,0,'User enters the amount and sees the review.',[amt]],
+  ['Transfer Submitted',C,0,'User signs the transfer.',[['transfer_id','string'],amt]],
+  ['Transfer Completed',S,1,'The transfer is confirmed on chain.',[['transfer_id','string'],amt,dur,['is_first_transfer','boolean']]],
+  ['Transfer Failed',S,0,'The transfer did not happen. Sent only once the authorization expired and the chain confirms it was not used, never on a timeout.',[['transfer_id','string'],['failure_reason','enum','expired_unused, rejected, unknown']]],
+  ['Transfer Received',S,0,'A user receives USDC from another user.',[['transfer_id','string'],amt,['is_first_received','boolean']],'Sent on the recipient’s user id: measures the referral loop.']]},
+ {id:'cashout',name:'Cash out',desc:'USDC to pesos. One family for both countries, told apart by corridor, so they share one funnel.',route:['Cash Out Started','Cash Out Quote Viewed','Cash Out Submitted','Cash Out Deposit Confirmed','Cash Out Completed'],side:['Cash Out Delayed','Cash Out Cancelled','Cash Out Failed'],common:'flow_id',ev:[
+  ['Cash Out Started',C,0,'Cash to Colombia or Withdraw to Mexico opens.',[['corridor','enum','colombia_breb, mexico_card'],['entry_point','enum','send_menu, withdraw_menu, recent_contact']]],
+  ['Cash Out Quote Viewed',C,0,'User fills the form and sees the review with the rate and fees.',[['corridor','enum'],amt,['amount_local','number','pesos'],['currency','enum','COP, MXN'],['rate','number'],['fee_usd','number'],['recipient_key_type','enum','alias, phone, email, other (Colombia only)']],'Only the key type, never the Bre-B key or the phone.'],
+  ['Cash Out Provider Opened',C,0,'Transak’s window is shown (Mexico only).',[['corridor','enum'],['provider','enum','transak']]],
+  ['Cash Out Provider Closed',C,0,'User leaves Transak’s window.',[['corridor','enum'],['provider','enum','transak'],['completed','boolean']]],
+  ['Cash Out Submitted',C,0,'User signs the USDC deposit.',[['cash_out_id','string'],['corridor','enum'],amt]],
+  ['Cash Out Deposit Confirmed',S,0,'The provider received the USDC.',[['cash_out_id','string'],['corridor','enum'],dur]],
+  ['Cash Out Completed',S,1,'The pesos were paid out.',[['cash_out_id','string'],['corridor','enum'],amt,['amount_local','number'],['currency','enum','COP, MXN'],dur,['is_first_cash_out','boolean']]],
+  ['Cash Out Delayed',S,0,'On hold, refund in progress, or slower than usual.',[['cash_out_id','string'],['corridor','enum'],['reason','enum','on_hold, refund_in_progress, slow']]],
+  ['Cash Out Cancelled',S,0,'Ends before any money moves.',[['cash_out_id','string'],['corridor','enum'],['reason','enum','closed, not_signed, expired']]],
+  ['Cash Out Failed',S,0,'The cash-out fails after it started moving.',[['cash_out_id','string'],['corridor','enum'],['failed_step','enum','payout, deposit, confirmed, executed, sent'],['outcome','enum','failed, refunded'],['failure_reason','enum','provider_rejected, deposit_not_received, payout_failed, unknown'],mm]]]},
+ {id:'card',name:'Card',desc:'Getting the virtual card and using it.',route:['Card Application Started','Card Identity Check Completed','Card Issued'],side:['Card Payment Authorized','Card Payment Settled','Card Payment Refunded'],common:'flow_id',ev:[
+  ['Card Application Started',C,0,'User starts “Get your card”.',[['entry_point','enum','home, card_page']]],
+  ['Card Identity Check Completed',S,0,'The identity check ends.',[['result','enum','approved, rejected, pending']]],
+  ['Card Issued',S,1,'The card is issued to the user.',[dur]],
+  ['Card PIN Set',C,0,'User chooses and confirms a PIN.',[['context','enum','issue, change']],'Never the PIN.'],
+  ['Card Details Revealed',C,0,'User shows the card number and CVC.',[]],
+  ['Card Frozen',S,0,'The card is frozen.',[]],
+  ['Card Unfrozen',S,0,'The card is unfrozen.',[]],
+  ['Card Payment Authorized',S,0,'A card payment is approved or declined.',[['payment_id','string'],amt,['result','enum','approved, declined'],['decline_reason','enum','card_frozen, insufficient_balance, provider_declined, no_response'],['is_test_purchase','boolean']],'is_test_purchase is testnet only. The server maps its own decline text into this list.'],
+  ['Card Payment Settled',S,0,'The USDC for an approved payment is collected, or not.',[['payment_id','string'],amt,['result','enum','collected, not_collected, expired']]],
+  ['Card Payment Refunded',S,0,'A card payment is refunded to the user.',[['payment_id','string'],amt]]]},
+ {id:'shared',name:'Shared across flows',desc:'One event with a flow property instead of a copy per flow.',ev:[
+  ['Flow Abandoned',C,0,'User closes a flow before it ends.',[['flow','enum','deposit, transfer, cash_out, card_application'],['last_step','enum','the step names the code already uses: deposit amount, pay; transfer recipient, amount, review; cash_out form, review (Colombia) or country, amount, details, transak, sign (Mexico); card_application intro, verify, checking, details, pin'],['seconds_in_flow','number']],'Shows where each funnel leaks. Not sent once the flow reached its status screen.'],
+  ['Signature Cancelled',C,0,'User closes the wallet’s signing prompt.',[['flow','enum','transfer, cash_out, card_application, card_payment']],'card_application: the wallet sign-in to the card provider.'],
+  ['Validation Failed',C,0,'A field is rejected when the user tries to continue (not on every keystroke).',[['flow','enum'],['field','enum','amount, recipient_email, bre_b_key, phone, pin, card_details'],['error_code','enum','insufficient_balance, below_minimum, above_maximum, over_24h_limit, invalid_format, key_not_found, mismatch, quote_unavailable']]],
+  ['Status Screen Viewed',C,0,'A flow shows a delayed, failed or cancelled screen.',[['flow','enum'],['pattern','enum','delayed, failed, cancelled'],mm]],
+  ['Coming Soon Clicked',C,0,'User taps something marked “Soon”.',[['feature','enum','send_cash_mexico']],'Measures demand before building.'],
+  ['API Request Failed',C,0,'An API call returns 4xx or 5xx to the app.',[['endpoint','string','route template, no ids: /api/transfers/[id]'],['status_code','number'],['error_code','enum','the API’s own error code, never its message']]]]}
+];
+const ups=[
+ ['role','enum: user, admin','Decided by the server. Filter admins out of every chart.','On sign-in, and when it changes',S],
+ ['is_test_account','boolean','Internal or QA account. Filter out of every chart.','On sign-in, and when it changes',S],
+ ['signup_at','datetime','First sign-in.','Once (setOnce)',S],
+ ['lifecycle_stage','enum: signed_up, funded, transacted, repeat','signed_up: has an account. funded: first funds arrived. transacted: first completed transfer or cash-out. repeat: two or more. Only moves forward.','When the user reaches a new stage',S],
+ ['first_funding_method','enum: card, test_funds, transfer_in','How the first USDC arrived.','Once (setOnce)',S],
+ ['usdc_balance','number','Current balance. Amplitude buckets numbers by itself when you segment.','Each time the balance loads (identify, no event)',C],
+ ['card_status','enum: none, identity_required, identity_pending, identity_rejected, ready_to_issue, active, frozen','Where the user is with the card, including the identity check. Follows the stages the card service already reports.','When it changes',S]
+];
+const rules=[
+ ['Object, then action in the past','Title Case, the thing first and what happened to it after. Related events sort together and survive a redesign.',['Deposit Completed','Card Frozen']],
+ ['One lifecycle per money flow','Started, then the review or checkout step, Submitted, and Completed as the goal. Delayed, Cancelled and Failed as the other endings. Every flow can be compared on the same funnel and time-to-complete.',['Transfer Started','Transfer Completed']],
+ ['Money outcomes come from the server','Only after the state changes in the database. Each server event sends insert_id = object id + event name, so retries and repeated webhooks are dropped by Amplitude.',['insert_id: dep_91:Deposit Completed']],
+ ['Properties in snake_case with units','Lowercase enum values, the unit in the name, and the same name means the same thing in every event.',['amount_usdc','duration_seconds']],
+ ['Same user on client and server','The internal user id as user_id, set with setUserId right after sign-in and cleared on sign-out. Never the email.',['user_id: usr_8f3a']],
+ ['Nothing personal, no free text','No emails, names, phones, wallet addresses, Bre-B keys, card data or PINs. Errors are codes from a fixed list, never the message.',['error_code: expired_code']],
+ ['Let autocapture do clicks and views','No page-view events in code and no event per button. Screens get readable names as custom events in Amplitude, built on the automatic page view. Track decisions and outcomes in code; turn on element clicks only for a screen being investigated.',['Card Viewed (custom event)','Transfer Reviewed']],
+ ['Shared events take a flow property','When the same thing happens in several flows, it is one event with flow, not a copy per flow.',['Validation Failed {flow}']],
+ ['One attempt, one flow_id','The client creates a flow_id when a flow opens and sends it with the request that creates the operation. Every event of that attempt, client and server, carries it, so a funnel can hold it constant and count attempts, not just users.',['flow_id: 3f9c… on Started and Completed']],
+ ['Server events join the session','The client sends its Amplitude session_id with each API call, and the server passes it on. Server outcomes then land in the same session as the clicks, and in its Session Replay.',['session_id on Deposit Completed']],
+ ['Amounts convert only at the edge','On the server, money stays bigint. Convert with formatUnits to a number only inside the analytics call, never to do maths.',['formatUnits(amount, 6)']],
+ ['Testnet-only events are marked','The faucet and test purchases disappear on mainnet. They carry a Testnet only tag and are never a goal.',[]],
+ ['Never use the [Amplitude] prefix','Autocaptured events are named [Amplitude] …. Our own names never start that way, so the two never mix.',[]],
+ ['One project per environment','Development and production go to separate Amplitude projects instead of an environment property, so test traffic never mixes into real charts.',[]],
+ ['The plan lives in Amplitude Data','This page is the source; load it into Amplitude’s tracking plan so unplanned events and properties are flagged when they arrive.',[]]
+];
+const screens=[
+ ['Home Viewed','User sees Home: balance, actions and recent activity.','/'],
+ ['Card Viewed','User opens the Card screen: the invitation to get a card, the identity check, or the active card, depending on card_status.','/card'],
+ ['Activity Viewed','User opens the full list of movements.','/transactions']
+];
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const slug=n=>'e-'+n.toLowerCase().replace(/[^a-z0-9]+/g,'-');
+const all=groups.flatMap(g=>g.ev.map(e=>({g:g.id,n:e[0],s:e[1],goal:e[2]===1,test:e[2]===2,d:e[3],p:e[4],note:e[5]||''})));
+const byName=Object.fromEntries(all.map(e=>[e.n,e]));
+const nServer=all.filter(e=>e.s===S).length;
+document.getElementById('figs').innerHTML=[[all.length,'events'],[nServer,'from the server'],[groups.filter(g=>g.route).length,'money funnels'],[ups.length,'user properties']].map(([b,t])=>`<div class="fig1"><b>${b}</b><span>${t}</span></div>`).join('');
+const stop=n=>{const e=byName[n];const cls=e.goal?'g':e.s===S?'s':'';return `<button type="button" class="stop ${cls}" data-go="${esc(n)}" title="${esc(e.s)} event">${esc(n.replace(/^(Deposit|Transfer|Cash Out|Card) /,''))}</button>`};
+document.getElementById('routes').innerHTML=groups.filter(g=>g.route).map(g=>`<div class="route"><b>${esc(g.name)}</b><div class="stops">${g.route.map(stop).join('<span class="arr" aria-hidden="true"></span>')}<span class="side">${g.side.map(stop).join('')}</span></div></div>`).join('');
+const prop=p=>`<div class="pr"><code>${esc(p[0])}</code><span>${esc(p[1])}${p[2]?' · <em>'+esc(p[2])+'</em>':''}</span></div>`;
+let src='all',q='';
+const render=()=>{
+ const t=q.trim().toLowerCase();let shown=0;
+ const html=groups.map(g=>{
+  const evs=all.filter(e=>e.g===g.id&&(src==='all'||e.s===src)&&(!t||(e.n+' '+e.d+' '+e.note+' '+e.p.map(p=>p.join(' ')).join(' ')).toLowerCase().includes(t)));
+  shown+=evs.length;if(!evs.length)return'';
+  return `<section class="grp"><h3>${esc(g.name)}</h3><p>${esc(g.desc)}</p>${g.common?`<p class="common">Every event here also carries <code>${esc(g.common)}</code> (string, one per attempt), and server events also carry the client’s <code>session_id</code>.</p>`:''}${evs.map(e=>`<article class="ev" id="${slug(e.n)}"><div class="nm"><button type="button" data-copy="${esc(e.n)}" aria-label="Copy ${esc(e.n)}">${esc(e.n)}</button><div class="tags"><span class="tag ${e.s}">${e.s==='server'?'Server':'Client'}</span>${e.goal?'<span class="tag goal">Goal</span>':''}${e.test?'<span class="tag test">Testnet only</span>':''}</div></div><div class="ds">${esc(e.d)}${e.note?`<small>${esc(e.note)}</small>`:''}</div><div class="props">${e.p.length?e.p.map(prop).join(''):'<span class="none">No event properties</span>'}</div></article>`).join('')}</section>`}).join('');
+ const scr=screens.filter(x=>src!=='server'&&(!t||(x.join(' ')+' page viewed screen').toLowerCase().includes(t)));
+ document.getElementById('screens-grp').hidden=!scr.length;
+ document.getElementById('screens').innerHTML=scr.map(x=>`<article class="ev" id="${slug(x[0])}"><div class="nm"><button type="button" data-copy="${esc(x[0])}" aria-label="Copy ${esc(x[0])}">${esc(x[0])}</button><div class="tags"><span class="tag custom">Custom event, no code</span></div></div><div class="ds">${esc(x[1])}</div><div class="props"><div class="pr"><code>Based on</code><span><em>[Amplitude] Page Viewed</em></span></div><div class="pr"><code>Where</code><span><em>[Amplitude] Page Path is ${esc(x[2])}</em></span></div></div></article>`).join('');
+ document.getElementById('groups').innerHTML=html||(scr.length?'':'<p class="empty">No event matches that search.</p>');
+ document.getElementById('cnt').textContent=shown===all.length?`${all.length} events`:`${shown} of ${all.length} events`;
+};
+document.getElementById('up').innerHTML=ups.map(u=>`<tr><td><code>${esc(u[0])}</code></td><td>${esc(u[1])}</td><td>${esc(u[2])}</td><td>${esc(u[3])}</td><td><span class="tag ${u[4]}">${u[4]==='server'?'Server':'Client'}</span></td></tr>`).join('');
+document.getElementById('rules').innerHTML=rules.map(r=>`<div class="rule"><h4>${esc(r[0])}</h4><p>${esc(r[1])}</p>${r[2].length?`<div class="ex">${r[2].map(x=>`<span class="ok">${esc(x)}</span>`).join('')}</div>`:''}</div>`).join('');
+const views=['events','user-properties','conventions'];
+const show=v=>{if(!views.includes(v))v='events';views.forEach(x=>document.getElementById('v-'+x).hidden=x!==v);document.querySelectorAll('nav.tabs a').forEach(a=>{if(a.dataset.v===v)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')})};
+const route=()=>show(location.hash.slice(1));
+window.addEventListener('hashchange',route);route();
+document.querySelectorAll('nav.tabs a').forEach(a=>a.addEventListener('click',e=>{e.preventDefault();show(a.dataset.v);try{history.replaceState(null,'','#'+a.dataset.v)}catch(_){}}));
+document.getElementById('q').addEventListener('input',e=>{q=e.target.value;render()});
+document.querySelectorAll('.seg button').forEach(b=>b.addEventListener('click',()=>{src=b.dataset.s;document.querySelectorAll('.seg button').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));render()}));
+const toast=document.getElementById('toast');let tt;
+const say=m=>{toast.textContent=m;toast.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>toast.classList.remove('on'),1600)};
+document.addEventListener('click',e=>{
+ const c=e.target.closest('[data-copy]');
+ if(c){navigator.clipboard?.writeText(c.dataset.copy).then(()=>say('Copied: '+c.dataset.copy),()=>say('Copy not allowed here'));return}
+ const g=e.target.closest('[data-go]');
+ if(g){q='';document.getElementById('q').value='';src='all';document.querySelectorAll('.seg button').forEach(x=>x.setAttribute('aria-pressed',String(x.dataset.s==='all')));try{history.replaceState(null,'','#events')}catch(_){}show('events');render();const el=document.getElementById(slug(g.dataset.go));if(el){el.scrollIntoView({block:'center'});el.querySelector('button')?.focus({preventScroll:true});document.querySelectorAll('.ev').forEach(x=>x.style.background='');el.style.background='var(--tint)'}}
+});
+render();
+}
+</script>
+</body>
+</html>
