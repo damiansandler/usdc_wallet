@@ -17,8 +17,8 @@ const RESEND_AFTER_S = 30;
  * - Celular: pantalla azul con la marca y el mensaje; el formulario queda abajo en blanco, con borde recto.
  * - Escritorio: pantalla dividida, panel azul a la izquierda y el formulario centrado a la derecha.
  */
-export function SignInScreen() {
-  const flow = useEmailSignIn();
+export function SignInScreen({ notice = null }: { notice?: string | null } = {}) {
+  const flow = useEmailSignIn(notice);
   return (
     <div className="flex min-h-dvh w-full flex-col bg-hero text-white lg:grid lg:grid-cols-2 lg:bg-white">
       <HeroSide flow={flow} />
@@ -29,12 +29,13 @@ export function SignInScreen() {
 
 type Flow = ReturnType<typeof useEmailSignIn>;
 
-function useEmailSignIn() {
+/** `notice`: aviso inicial, por ejemplo cuando el demo no pudo entrar solo (spec 007). */
+function useEmailSignIn(notice: string | null) {
   const { sendCode, loginWithCode, state } = useLoginWithEmail();
   const [email, setEmail] = useState('');
   const [code, setCode] = useState('');
   const [step, setStep] = useState<'email' | 'code'>('email');
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(notice);
   // Solo un código equivocado pone las casillas en rojo; un problema al reenviar no.
   const [codeRejected, setCodeRejected] = useState(false);
   const [resent, setResent] = useState(false);
