@@ -1,12 +1,13 @@
 'use client';
 
 import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
-import { useCreateWallet, usePrivy, useWallets } from '@privy-io/react-auth';
+import { useCreateWallet, useLoginWithEmail, usePrivy, useWallets } from '@privy-io/react-auth';
 import type { Address } from 'viem';
 import Link from 'next/link';
 import { getUsdcBalance } from '@/lib/usdc';
 import { useApi, type FaucetStatus } from '@/lib/api';
 import { APP_NAME } from '@/lib/brand';
+import { DEMO_UNAVAILABLE, demoCredentials, demoStatus, runDemoLogin, shouldStartDemo, stripDemoParam, wantsDemo, type DemoResult, type DemoStatus } from '@/lib/demo';
 import { AddFundsSheet } from './add-funds';
 import { SendSheet } from './send';
 import { WithdrawMxSheet } from './withdraw-mx';
@@ -30,9 +31,11 @@ export default function WalletApp({ view = 'home' }: { view?: AppView }) {
   const embedded = wallets.find((w) => w.walletClientType === 'privy');
   const address = embedded?.address as Address | undefined;
 
-  // Sin sesión: pantalla de ingreso a ancho completo.
-  if (ready && !authenticated) return <SignInScreen />;
-  if (!ready)
+  const demo = useDemoLogin(ready, authenticated);
+
+  // Sin sesión: pantalla de ingreso a ancho completo (salvo mientras entra solo el demo).
+  if (ready && !authenticated && demo !== 'running') return <SignInScreen notice={demo === 'failed' ? DEMO_UNAVAILABLE : null} />;
+  if (!ready || demo === 'running')
     return (
       <CenteredNote>
         <Spinner className="w-6 h-6 text-hero" />
@@ -41,6 +44,39 @@ export default function WalletApp({ view = 'home' }: { view?: AppView }) {
     );
   if (!walletsReady || !address) return <EnsureWallet walletsReady={walletsReady} hasLinkedWallet={!!user?.wallet} onLogout={logout} />;
   return <AppShell view={view} address={address} email={user?.email?.address ?? ''} onLogout={logout} />;
+}
+
+/**
+ * "Launch demo" (spec 007, ADR 0016): con `?demo` en la dirección y sin sesión, entra solo con la cuenta
+ * de prueba de Privy. Corre una sola vez y solo sin sesión: una sesión ya abierta nunca se reemplaza.
+ */
+function useDemoLogin(ready: boolean, authenticated: boolean): DemoStatus {
+  const { sendCode, loginWithCode } = useLoginWithEmail();
+  // Se decide una vez, al abrir la página (en el servidor no hay dirección: queda en false y no cambia lo que se pinta,
+  // porque mientras Privy no está listo se ve la pantalla de carga de todos modos).
+  const [creds] = useState(() =>
+    typeof window !== 'undefined' && wantsDemo(window.location.search)
+      ? // Escritas literalmente para que Next las incruste al compilar.
+        demoCredentials({
+          NEXT_PUBLIC_DEMO_EMAIL: process.env.NEXT_PUBLIC_DEMO_EMAIL,
+          NEXT_PUBLIC_DEMO_CODE: process.env.NEXT_PUBLIC_DEMO_CODE,
+          NEXT_PUBLIC_DEMO_IS_ADMIN: process.env.NEXT_PUBLIC_DEMO_IS_ADMIN,
+        })
+      : null,
+  );
+  const [result, setResult] = useState<DemoResult | null>(null);
+  const started = useRef(false);
+
+  useEffect(() => {
+    if (!ready || typeof window === 'undefined' || !wantsDemo(window.location.search)) return;
+    // Se borra `?demo` enseguida (también con sesión abierta): recargar o volver tras un error no repite el intento.
+    window.history.replaceState(window.history.state, '', stripDemoParam(window.location.href));
+    if (!shouldStartDemo({ ready, authenticated, started: started.current, creds })) return;
+    started.current = true;
+    void runDemoLogin({ sendCode, loginWithCode }, creds!).then(setResult);
+  }, [ready, authenticated, creds, sendCode, loginWithCode]);
+
+  return demoStatus({ authenticated, creds, result });
 }
 
 function CenteredNote({ children }: { children: React.ReactNode }) {
