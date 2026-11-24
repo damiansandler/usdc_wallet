@@ -204,13 +204,14 @@ function CardScreen({
       </header>
 
       <section className="flex flex-col items-center gap-4">
-        <CardArt card={card} details={details} />
-        <Button variant="outline" size="md" className="w-full max-w-[330px]" busy={busy === 'reveal'} disabled={busy !== null && busy !== 'reveal'} onClick={details ? () => setDetails(null) : reveal}>
+        {/* Pedido del PM: la tarjeta y el botón ocupan el mismo ancho que los bloques de abajo. */}
+        <CardArt card={card} details={details} size="full" />
+        <Button variant="outline" size="md" className="w-full" busy={busy === 'reveal'} disabled={busy !== null && busy !== 'reveal'} onClick={details ? () => setDetails(null) : reveal}>
           {busy !== 'reveal' && <EyeIcon className="w-[18px] h-[18px]" />}
           {busy === 'reveal' ? 'Loading card details…' : details ? `Hide card details (${left}s)` : 'Show card details'}
         </Button>
         {details && (
-          <div className="w-full max-w-[330px]">
+          <div className="w-full">
             <CardDetailsList details={details} />
           </div>
         )}

@@ -70,13 +70,14 @@ export function CardArt({
 }: {
   card?: CardView | null;
   details?: SecureDetails | null;
-  size?: 'lg' | 'md' | 'sm';
+  /** `full`: todo el ancho disponible (pantalla de la tarjeta, alineada con los bloques de abajo). */
+  size?: 'full' | 'lg' | 'md' | 'sm';
   onClick?: () => void;
 }) {
   const frozen = !!card?.frozen;
   const small = size === 'sm';
   // 330 px como el lienzo (la Home y la pantalla de la tarjeta usan el mismo tamaño).
-  const width = { lg: 'max-w-[330px]', md: 'max-w-[320px]', sm: 'max-w-[200px]' }[size];
+  const width = { full: '', lg: 'max-w-[330px]', md: 'max-w-[320px]', sm: 'max-w-[200px]' }[size];
   const pan = details ? details.pan.replace(/(\d{4})(?=\d)/g, '$1 ') : null;
   const Tag = onClick ? 'button' : 'div';
 
