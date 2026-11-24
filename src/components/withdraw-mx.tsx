@@ -59,7 +59,7 @@ const ACTIVE = ['sending', 'processing', 'on_hold'];
 const WAITING_CONFIRMATION = 'waiting_confirmation';
 
 
-export function WithdrawMxSheet({ balance, onClose }: { balance: string | null; onClose: () => void }) {
+export function WithdrawMxSheet({ balance, onClose, onCashColombia }: { balance: string | null; onClose: () => void; onCashColombia?: () => void }) {
   const api = useApi();
   const { signTypedData } = useSignTypedData();
   const [step, setStep] = useState<Step>('country');
@@ -293,7 +293,19 @@ export function WithdrawMxSheet({ balance, onClose }: { balance: string | null; 
             </div>
           </li>
         </ul>
-        <p className="mt-5 px-1 text-sm text-muted">Want to send pesos to someone else? Use Send → Cash.</p>
+        {/* Retirar a una cuenta de Colombia vive en Send → Cash: un botón que lleva ahí (antes era texto suelto). */}
+        {onCashColombia && (
+          <button type="button" onClick={onCashColombia} className="mt-4 flex min-h-11 w-full items-center justify-between gap-3 rounded-[18px] bg-surface px-4 py-3 text-left">
+            <span className="flex items-center gap-3">
+              <Flag country="CO" size={28} />
+              <span className="flex flex-col">
+                <span className="text-copy font-semibold text-ink">Pesos to a bank in Colombia?</span>
+                <span className="text-meta text-muted">Use Cash, in Send</span>
+              </span>
+            </span>
+            <ChevronRightIcon className="w-5 h-5 shrink-0 text-muted" strokeWidth={2.2} />
+          </button>
+        )}
         {errorBox}
       </SheetFrame>
     );
@@ -342,7 +354,8 @@ export function WithdrawMxSheet({ balance, onClose }: { balance: string | null; 
           </p>
           {balance !== null && (
             <div className="mt-1.5 flex items-center gap-2 text-sm text-muted tabular-nums">
-              Balance ${usd(balance)}
+              {/* En el escritorio el saldo ya está en el encabezado ("$X available"): acá queda solo Max. */}
+              <span className="lg:hidden">Balance ${usd(balance)}</span>
               {max !== null && max > 0 && (
                 <button
                   type="button"

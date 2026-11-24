@@ -392,7 +392,7 @@ export function CashOutSheet({
         </div>
         <dl className="mt-4 flex flex-col divide-y divide-line px-1">
           <Line label="You send" value={`$${usd(form.amountUsdc)}`} />
-          <Line label="Fees" value={`$${exactUsd(quote.feeTotalUsdc)}`} note={`(${quote.exchangeFeePercent}% + $${quote.transactionFeeUsdc})`} />
+          <Line label="Fees" value={`$${exactUsd(quote.feeTotalUsdc)}`} note={Number(quote.transactionFeeUsdc) > 0 ? `(${quote.exchangeFeePercent}% + $${quote.transactionFeeUsdc})` : `(${quote.exchangeFeePercent}%)`} />
           <Line label="Rate" value={`$1 ≈ ${formatCop(quote.exchangeRate)} COP`} />
           <Line label="Network fee" value="Covered by the app" positive />
           <Line label="Arrives" value="In minutes" />
@@ -437,7 +437,8 @@ export function CashOutSheet({
         </p>
         {balance !== null && (
           <div className="mt-1.5 flex items-center gap-2 text-sm text-muted tabular-nums">
-            Balance ${usd(balance)}
+            {/* En el escritorio el saldo ya está en el encabezado ("$X available"): acá queda solo Max. */}
+            <span className="lg:hidden">Balance ${usd(balance)}</span>
             <button type="button" onClick={() => setAmount(floor2(balance))} className="-my-2 inline-flex min-h-11 items-center">
               <span className="rounded-full bg-surface px-3 py-1.5 text-meta font-bold text-hero">Max</span>
             </button>
@@ -454,6 +455,13 @@ export function CashOutSheet({
           value={form.keyValue}
           onChange={(e) => setKey(e.target.value)}
           onBlur={verifyKey}
+          // Enter verifica, como el botón (antes no hacía nada).
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              void verifyKey();
+            }
+          }}
           error={holder.status === 'invalid' ? "We couldn't find this key. Check it and try again." : null}
           hint={holder.status === 'valid' ? undefined : 'The key the recipient registered with their bank in Bre-B.'}
           trailing={

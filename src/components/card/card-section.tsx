@@ -333,7 +333,7 @@ function CardScreen({
               <dt className="text-copy text-muted">PIN</dt>
               <dd className="flex items-center gap-1">
                 <span className="text-copy font-semibold tracking-[0.2em] text-ink">••••</span>
-                <button type="button" onClick={openPin} disabled={busy !== null} className="-mr-2 min-h-11 px-2 text-sm font-semibold text-hero">
+                <button type="button" onClick={openPin} disabled={busy !== null} aria-label="Change PIN" className="-mr-2 min-h-11 px-2 text-sm font-semibold text-hero">
                   Change
                 </button>
               </dd>
@@ -364,7 +364,7 @@ function CardScreen({
 /** Interruptor (Freeze card): se ve de 48×28 y el área que se toca mide 44 px de alto. */
 function Switch({ label, on, busy, disabled, onToggle }: { label: string; on: boolean; busy: boolean; disabled: boolean; onToggle: () => void }) {
   return (
-    <button type="button" role="switch" aria-checked={on} aria-label={label} aria-busy={busy} disabled={disabled} onClick={onToggle} className="-mr-1 flex h-11 w-14 items-center justify-end disabled:cursor-not-allowed">
+    <button type="button" role="switch" aria-checked={on} aria-label={label} aria-busy={busy} disabled={disabled} onClick={onToggle} className="flex h-11 w-14 items-center justify-end disabled:cursor-not-allowed">
       <span className={`relative h-7 w-12 rounded-full transition-colors ${on ? 'bg-hero' : 'bg-line-strong'} ${busy ? 'opacity-60' : ''}`}>
         <span className={`absolute left-0.5 top-0.5 flex h-6 w-6 items-center justify-center rounded-full bg-white shadow-[0_1px_3px_rgba(5,14,35,0.25)] transition-transform ${on ? 'translate-x-5' : ''}`}>
           {busy && <Spinner className="w-3.5 h-3.5 text-muted" />}

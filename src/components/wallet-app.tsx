@@ -251,6 +251,8 @@ function AppShell({ view, address, email, onLogout }: { view: AppView; address: 
       <main className={`mx-auto flex w-full flex-col lg:max-w-[880px] pb-28 lg:px-10 lg:pb-12 ${home ? '' : 'gap-5 px-5 pt-5 md:max-w-[640px] lg:max-w-[880px] lg:pt-2'}`}>
         {home ? (
           <>
+            {/* Título de la página para lectores de pantalla (antes el primero era "Borrow at 1.27%"). */}
+            <h1 className="sr-only">Home</h1>
             <BalanceCard
               balance={balance}
               error={balanceError}
@@ -340,6 +342,7 @@ function AppShell({ view, address, email, onLogout }: { view: AppView; address: 
       {sheet === 'withdraw' && (
         <WithdrawMxSheet
           balance={balance}
+          onCashColombia={() => setSheet('send')}
           onClose={() => {
             setSheet(null);
             afterMovement();

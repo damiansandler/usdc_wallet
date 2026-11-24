@@ -406,7 +406,8 @@ export function SendUsdcSheet({
           </p>
           {balance !== null && (
             <div className="mt-2 flex items-center gap-2 text-sm text-muted tabular-nums">
-              Balance ${money(balance)}
+              {/* En el escritorio el saldo ya está en el encabezado ("$X available"): acá queda solo Max. */}
+              <span className="lg:hidden">Balance ${money(balance)}</span>
               {maxAmount !== null && Number(maxAmount) > 0 && (
                 <button type="button" onClick={() => setAmount(maxAmount)} className="-my-2 inline-flex min-h-11 items-center">
                   <span className="rounded-full bg-surface px-3 py-1.5 text-meta font-bold text-hero">Max</span>
