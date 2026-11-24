@@ -9,12 +9,14 @@ import { StatusSteps, type Step } from './progress';
  * Pantallas de resultado de un movimiento de plata (spec 006, regla 5 y 8):
  * - `WaitingScreen`: azul, ruedita, 3 pasos y "Close" (la operación sigue sola).
  * - `DoneScreen`: azul con el comprobante en forma de ticket, Done y Download receipt.
+ * En el escritorio (pedido del PM) las dos van sobre fondo claro: contenido centrado en un ancho acotado y los
+ * botones justo debajo; a pantalla completa en azul quedaban vacías y con los botones lejos, al pie.
  * - `NoticeScreen`: blanco, para demorado / falló / cancelado, diciendo siempre si se movió plata.
  */
 
 function HeroRings({ cy = 218 }: { cy?: number }) {
   return (
-    <svg aria-hidden className="pointer-events-none absolute left-1/2 top-0 -translate-x-1/2" width="900" height="900" viewBox="0 0 900 900" fill="none">
+    <svg aria-hidden className="pointer-events-none absolute left-1/2 top-0 -translate-x-1/2 lg:hidden" width="900" height="900" viewBox="0 0 900 900" fill="none">
       <g stroke="#FFFFFF" strokeOpacity="0.06">
         {[110, 170, 230, 290, 350, 410].map((r) => (
           <circle key={r} cx="450" cy={cy} r={r} />
@@ -38,23 +40,23 @@ export function WaitingScreen({
   closeHint?: string;
 }) {
   return (
-    <div className="relative flex min-h-full flex-1 flex-col overflow-hidden bg-hero px-5 pb-8 text-white">
+    <div className="relative flex min-h-full flex-1 flex-col overflow-hidden bg-hero px-5 pb-8 text-white lg:bg-canvas lg:pb-12 lg:text-ink">
       <HeroRings />
-      <section className="relative mx-auto flex w-full max-w-[400px] flex-col items-center pt-24 text-center" aria-live="polite">
-        <svg role="img" aria-label="In progress" className="animate-spin" width="88" height="88" viewBox="0 0 96 96" fill="none">
-          <circle cx="48" cy="48" r="44" stroke="rgba(255,255,255,0.18)" strokeWidth="6" />
-          <path d="M48 4a44 44 0 0 1 44 44" stroke="#FFFFFF" strokeWidth="6" strokeLinecap="round" />
+      <section className="relative mx-auto flex w-full max-w-[400px] flex-col items-center pt-24 text-center lg:max-w-[480px] lg:pt-16" aria-live="polite">
+        <svg role="img" aria-label="In progress" className="animate-spin text-white lg:text-hero" width="88" height="88" viewBox="0 0 96 96" fill="none">
+          <circle cx="48" cy="48" r="44" stroke="currentColor" strokeOpacity="0.18" strokeWidth="6" />
+          <path d="M48 4a44 44 0 0 1 44 44" stroke="currentColor" strokeWidth="6" strokeLinecap="round" />
         </svg>
         <h2 className="mt-8 text-page font-semibold leading-none tracking-[-0.045em] tabular-nums">{title}</h2>
-        {subtitle && <p className="mt-3.5 text-base leading-relaxed text-white/80">{subtitle}</p>}
+        {subtitle && <p className="mt-3.5 text-base leading-relaxed text-white/80 lg:text-muted">{subtitle}</p>}
         <div className="mt-9 w-full text-left">
-          <StatusSteps steps={steps} />
+          <StatusSteps steps={steps} tone="adaptive" />
         </div>
       </section>
       {onClose && (
-        <div className="relative mx-auto mt-auto flex w-full max-w-[400px] flex-col items-center gap-2.5 pt-10">
-          <span className="text-meta text-white/75">{closeHint}</span>
-          <Button variant="onHeroGhost" className="w-full" onClick={onClose}>
+        <div className="relative mx-auto mt-auto flex w-full max-w-[400px] flex-col items-center gap-2.5 pt-10 lg:mt-0 lg:max-w-[480px] lg:pt-6">
+          <span className="text-meta text-white/75 lg:text-muted">{closeHint}</span>
+          <Button variant="onHeroGhost" className="w-full lg:!border-line-strong lg:!bg-white lg:!text-ink lg:hover:!bg-surface" onClick={onClose}>
             Close
           </Button>
         </div>
@@ -68,7 +70,7 @@ export type TicketRow = { label: string; value: string; tone?: 'positive'; mono?
 /** Comprobante con forma de ticket: monto arriba, línea punteada con muescas, detalle abajo. */
 export function ReceiptTicket({ label, amount, unit, pill, rows }: { label: string; amount: string; unit: string; pill?: string; rows: TicketRow[] }) {
   return (
-    <article className="b-ticket relative rounded-3xl bg-white text-ink shadow-dialog">
+    <article className="b-ticket relative rounded-3xl bg-white text-ink shadow-dialog lg:border lg:border-line lg:shadow-none">
       <div className="flex flex-col items-center px-[22px] pb-[18px] pt-5 text-center">
         <span className="text-meta font-semibold text-muted">{label}</span>
         <span className="mt-1.5 text-display font-semibold leading-none tracking-[-0.05em] tabular-nums">{amount}</span>
@@ -76,8 +78,9 @@ export function ReceiptTicket({ label, amount, unit, pill, rows }: { label: stri
         {pill && <span className="mt-3 rounded-full bg-amber-tint px-2.5 py-1 text-xs font-semibold text-amber">{pill}</span>}
       </div>
       <div aria-hidden className="relative mx-[18px] h-0 border-t-2 border-dashed border-line-strong">
-        <span className="absolute -left-8 -top-[13px] h-6 w-6 rounded-full bg-hero" />
-        <span className="absolute -right-8 -top-[13px] h-6 w-6 rounded-full bg-hero" />
+        {/* Muescas del color del fondo: azul en el celular, claro en el escritorio. */}
+        <span className="absolute -left-8 -top-[13px] h-6 w-6 rounded-full bg-hero lg:border-r lg:border-line lg:bg-canvas" />
+        <span className="absolute -right-8 -top-[13px] h-6 w-6 rounded-full bg-hero lg:border-l lg:border-line lg:bg-canvas" />
       </div>
       <dl className="flex flex-col px-[22px] pb-3 pt-2">
         {rows.map((r) => (
@@ -144,32 +147,32 @@ export function DoneScreen({
   downloadError?: string | null;
 }) {
   return (
-    <div className="relative flex min-h-full flex-1 flex-col overflow-hidden bg-hero px-5 pb-8 text-white">
+    <div className="relative flex min-h-full flex-1 flex-col overflow-hidden bg-hero px-5 pb-8 text-white lg:bg-canvas lg:pb-12 lg:text-ink">
       <HeroRings cy={100} />
-      <div className="relative mx-auto flex w-full max-w-[420px] flex-1 flex-col">
-        <section className="flex items-center gap-3.5 pt-16">
-          <span className="b-pop flex h-[52px] w-[52px] shrink-0 items-center justify-center rounded-full bg-white text-hero shadow-[0_14px_28px_-12px_rgba(5,14,35,0.6)]">
+      <div className="relative mx-auto flex w-full max-w-[420px] flex-1 flex-col lg:max-w-[480px] lg:flex-none">
+        <section className="flex items-center gap-3.5 pt-16 lg:pt-14">
+          <span className="b-pop flex h-[52px] w-[52px] shrink-0 items-center justify-center rounded-full bg-white text-hero shadow-[0_14px_28px_-12px_rgba(5,14,35,0.6)] lg:bg-positive lg:text-white lg:shadow-none">
             <CheckIcon className="w-[26px] h-[26px]" strokeWidth={3} />
           </span>
           <span className="flex min-w-0 flex-col gap-0.5">
             <h2 className="text-heading font-semibold tracking-[-0.03em]">{title}</h2>
-            {subtitle && <span className="truncate text-sm text-white/80">{subtitle}</span>}
+            {subtitle && <span className="truncate text-sm text-white/80 lg:text-muted">{subtitle}</span>}
           </span>
         </section>
         <div className="mt-6">
           <ReceiptTicket {...ticket} />
         </div>
-        <div className="mt-auto flex flex-col gap-1.5 pt-8">
-          <Button variant="onHero" onClick={onDone} className="w-full">
+        <div className="mt-auto flex flex-col gap-1.5 pt-8 lg:mt-0 lg:pt-6">
+          <Button variant="onHero" onClick={onDone} className="w-full lg:!bg-hero lg:!text-white lg:hover:!bg-hero-deep">
             Done
           </Button>
           {onDownload && (
-            <Button variant="ghost" size="md" busy={downloading} onClick={onDownload} className="w-full !text-white hover:!bg-white/10">
+            <Button variant="ghost" size="md" busy={downloading} onClick={onDownload} className="w-full !text-white hover:!bg-white/10 lg:!text-hero lg:hover:!bg-surface">
               {!downloading && <DownloadIcon className="w-[18px] h-[18px]" />}
               {downloading ? 'Preparing receipt…' : 'Download receipt'}
             </Button>
           )}
-          {downloadError && <p className="text-center text-xs text-white/85">{downloadError}</p>}
+          {downloadError && <p className="text-center text-xs text-white/85 lg:text-muted">{downloadError}</p>}
         </div>
       </div>
     </div>

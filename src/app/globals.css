@@ -75,6 +75,12 @@ textarea {
 .bg-frozen :focus-visible {
   outline-color: #ffffff;
 }
+/* Esperas y comprobantes: azules en el celular, claros en el escritorio (`lg:bg-canvas`): ahí el contorno vuelve a azul. */
+@media (min-width: 1024px) {
+  .lg\:bg-canvas :focus-visible {
+    outline-color: var(--color-hero);
+  }
+}
 /* Los campos ya marcan el foco con su propio borde azul (TextField, casillas del código, buscador). */
 input:focus-visible,
 textarea:focus-visible,
@@ -162,4 +168,16 @@ select:focus-visible {
 @keyframes float-b {
   0%, 100% { transform: translateY(0) rotate(10deg); }
   50% { transform: translateY(12px) rotate(8deg); }
+}
+
+/*
+ * Ventana de firma de Privy: la centra en toda la ventana del navegador, pero en el escritorio los flujos
+ * empiezan después del menú lateral (16rem). Se corre la mitad del menú para que quede centrada sobre el flujo.
+ * Con `left` y no con margen: Privy centra el panel con márgenes automáticos.
+ */
+@media (min-width: 1024px) {
+  #privy-dialog [id^="headlessui-dialog-panel"] {
+    position: relative;
+    left: 8rem;
+  }
 }
