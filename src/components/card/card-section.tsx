@@ -198,9 +198,9 @@ function CardScreen({
     // las acciones son botones con borde y los ajustes, filas. Una sola columna centrada, también en el escritorio
     // (en dos columnas los bloques quedaban desparejos).
     <div className="mx-auto flex w-full max-w-[520px] flex-col gap-5">
-      <header className="flex items-center justify-between">
+      {/* "VIRTUAL" ya está en la tarjeta: en el encabezado quedaba repetido (pedido del PM). */}
+      <header>
         <h1 className="text-heading font-semibold tracking-[-0.03em] text-ink">Card</h1>
-        <span className="rounded-full border border-line-strong px-2.5 py-1 text-xs font-semibold tracking-[0.06em] text-muted">VIRTUAL</span>
       </header>
 
       <section className="flex flex-col items-center gap-4">
