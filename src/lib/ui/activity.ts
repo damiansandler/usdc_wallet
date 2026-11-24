@@ -2,6 +2,7 @@
  * Lógica de presentación de la Actividad (spec 006): estados en palabras simples, filtros,
  * agrupado por día y qué movimientos tienen comprobante PDF. Sin React, para poder probarla.
  */
+import { formatCop } from '@/lib/format';
 
 /** Un movimiento tal como lo devuelve `GET /api/activity` (contrato en src/server/activity.ts). */
 export type ActivityItem = {
@@ -13,6 +14,8 @@ export type ActivityItem = {
   title?: string;
   txHash: string | null;
   createdAt: number;
+  /** Retiros: lo que recibió el destinatario y la tasa (`approx` si es la cotización). */
+  received?: { amount: string; unit: 'COP' | 'MXN'; approx: boolean; rate: string | null };
 };
 
 export type StatusTone = 'pending' | 'done' | 'danger';
@@ -21,9 +24,11 @@ const STATUS: Record<ActivityItem['status'], { label: string; tone: StatusTone }
   pending: { label: 'Pending', tone: 'pending' },
   processing: { label: 'Processing', tone: 'pending' },
   confirmed: { label: 'Completed', tone: 'done' },
-  // El proveedor simulado no confirma la entrega: el valor de la API se mantiene, la pantalla dice "Sent".
+  // El proveedor simulado no confirma la entrega: el valor de la API se mantiene, la pantalla dice "Sent"
+  // (decir "Completed" afirmaría que los pesos llegaron, y eso no se sabe).
   sent_sandbox: { label: 'Sent', tone: 'done' },
-  delivered: { label: 'Delivered', tone: 'done' },
+  // Una sola palabra para "terminado y confirmado" en todos los flujos (antes México decía "Delivered").
+  delivered: { label: 'Completed', tone: 'done' },
   failed: { label: 'Failed', tone: 'danger' },
 };
 
@@ -150,5 +155,27 @@ export function receiptFor(item: ActivityItem): { url: string; filename: string 
   if (prefix === 'wd' && item.type === 'transfer') return { url: `/api/withdrawals/${id}/receipt`, filename: `transfer-receipt-${short}.pdf` };
   if (prefix === 'tr' && item.type === 'transfer') return { url: `/api/transfers/${id}/receipt`, filename: `usdc-receipt-${short}.pdf` };
   if (prefix === 'mx' && item.type === 'transfer') return { url: `/api/mx-withdrawals/${id}/receipt`, filename: `withdrawal-receipt-${short}.pdf` };
+  return null;
+}
+
+/** Pesos recibidos y tasa listos para mostrar: "≈" mientras es una estimación, "=" cuando es el valor final. */
+export function receivedView(r: NonNullable<ActivityItem['received']>): { amount: string; unit: string; rate: string | null } {
+  const sign = r.approx ? '≈' : '=';
+  return {
+    amount: `${r.approx ? '≈ ' : ''}${formatCop(r.amount)}`,
+    unit: r.unit,
+    rate: r.rate ? `$1 ${sign} ${r.unit === 'COP' ? formatCop(r.rate) : r.rate} ${r.unit}` : null,
+  };
+}
+
+/**
+ * Pasos terminados con los mismos nombres que mostró el flujo (null: se usan los genéricos).
+ * Colombia sin entrega confirmada (`sent_sandbox`) dice "Sent via Bre-B": "Delivered" afirmaría algo que no se sabe.
+ */
+export function finishedSteps(id: string, status?: ActivityItem['status']): string[] | null {
+  const prefix = id.split('_')[0];
+  if (prefix === 'wd') return ['Dollars sent', 'Converted to pesos', status === 'sent_sandbox' ? 'Sent via Bre-B' : 'Delivered via Bre-B'];
+  if (prefix === 'mx') return ['Dollars sent to Transak', 'Transak processed it', 'Pesos sent to your card'];
+  if (prefix === 'buy') return ['Payment approved', 'USDC received from Coinflow', 'In your wallet'];
   return null;
 }

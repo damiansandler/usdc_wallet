@@ -42,7 +42,25 @@ export type ActivityItem = {
   title?: string;
   txHash: string | null;
   createdAt: number;
+  /** Retiros: lo que recibió el destinatario y la tasa (solo para mostrar; `approx` si todavía es la cotización). */
+  received?: Received;
 };
+
+export type Received = { amount: string; unit: 'COP' | 'MXN'; approx: boolean; rate: string | null };
+
+const cents = (c: bigint) => `${c / 100n}.${String(c % 100n).padStart(2, '0')}`;
+
+/** Colombia: los pesos entregados si el proveedor los informó; si no, los de la cotización (una estimación). */
+export function wdReceived(w: Pick<Withdrawal, 'copAmount' | 'exchangeRate'> & { quote: Pick<Withdrawal['quote'], 'estimatedCop' | 'exchangeRate'> }): Received {
+  return { amount: w.copAmount ?? w.quote.estimatedCop, unit: 'COP', approx: w.copAmount === null, rate: w.exchangeRate ?? w.quote.exchangeRate };
+}
+
+/** México: las cifras finales de Transak si ya están; si no, las de la cotización. */
+export function mxReceived(w: Pick<MxWithdrawal, 'finalReceiveCents' | 'finalRate' | 'quoteReceiveCents' | 'quoteRate'>): Received | undefined {
+  if (w.finalReceiveCents !== null) return { amount: cents(w.finalReceiveCents), unit: 'MXN', approx: false, rate: w.finalRate ?? w.quoteRate };
+  if (w.quoteReceiveCents !== null) return { amount: cents(w.quoteReceiveCents), unit: 'MXN', approx: true, rate: w.quoteRate };
+  return undefined;
+}
 
 const dripAmount = (d: Drip) => formatUnits(BigInt(d.amount), USDC_DECIMALS);
 
@@ -139,6 +157,7 @@ export async function activityFor(user: SessionUser, limit: number): Promise<Act
           description: mxActivityDescription(w),
           txHash: w.depositTxHash,
           createdAt: w.createdAt,
+          received: mxReceived(w),
         });
       }
       for (const w of withdrawals) {
@@ -151,6 +170,7 @@ export async function activityFor(user: SessionUser, limit: number): Promise<Act
           description: `Cash out to ${w.holderName ?? w.keyValue} · Bre-B`,
           txHash: w.depositTxHash,
           createdAt: w.createdAt,
+          received: wdReceived(w),
         });
       }
     }

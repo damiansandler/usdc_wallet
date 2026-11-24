@@ -250,7 +250,8 @@ export function CashOutSheet({
               approx: true,
               rows: [
                 { label: 'You sent', value: `$${usd(w.amountUsdc)}` },
-                { label: 'Rate', value: `$1 = ${rate} COP` },
+                // La tasa de Colombia es la de la cotización: una estimación, como el monto en pesos.
+                { label: 'Rate', value: `$1 ≈ ${rate} COP` },
                 { label: 'Fees', value: `$${exactUsd(w.quote.feeTotalUsdc)}` },
                 { label: 'Network fee', value: 'Covered', tone: 'positive' },
                 { label: 'Bre-B key', value: w.keyValue, mono: true },
@@ -367,6 +368,8 @@ export function CashOutSheet({
         <section className="flex flex-col items-center text-center">
           <span className="text-sm font-medium text-muted">They get</span>
           <p className="mt-1.5 text-amount font-semibold leading-none tracking-[-0.05em] tabular-nums">
+            {/* "≈" como en el monto y en la pantalla de éxito: la tasa final la fija el proveedor al pagar. */}
+            <span className="text-muted">≈ </span>
             {formatCop(quote.estimatedCop)}
             <span className="ml-2 text-title font-semibold tracking-[-0.01em] text-muted">COP</span>
           </p>
@@ -390,7 +393,7 @@ export function CashOutSheet({
         <dl className="mt-4 flex flex-col divide-y divide-line px-1">
           <Line label="You send" value={`$${usd(form.amountUsdc)}`} />
           <Line label="Fees" value={`$${exactUsd(quote.feeTotalUsdc)}`} note={`(${quote.exchangeFeePercent}% + $${quote.transactionFeeUsdc})`} />
-          <Line label="Rate" value={`$1 = ${formatCop(quote.exchangeRate)} COP`} />
+          <Line label="Rate" value={`$1 ≈ ${formatCop(quote.exchangeRate)} COP`} />
           <Line label="Network fee" value="Covered by the app" positive />
           <Line label="Arrives" value="In minutes" />
         </dl>

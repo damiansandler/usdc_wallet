@@ -128,3 +128,28 @@ describe('activity row subtitle (polish)', () => {
     expect(activitySubtitle({ ...base, id: 'cp_1', title: 'Card purchase', description: 'Test Store' }, '3m ago')).toBe('Test Store · 3m ago');
   });
 });
+
+describe('activity detail shows what the recipient got (critique 2026-11-24)', () => {
+  it('formats the pesos and the rate, with ≈ while it is an estimate', async () => {
+    const { receivedView } = await import('@/lib/ui/activity');
+    expect(receivedView({ amount: '39105.25', unit: 'COP', approx: true, rate: '3950' })).toEqual({ amount: '≈ 39,105.25', unit: 'COP', rate: '$1 ≈ 3,950.00 COP' });
+    expect(receivedView({ amount: '268.68', unit: 'MXN', approx: false, rate: '19.18' })).toEqual({ amount: '268.68', unit: 'MXN', rate: '$1 = 19.18 MXN' });
+    expect(receivedView({ amount: '268.68', unit: 'MXN', approx: false, rate: null }).rate).toBeNull();
+  });
+  it('names finished steps like the flow did', async () => {
+    const { finishedSteps } = await import('@/lib/ui/activity');
+    expect(finishedSteps('wd_1')).toEqual(['Dollars sent', 'Converted to pesos', 'Delivered via Bre-B']);
+    expect(finishedSteps('mx_1')).toEqual(['Dollars sent to Transak', 'Transak processed it', 'Pesos sent to your card']);
+    expect(finishedSteps('tr_1')).toBeNull();
+    // Sin entrega confirmada no se afirma "Delivered".
+    expect(finishedSteps('wd_1', 'sent_sandbox')).toEqual(['Dollars sent', 'Converted to pesos', 'Sent via Bre-B']);
+  });
+});
+
+describe('one finished word (critique 2026-11-24)', () => {
+  it('says Completed for every confirmed final state, and Sent only when delivery is not confirmed', () => {
+    expect(activityStatus('confirmed').label).toBe('Completed');
+    expect(activityStatus('delivered').label).toBe('Completed');
+    expect(activityStatus('sent_sandbox').label).toBe('Sent');
+  });
+});

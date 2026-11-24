@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useApi } from '@/lib/api';
-import { activityStatus, activitySubtitle, activityTitle, filterActivity, groupByDay, moneyNote, receiptFor, shortReference, type ActivityFilter, type ActivityItem } from '@/lib/ui/activity';
+import { activityStatus, activitySubtitle, activityTitle, filterActivity, finishedSteps, groupByDay, moneyNote, receiptFor, receivedView, shortReference, type ActivityFilter, type ActivityItem } from '@/lib/ui/activity';
 import { SheetFrame } from '../sheet';
 import { Button } from '../ui/button';
 import { AlertIcon, ChevronRightIcon, CopyIcon, DepositIcon, DownloadIcon, ExternalIcon, ListIcon, SendIcon } from '../ui/icons';
@@ -227,6 +227,9 @@ function timeline(item: ActivityItem): Step[] {
   const first = item.type === 'deposit' ? 'Started' : 'Submitted';
   if (st.tone === 'danger') return [{ label: first, state: 'done' }, { label: 'Failed', state: 'failed' }];
   if (st.tone === 'pending') return [{ label: first, state: 'done' }, { label: st.label, state: 'active' }, { label: 'Completed', state: 'todo' }];
+  // Terminado: los mismos nombres de pasos que mostró el flujo (Colombia, México, Add money) cuando los hay.
+  const named = finishedSteps(item.id, item.status);
+  if (named) return named.map((label) => ({ label, state: 'done' as const }));
   return [{ label: first, state: 'done' }, { label: 'Processed', state: 'done' }, { label: st.label, state: 'done' }];
 }
 
@@ -239,6 +242,9 @@ export function ActivityDetail({ item, onClose }: { item: ActivityItem; onClose:
   const [copied, setCopied] = useState(false);
   const deposit = item.type === 'deposit';
   const pill = st.tone === 'danger' ? 'bg-danger-tint text-danger' : st.tone === 'pending' ? 'bg-amber-tint text-amber' : 'bg-positive-tint text-positive';
+  // Retiros: el titular es lo que recibió el destinatario (pesos), como en la pantalla de éxito. Si falló, los dólares.
+  const got = item.received && st.tone !== 'danger' ? receivedView(item.received) : null;
+  const usd = `${deposit ? '+' : '−'}$${formatAmount(item.amountUsdc)}`;
 
   return (
     <SheetFrame
@@ -258,10 +264,11 @@ export function ActivityDetail({ item, onClose }: { item: ActivityItem; onClose:
     >
       <div className="flex flex-col items-center text-center">
         <ItemIcon item={item} />
-        <p className={`mt-4 text-display font-semibold leading-none tracking-[-0.05em] tabular-nums ${st.tone === 'danger' ? 'text-muted' : 'text-ink'}`}>
-          {deposit ? '+' : '−'}${formatAmount(item.amountUsdc)}
+        <p className="mt-4 flex items-baseline gap-2 tabular-nums">
+          <span className={`text-amount font-semibold leading-none tracking-[-0.045em] ${st.tone === 'danger' ? 'text-muted' : 'text-ink'}`}>{got ? got.amount : usd}</span>
+          <span className="text-title font-semibold tracking-[-0.01em] text-muted">{got ? got.unit : 'USDC'}</span>
         </p>
-        <p className="mt-2 text-sm font-semibold text-hero">USDC</p>
+        {got && <p className="mt-2 text-sm text-muted tabular-nums">{usd} from your balance</p>}
         <span className={`mt-3 rounded-full px-3 py-1 text-meta font-semibold ${pill}`}>{st.label}</span>
         {note && (
           <p className="mt-3 text-sm font-semibold text-positive" role="status">
@@ -274,7 +281,10 @@ export function ActivityDetail({ item, onClose }: { item: ActivityItem; onClose:
         <StatusSteps steps={timeline(item)} tone="light" />
       </div>
 
-      <dl className="mt-6 divide-y divide-line rounded-3xl border border-line bg-white px-5">
+      {/* Mismo bloque que la pantalla de éxito: tarjeta blanca con borde fino y sombra muy suave. */}
+      <dl className="mt-6 rounded-[22px] border border-line bg-white px-[18px] py-1.5 shadow-[0_1px_2px_rgba(12,18,32,0.03),0_12px_28px_-20px_rgba(12,18,32,0.18)]">
+        {got && <Detail label="You sent" value={`$${formatAmount(item.amountUsdc)}`} />}
+        {got?.rate && <Detail label="Rate" value={got.rate} />}
         <Detail label="Details" value={item.description} />
         <Detail label="Date" value={dateTimeOf(item.createdAt)} />
         <Detail label="Reference" value={shortReference(item.id)} mono />
@@ -320,11 +330,11 @@ export function ActivityDetail({ item, onClose }: { item: ActivityItem; onClose:
   );
 }
 
-function Detail({ label, value, mono }: { label: string; value: string; mono?: boolean }) {
+function Detail({ label, value }: { label: string; value: string; mono?: boolean }) {
   return (
-    <div className="flex items-start justify-between gap-6 py-3.5">
-      <dt className="shrink-0 text-sm text-muted">{label}</dt>
-      <dd className={`text-right text-sm font-semibold text-ink ${mono ? 'font-mono' : ''}`}>{value}</dd>
+    <div className="flex items-start justify-between gap-6 py-[9px]">
+      <dt className="shrink-0 text-copy text-muted">{label}</dt>
+      <dd className="text-right text-copy font-semibold tabular-nums text-ink">{value}</dd>
     </div>
   );
 }
