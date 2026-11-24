@@ -244,8 +244,11 @@ function AppShell({ view, address, email, onLogout }: { view: AppView; address: 
         <div className="hidden lg:block">{account('light')}</div>
       </header>
 
-      {/* Tablet (768–1023): columna de 640 px centrada en vez del diseño del celular estirado. */}
-      <main className={`mx-auto flex w-full max-w-[880px] flex-col pb-28 lg:px-10 lg:pb-12 ${home ? '' : 'gap-5 px-5 pt-5 md:max-w-[640px] lg:max-w-[880px] lg:pt-2'}`}>
+      {/*
+        Tablet (768–1023): columna de 640 px centrada en vez del diseño del celular estirado. En la Home el ancho
+        máximo es solo del escritorio: en tablet la banda azul del saldo sigue al encabezado de lado a lado.
+      */}
+      <main className={`mx-auto flex w-full flex-col lg:max-w-[880px] pb-28 lg:px-10 lg:pb-12 ${home ? '' : 'gap-5 px-5 pt-5 md:max-w-[640px] lg:max-w-[880px] lg:pt-2'}`}>
         {home ? (
           <>
             <BalanceCard

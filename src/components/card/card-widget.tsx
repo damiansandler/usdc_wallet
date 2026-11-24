@@ -41,7 +41,7 @@ export function CardWidget({ refreshKey }: { refreshKey: number }) {
       </section>
     );
   }
-  if (!state) return <div className="b-shimmer mx-auto aspect-[330/206] w-full max-w-[330px] rounded-[20px] bg-surface lg:aspect-auto lg:h-full lg:min-h-[206px] lg:max-w-none" aria-busy aria-label="Loading your card" />;
+  if (!state) return <div className="b-shimmer min-h-[206px] w-full rounded-[20px] bg-surface lg:h-full" aria-busy aria-label="Loading your card" />;
 
   if (state.stage === 'active' && state.card) {
     const card = state.card;
@@ -49,8 +49,9 @@ export function CardWidget({ refreshKey }: { refreshKey: number }) {
       <Link
         href="/card"
         aria-label={`Open your card ending in ${card.last4}`}
-        // Como el lienzo: 330×206 centrada en el celular, azul oscuro (gris si está congelada).
-        className={`b-press group relative mx-auto flex aspect-[330/206] w-full max-w-[330px] flex-col justify-between overflow-hidden rounded-[20px] px-[22px] py-5 text-white shadow-[0_24px_40px_-22px_rgba(3,10,28,0.6)] transition-transform hover:-translate-y-0.5 lg:aspect-auto lg:h-full lg:min-h-[206px] lg:max-w-none ${
+        // Pedido del PM (referencia ether.fi): mismo ancho y alto que Borrow, en el celular y en el escritorio.
+        // Azul oscuro (gris si está congelada).
+        className={`b-press group relative flex min-h-[206px] w-full flex-col justify-between overflow-hidden rounded-[20px] px-[22px] py-5 text-white shadow-[0_24px_40px_-22px_rgba(3,10,28,0.6)] transition-transform hover:-translate-y-0.5 lg:h-full ${
           card.frozen ? 'bg-frozen' : 'bg-hero-deep'
         }`}
       >

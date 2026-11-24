@@ -10,7 +10,7 @@ import { CheckCircleIcon } from '../ui/icons';
  */
 export function BorrowWidget() {
   return (
-    <section aria-label="Borrow, coming soon" className="flex cursor-default select-none flex-col justify-between gap-5 rounded-[20px] bg-surface p-5 lg:h-full lg:border lg:border-line lg:bg-white lg:px-6">
+    <section aria-label="Borrow, coming soon" className="flex min-h-[206px] cursor-default select-none flex-col justify-between gap-5 rounded-[20px] bg-surface p-5 lg:h-full lg:border lg:border-line lg:bg-white lg:px-6">
       <div className="flex items-center justify-between gap-3">
         <h2 className="text-lead font-semibold tracking-[-0.02em] text-ink">Borrow at 1.27%</h2>
         <CheckCircleIcon className="w-5 h-5 shrink-0 text-positive" strokeWidth={2} />
