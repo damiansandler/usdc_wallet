@@ -43,7 +43,7 @@ the providers' costs (for example, Coinflow's card fees), which are shown before
 4. The app checks in Coinflow and on chain that the exact amount of that purchase arrived.
 5. The treasury forwards the USDC to the user (only once) and the purchase is deposited, with a receipt.
 
-### Sending to Colombia (Send → Cash → Colombia)
+### Sending to Colombia (Send → Bank account → Colombia)
 1. The user enters the USDC amount and the recipient's Bre-B key; the app shows the holder.
 2. They see the quote: estimated pesos, rate and fees.
 3. They confirm with a signature (no gas: the app pays the gas).

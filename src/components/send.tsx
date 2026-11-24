@@ -19,7 +19,7 @@ type Screen =
   | { name: 'usdc'; email?: string; fromRecent?: boolean };
 
 /**
- * Send: el usuario elige qué enviar. Cash = pesos a una cuenta bancaria (hoy Colombia por Bre-B);
+ * Send: el usuario elige qué enviar. Bank account = pesos a una cuenta bancaria (hoy Colombia por Bre-B);
  * USDC = a otro usuario de la app, por email.
  */
 export function SendSheet({ balance, onClose }: { balance: string | null; onClose: () => void }) {
@@ -42,7 +42,7 @@ export function SendSheet({ balance, onClose }: { balance: string | null; onClos
   if (screen.name === 'cash') {
     return (
       <SheetFrame
-        title="Send cash"
+        title="Send to bank account"
         subtitle={<AvailableBalance balance={balance} />}
         mobileTitle="large"
         aside={<AvailableBalance balance={balance} />}
@@ -148,8 +148,8 @@ function SendHub({ balance, onClose, go }: { balance: string | null; onClose: ()
             <BankIcon className="w-[19px] h-[19px]" strokeWidth={1.8} />
           </span>
           <span className="relative flex flex-col gap-1">
-            <span className="text-lg font-semibold tracking-[-0.02em]">Cash</span>
-            <span className="text-meta leading-snug text-white/85">Pesos to a bank account in Colombia</span>
+            <span className="text-lg font-semibold tracking-[-0.02em]">Bank account</span>
+            <span className="text-meta leading-snug text-white/85">Pesos in Colombia</span>
           </span>
         </button>
         <button type="button" onClick={() => go({ name: 'usdc' })} className="b-press flex h-40 flex-col justify-between rounded-3xl bg-surface p-[18px] text-left text-ink lg:h-44">
@@ -188,7 +188,7 @@ function SendHub({ balance, onClose, go }: { balance: string | null; onClose: ()
                   <span className="flex min-w-0 flex-1 flex-col">
                     <span className="truncate text-copy font-semibold text-ink">{label(r)}</span>
                     <span className="truncate text-meta text-muted">
-                      {r.kind === 'usdc' ? `USDC · sent $${r.lastAmountUsdc}` : `Cash · Colombia · ${r.keyValue}`} · {timeAgo(r.lastAt)}
+                      {r.kind === 'usdc' ? `USDC · sent $${r.lastAmountUsdc}` : `Bank · Colombia · ${r.keyValue}`} · {timeAgo(r.lastAt)}
                     </span>
                   </span>
                   <ChevronRightIcon className="w-[18px] h-[18px] text-faint" strokeWidth={2} />

@@ -17,7 +17,7 @@ describe('activity view helpers', () => {
 
   it('names each movement like the canvas does', () => {
     expect(activityTitle(item({ id: 'buy_1', type: 'deposit' }))).toBe('Added with card');
-    expect(activityTitle(item({ id: 'wd_1', type: 'transfer' }))).toBe('Cash to Colombia');
+    expect(activityTitle(item({ id: 'wd_1', type: 'transfer' }))).toBe('Sent to bank · Colombia');
     expect(activityTitle(item({ id: 'mx_1', type: 'transfer' }))).toBe('Withdrawal to Mexico');
     expect(activityTitle(item({ id: 'tr_1', type: 'transfer' }))).toBe('Sent USDC');
     expect(activityTitle(item({ id: 'tr_1', type: 'deposit' }))).toBe('Received USDC');

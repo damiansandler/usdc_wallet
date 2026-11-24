@@ -293,14 +293,14 @@ export function WithdrawMxSheet({ balance, onClose, onCashColombia }: { balance:
             </div>
           </li>
         </ul>
-        {/* Retirar a una cuenta de Colombia vive en Send → Cash: un botón que lleva ahí (antes era texto suelto). */}
+        {/* Retirar a una cuenta de Colombia vive en Send → Bank account: un botón que lleva ahí (antes era texto suelto). */}
         {onCashColombia && (
           <button type="button" onClick={onCashColombia} className="mt-4 flex min-h-11 w-full items-center justify-between gap-3 rounded-[18px] bg-surface px-4 py-3 text-left">
             <span className="flex items-center gap-3">
               <Flag country="CO" size={28} />
               <span className="flex flex-col">
                 <span className="text-copy font-semibold text-ink">Pesos to a bank in Colombia?</span>
-                <span className="text-meta text-muted">Use Cash, in Send</span>
+                <span className="text-meta text-muted">Use Bank account, in Send</span>
               </span>
             </span>
             <ChevronRightIcon className="w-5 h-5 shrink-0 text-muted" strokeWidth={2.2} />

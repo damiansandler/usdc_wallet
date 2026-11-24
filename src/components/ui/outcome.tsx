@@ -121,7 +121,9 @@ export function DoneScreen({
   // disponibles desde el primer instante y el último cuadro es el texto exacto.
   const counting = useTween(1, 650);
   return (
-    <div className="on-light flex min-h-full flex-1 flex-col bg-white px-5 pb-safe pt-safe text-ink lg:pb-12 lg:pt-10">
+    // flex-[1_0_auto]: el blanco crece con el contenido. Con flex-1 medía lo mismo que la pantalla y, si el
+    // comprobante era más alto, el final (con Done) quedaba sobre el azul del SheetFrame y no se veía.
+    <div className="on-light flex min-h-full flex-[1_0_auto] flex-col bg-white px-5 pb-safe pt-safe text-ink lg:pb-12 lg:pt-10">
       <div className="mx-auto flex w-full max-w-[440px] flex-1 flex-col lg:flex-none">
         <section className="flex flex-col items-center pt-12 text-center lg:pt-4" role="status">
           <span aria-hidden className="b-pop flex h-[104px] w-[104px] items-center justify-center rounded-full bg-[#F1F9F4]">

@@ -68,7 +68,7 @@ const TERMINAL: WithdrawalStatus[] = ['completed', 'failed'];
 type Step = 'form' | 'review' | 'progress';
 
 /**
- * Retiro a COP por Bre-B: formulario → revisión → firma → progreso. Se abre desde Send → Cash → Colombia.
+ * Retiro a COP por Bre-B: formulario → revisión → firma → progreso. Se abre desde Send → Bank account → Colombia.
  * `onBack` vuelve a la lista de países; `initialKey` precarga una llave (destinatario reciente).
  */
 export function CashOutSheet({
@@ -237,9 +237,9 @@ export function CashOutSheet({
 
     if (w.status === 'completed') {
       return (
-        <SheetFrame title="Cash sent" onClose={onClose} hero>
+        <SheetFrame title="Money sent" onClose={onClose} hero>
           <DoneScreen
-            title="Cash sent"
+            title="Money sent"
             subtitle={`to ${recipient} via Bre-B`}
             via="bank"
             ticket={{
@@ -274,7 +274,7 @@ export function CashOutSheet({
       // Qué pasó con la plata, solo con certeza (src/lib/ui/cash.ts, probado).
       const money = cashFailureMoney(w);
       return (
-        <SheetFrame title="Cash to Colombia" onClose={onClose} mobileTitle="none">
+        <SheetFrame title="To a bank in Colombia" onClose={onClose} mobileTitle="none">
           <NoticeScreen
             kind="failed"
             title="The payout didn't go through"
@@ -308,7 +308,7 @@ export function CashOutSheet({
     if (w.notice && noticeKind !== 'waiting') {
       const refund = noticeKind === 'refund';
       return (
-        <SheetFrame title="Cash to Colombia" onClose={onClose} mobileTitle="none">
+        <SheetFrame title="To a bank in Colombia" onClose={onClose} mobileTitle="none">
           <NoticeScreen
             kind={refund ? 'failed' : 'delayed'}
             title={refund ? 'The payout is being refunded' : 'Taking longer than usual'}
@@ -336,7 +336,7 @@ export function CashOutSheet({
     }
 
     return (
-      <SheetFrame title="Cash to Colombia" onClose={onClose} hero>
+      <SheetFrame title="To a bank in Colombia" onClose={onClose} hero>
         <WaitingScreen
           title={`Sending $${usd(w.amountUsdc)}`}
           // Una espera normal del proveedor ("Waiting for the provider…") se cuenta acá, sin patrón de demora.
@@ -352,7 +352,7 @@ export function CashOutSheet({
   if (step === 'review' && quote) {
     return (
       <SheetFrame
-        title="Cash to Colombia"
+        title="To a bank in Colombia"
         subtitle={sub}
         center={<span className="text-base font-semibold text-ink">Review</span>}
         onBack={goBack}
@@ -410,13 +410,13 @@ export function CashOutSheet({
   const amountHint = overBalance ? 'More than your balance' : (liveNow?.error ?? null);
   return (
     <SheetFrame
-      title="Cash to Colombia"
+      title="To a bank in Colombia"
       subtitle={sub}
       // Lienzo: en el celular, una pastilla con la bandera en el centro (sin la X).
       center={
         <span className="flex h-10 items-center gap-2 rounded-full bg-surface pl-1.5 pr-3.5">
           <Flag country="CO" size={28} />
-          <span className="text-sm font-semibold text-ink">Cash to Colombia</span>
+          <span className="text-sm font-semibold text-ink">To a bank in Colombia</span>
         </span>
       }
       aside={<span className="w-11" />}

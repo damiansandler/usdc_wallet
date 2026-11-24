@@ -71,7 +71,7 @@ export function shortReference(id: string) {
 }
 
 /**
- * Título de un movimiento como en el lienzo ("Added with card", "Cash to Colombia", "Sent USDC").
+ * Título de un movimiento como en el lienzo ("Added with card", "Sent to bank · Colombia", "Sent USDC").
  * Si la API trae su propio título (ej. "Card purchase"), manda ese.
  */
 export function activityTitle(item: ActivityItem): string {
@@ -79,7 +79,7 @@ export function activityTitle(item: ActivityItem): string {
   const prefix = item.id.split('_')[0];
   if (prefix === 'buy') return 'Added with card';
   if (prefix === 'mx') return 'Withdrawal to Mexico';
-  if (prefix === 'wd') return item.type === 'transfer' ? 'Cash to Colombia' : 'Cash-out deposit';
+  if (prefix === 'wd') return item.type === 'transfer' ? 'Sent to bank · Colombia' : 'Cash-out deposit';
   if (prefix === 'tr') return item.type === 'transfer' ? 'Sent USDC' : 'Received USDC';
   if (prefix === 'drip') return item.type === 'deposit' ? 'Faucet' : 'Faucet sent';
   return item.type === 'deposit' ? 'Money in' : 'Money out';

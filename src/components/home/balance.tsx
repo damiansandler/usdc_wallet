@@ -106,7 +106,7 @@ export function BalanceCard(props: {
           <Action label="Add" onClick={props.onDeposit} disabled={!props.canTransact} title={props.canTransact ? 'Add money with a card' : blocked} primary>
             <PlusIcon className="w-5 h-5" strokeWidth={2.2} />
           </Action>
-          <Action label="Send" onClick={props.onSend} disabled={!props.canTransact} title={props.canTransact ? 'Send cash or USDC' : blocked}>
+          <Action label="Send" onClick={props.onSend} disabled={!props.canTransact} title={props.canTransact ? 'Send to a bank account or USDC' : blocked}>
             <SendIcon className="w-5 h-5" strokeWidth={2} />
           </Action>
           {/* Retirar es solo para usuarios: la tesorería (admin) no lo ve. */}
