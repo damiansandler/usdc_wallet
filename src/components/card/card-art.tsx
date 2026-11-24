@@ -70,7 +70,7 @@ export function CardArt({
 }: {
   card?: CardView | null;
   details?: SecureDetails | null;
-  /** `full`: todo el ancho disponible (pantalla de la tarjeta, alineada con los bloques de abajo). */
+  /** `full`: todo el ancho disponible con el alto de siempre (208 px): pantalla de la tarjeta, alineada con los bloques de abajo. */
   size?: 'full' | 'lg' | 'md' | 'sm';
   onClick?: () => void;
 }) {
@@ -85,7 +85,7 @@ export function CardArt({
     <Tag
       type={onClick ? 'button' : undefined}
       onClick={onClick}
-      className={`relative flex aspect-[1.586] w-full ${width} flex-col justify-between overflow-hidden text-left text-white shadow-lift transition-colors ${
+      className={`relative flex w-full ${size === 'full' ? 'h-[208px]' : 'aspect-[1.586]'} ${width} flex-col justify-between overflow-hidden text-left text-white shadow-lift transition-colors ${
         small ? 'rounded-xl p-3' : 'rounded-[20px] p-5'
       } ${frozen ? 'bg-frozen' : 'bg-hero-deep'} ${onClick ? 'b-press cursor-pointer' : ''}`}
     >
