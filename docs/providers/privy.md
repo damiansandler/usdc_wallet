@@ -39,6 +39,24 @@
 - `findUserByEmail(email)`: `users().getByEmailAddress`; `NotFoundError` → `null`. Used to find a
   transfer recipient; the wallet is used as the destination and never sent to the client.
 
+## Test accounts and the demo link (spec 007, ADR 0016)
+- Source: https://docs.privy.io/recipes/using-test-accounts (read 2026-11-24).
+- **Enable:** Dashboard → *User management → Authentication → Advanced* → *Enable test accounts*.
+  The dashboard shows an email `test-XXXX@privy.io` and a 6-digit code; no email is sent. The
+  Privy user (and, in our app, its wallet) is created on the first login, like any user.
+- **Rotate / turn off:** turning the toggle off and on issues new credentials and revokes the old
+  ones. Removing `NEXT_PUBLIC_DEMO_EMAIL` / `NEXT_PUBLIC_DEMO_CODE` in Railway also turns the demo off.
+- **Rate limit:** test accounts in development apps: 10 requests per 10 s (email or SMS). Normal
+  accounts: 5 per 5 min for email.
+- **Server-side test token** (`getTestAccessToken` in `@privy-io/node`): fails when the app has
+  allowed origins, which ours needs, so the demo signs in from the browser instead.
+- **Our use:** `https://usdcwallet-testnet.up.railway.app/?demo` signs in with these credentials
+  automatically (`src/lib/demo.ts`, `useDemoLogin` in `wallet-app.tsx`). They are public by decision
+  (ADR 0016). The demo email must not be in `ADMIN_EMAILS` (the app refuses to auto-login if it is).
+- **Not documented by Privy, to confirm by hand (spec 007, criteria 7–8):** whether the code is
+  reusable indefinitely, whether the headless `useLoginWithEmail` flow accepts it, whether the
+  account gets its embedded wallet. Record the result here after the first Railway run.
+
 ## Pitfalls
 - Exported private keys come **without `0x`**; `config.treasuryKey()` normalizes it.
 - `@privy-io/react-auth` needs the Solana peer packages installed even though only EVM is used.
