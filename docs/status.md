@@ -1,6 +1,6 @@
 # Project status and pending work
 
-Last updated: 2026-11-23. Read this when starting a new session.
+Last updated: 2026-11-24. Read this when starting a new session.
 
 ## What exists today (online)
 - **URL:** https://usdcwallet-testnet.up.railway.app (Railway, `main` branch; every push to `main` is published automatically and applies the migrations in `db/migrations/` on startup).
@@ -45,6 +45,7 @@ Last updated: 2026-11-23. Read this when starting a new session.
 - **UI redesign (spec 006, branch `build/ui-redesign`):** the PM walks through every screen signed in (mobile 390 px and desktop) against the canvas; then a separate Railway environment for the end-to-end testnet run (add funds, send USDC, cash to Colombia, withdraw to Mexico if Transak responds, create the card and a test purchase); then the PM approves and it merges into `main` as one merge commit. Testers need Coinflow's test card number from `docs/providers/coinflow.md` (the in-app tip was removed with the sandbox notices).
 - **Data model improvement (spec 005, branch `build/data-model`):** audit, proposal and plan in `specs/005-database-audit/`. Phase 0 built: pre-flight check (`preflight.sql`), backup and restore-check scripts (`scripts/db-backup.sh`, `scripts/db-restore-check.sh`), runbook `docs/runbooks/database-backup-and-restore.md`. Phase 0 run on Railway 2026-11-23 (pre-flight all 0, JSON backup verified). Phase 1 built on the branch: migration `008_integrity_guards.sql` (unique hashes, Colombia cash-out status/amount checks, lifecycle rules), tested locally and rehearsed on a copy of the Railway data. **Next:** the PM approves applying `008` to Railway (re-run the pre-flight first, then merge/deploy); then phase 2. Phases 2–6 and the renaming (spec 006) each need their own approval.
 - **Virtual card:** first run-through by the PM (see "How to test it" in the build summary); ask Immersve for a **private sandbox** and for **approval-based (non-custodial) funding on Polygon** (or Base) — today the card balance is a testnet mirror that can't go to production (ADR 0013).
+- **Product analytics (Amplitude):** the tracking plan is written and approved (`docs/analytics/tracking-plan.html`, [ADR 0015](adr/0015-product-analytics-amplitude.md)): 50 events, 3 screens as Amplitude custom events, 7 user properties. Nothing is instrumented yet; start with `/spec`. Before turning on Session Replay, mask the elements that show emails, Bre-B keys, the wallet address and card data.
 - **"Send pays with card":** if the balance isn't enough when sending, pay the difference with a card. It was out of scope for Add funds; start with `/spec`.
 - **Withdraw → Mexico, first staging run:** see the open questions in `docs/providers/transak.md` (TRNSK from the treasury, MXN card payouts in staging, KYC for a Mexican user). Before: Transak partner fee to 0%, TRNSK in the treasury, the `TRANSAK_*` / `WITHDRAW_*` variables in `.env.local` (and `.env.example`).
 - **Withdraw → Mexico on Railway:** Transak wants whitelisted static egress IPs and the referrer domain; Railway needs a static IP. Ask Transak support.
