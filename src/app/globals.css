@@ -60,6 +60,17 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+/*
+ * Tailwind v4 deja los botones con la flecha del mouse: todo lo que se puede tocar muestra la manito
+ * (las tarjetas Cash / USDC de Send, filas, acciones). Lo deshabilitado no: no hace nada.
+ */
+button:not(:disabled),
+[role='button']:not([aria-disabled='true']),
+summary,
+label[for] {
+  cursor: pointer;
+}
+
 /* Lo que dibuja el navegador también lleva la marca: cursor de texto y foco del teclado en el azul. */
 input,
 textarea {

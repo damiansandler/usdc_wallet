@@ -150,11 +150,12 @@ export function DoneScreen({
     <div className="relative flex min-h-full flex-1 flex-col overflow-hidden bg-hero px-5 pb-8 text-white lg:bg-canvas lg:pb-12 lg:text-ink">
       <HeroRings cy={100} />
       <div className="relative mx-auto flex w-full max-w-[420px] flex-1 flex-col lg:max-w-[480px] lg:flex-none">
-        <section className="flex items-center gap-3.5 pt-16 lg:pt-14">
-          <span className="b-pop flex h-[52px] w-[52px] shrink-0 items-center justify-center rounded-full bg-white text-hero shadow-[0_14px_28px_-12px_rgba(5,14,35,0.6)] lg:bg-positive lg:text-white lg:shadow-none">
-            <CheckIcon className="w-[26px] h-[26px]" strokeWidth={3} />
+        {/* Escritorio: encabezado centrado, con el check verde más grande y un halo suave (pedido del PM). */}
+        <section className="flex items-center gap-3.5 pt-16 lg:flex-col lg:gap-5 lg:pt-12 lg:text-center">
+          <span className="b-pop flex h-[52px] w-[52px] shrink-0 items-center justify-center rounded-full bg-white text-hero shadow-[0_14px_28px_-12px_rgba(5,14,35,0.6)] lg:h-16 lg:w-16 lg:bg-positive lg:text-white lg:shadow-[0_0_0_10px_var(--color-positive-tint)]">
+            <CheckIcon className="w-[26px] h-[26px] lg:w-8 lg:h-8" strokeWidth={3} />
           </span>
-          <span className="flex min-w-0 flex-col gap-0.5">
+          <span className="flex min-w-0 flex-col gap-0.5 lg:items-center lg:gap-1">
             <h2 className="text-heading font-semibold tracking-[-0.03em]">{title}</h2>
             {subtitle && <span className="truncate text-sm text-white/80 lg:text-muted">{subtitle}</span>}
           </span>
