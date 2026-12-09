@@ -313,11 +313,11 @@ components:
     BreBKeyValidation:
       oneOf:
         - type: object
-          required: [valid, holderName, holderIdNumber]
+          required: [valid, holderName]
+          description: The holder's ID number stays on the server (a third party's personal data).
           properties:
             valid: { type: boolean, enum: [true] }
             holderName: { type: string, example: Juan Pérez }
-            holderIdNumber: { type: string, description: The holder's ID number as the provider returns it }
         - type: object
           required: [valid, reason]
           properties:
