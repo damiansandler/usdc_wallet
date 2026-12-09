@@ -131,8 +131,6 @@ expired and the contract confirms the nonce wasn't used (`authorizationState`).
 
 ## Known gaps with these rules
 Pending; don't treat them as met and don't flag them as new failures of another task:
-- `openapi.yaml` documents Add funds and Send → USDC (including the USDC receipt); faucet, admin
-  (except the transfer limits), activity and cash-outs are missing.
 - Logging to `logs/` exists only for Coinflow; Mural is missing.
 - There is no real Mural HTTP client yet (`MuralOffRampProvider` not implemented; the simulator
   is used). When written, it goes with timeout, retries, idempotency and logging.

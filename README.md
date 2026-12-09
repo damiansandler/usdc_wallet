@@ -97,9 +97,9 @@ so no secret has that prefix.
 
 ## API
 
-Every route requires `Authorization: Bearer <Privy access token>`. Purchase, transfer and
-admin-limit endpoints are specified in [openapi.yaml](openapi.yaml); the rest are listed here
-until they move there.
+Every route requires `Authorization: Bearer <Privy access token>`. Every endpoint is specified
+in [openapi.yaml](openapi.yaml) (request and response bodies, error codes); this table is the
+quick map.
 
 | Method | Route | Who | What it does |
 |---|---|---|---|

@@ -70,6 +70,5 @@ Product vision, actors, rules and open questions: `docs/business.md`.
 - **Real Mural:** test the sandbox; answer the open questions in the README.
 
 ### Debt against the template rules
-- `openapi.yaml` documents Add funds and Send → USDC; faucet, admin (except the transfer limits), activity and cash-outs are missing.
 - Logging to `logs/` only exists for Coinflow; Mural is missing once it's real.
 - App name: provisional ("USDC Wallet"), changed in `src/lib/brand.ts`.
