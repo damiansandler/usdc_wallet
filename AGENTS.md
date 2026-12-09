@@ -54,6 +54,7 @@ Why it works that way: [docs/adr/](docs/adr/).
   frontend is built against that contract.
 - **Secrets** only through environment variables, via `src/server/config.ts`. Never in code,
   tests or logs. **No secret with the `NEXT_PUBLIC_` prefix.**
+  (The demo account's email and code are public by decision, not secrets: [ADR 0016](docs/adr/0016-demo-account-credentials-are-public.md).)
 - Everything that uses secrets goes in `src/server/` (with `import 'server-only'`) or `src/app/api/`.
 - **Every API route validates the session** with `requireUser` or `requireAdmin`
   (`src/server/auth.ts`). The admin role is decided on the server, never in the UI.

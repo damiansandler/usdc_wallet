@@ -59,7 +59,8 @@ const ACTIVE = ['sending', 'processing', 'on_hold'];
 const WAITING_CONFIRMATION = 'waiting_confirmation';
 
 
-export function WithdrawMxSheet({ balance, onClose, onCashColombia }: { balance: string | null; onClose: () => void; onCashColombia?: () => void }) {
+/** `demo`: la cuenta demo compartida no puede retirar (Transak pide un código que llega a un email que nadie lee). */
+export function WithdrawMxSheet({ balance, onClose, onCashColombia, demo = false }: { balance: string | null; onClose: () => void; onCashColombia?: () => void; demo?: boolean }) {
   const api = useApi();
   const { signTypedData } = useSignTypedData();
   const [step, setStep] = useState<Step>('country');
@@ -266,19 +267,30 @@ export function WithdrawMxSheet({ balance, onClose, onCashColombia }: { balance:
         )}
         <ul className="mt-6 flex flex-col gap-2.5">
           <li>
-            <button
-              type="button"
-              disabled={blocked || !limits}
-              onClick={() => setStep('amount')}
-              className="b-press flex w-full items-center gap-3.5 rounded-[20px] border-[1.5px] border-line-strong bg-white p-4 text-left shadow-card transition-colors hover:border-hero disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:border-line-strong"
-            >
-              <Flag country="MX" size={40} />
-              <span className="flex min-w-0 flex-1 flex-col">
-                <span className="text-lead font-semibold text-ink">Mexico</span>
-                <span className="text-sm text-muted">To your own debit card · via Transak</span>
-              </span>
-              {limits ? <ChevronRightIcon className="w-5 h-5 text-hero" strokeWidth={2.2} /> : <Spinner className="w-4 h-4 text-muted" />}
-            </button>
+            {demo ? (
+              <div aria-disabled className="flex items-center gap-3.5 rounded-[20px] bg-surface p-4">
+                <Flag country="MX" size={40} />
+                <span className="flex min-w-0 flex-1 flex-col">
+                  <span className="text-lead font-semibold text-muted">Mexico</span>
+                  <span className="text-sm text-muted">To your own debit card · via Transak</span>
+                </span>
+                <Pill tone="muted" className="shrink-0 whitespace-nowrap">Not available in demo</Pill>
+              </div>
+            ) : (
+              <button
+                type="button"
+                disabled={blocked || !limits}
+                onClick={() => setStep('amount')}
+                className="b-press flex w-full items-center gap-3.5 rounded-[20px] border-[1.5px] border-line-strong bg-white p-4 text-left shadow-card transition-colors hover:border-hero disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:border-line-strong"
+              >
+                <Flag country="MX" size={40} />
+                <span className="flex min-w-0 flex-1 flex-col">
+                  <span className="text-lead font-semibold text-ink">Mexico</span>
+                  <span className="text-sm text-muted">To your own debit card · via Transak</span>
+                </span>
+                {limits ? <ChevronRightIcon className="w-5 h-5 text-hero" strokeWidth={2.2} /> : <Spinner className="w-4 h-4 text-muted" />}
+              </button>
+            )}
           </li>
           <li>
             <div aria-disabled className="flex items-center gap-3.5 rounded-[20px] bg-surface p-4">

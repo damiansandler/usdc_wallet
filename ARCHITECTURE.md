@@ -103,7 +103,11 @@ See [docs/providers/privy.md](docs/providers/privy.md) and
    address**. Those values come from Privy, never from the browser.
 5. **Admin role:** the user is admin if their email is in `ADMIN_EMAILS`. `requireAdmin` guards
    `/api/admin`; user-only routes reject admins with `403`.
-6. **Looking up other users:** USDC transfers find the recipient with Privy's
+6. **Demo link** ([spec](specs/007-demo-login/spec.md), [ADR 0016](docs/adr/0016-demo-account-credentials-are-public.md)):
+   `/?demo` signs in automatically with a Privy test account whose credentials are public
+   (`NEXT_PUBLIC_DEMO_EMAIL`, `NEXT_PUBLIC_DEMO_CODE`). Off when they are unset or the demo email is
+   an admin; an open session is never replaced. All visitors share that account.
+7. **Looking up other users:** USDC transfers find the recipient with Privy's
    `getByEmailAddress` on the server (`findUserByEmail`). The wallet found is used as the
    destination and is never returned by the lookup endpoint.
 
