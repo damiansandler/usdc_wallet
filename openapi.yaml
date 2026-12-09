@@ -1,17 +1,17 @@
 openapi: 3.1.0
 info:
   title: USDC Wallet API (Polygon Amoy)
-  version: 0.4.0
+  version: 0.5.0
   description: |
-    API contract. It documents the **Add funds** endpoints (buying USDC with a card via
-    Coinflow, `specs/001-add-funds/spec.md`) and **Send → USDC** (USDC transfers to another user by
-    email, `specs/002-send-usdc/spec.md`) and **Withdraw → Mexico** (USDC → MXN to the user's own card via
-    Transak, `specs/003-cash-out-mexico-transak/spec.md`). The older endpoints (faucet, Colombia cash-outs)
-    are described in README.md and are still to be moved into this file; of `/api/admin` only what Send adds
-    is documented.
+    API contract for every route in `src/app/api/`: the test faucet, activity, **Add funds** (buying USDC
+    with a card via Coinflow, `specs/001-add-funds/spec.md`), **Send → USDC** (USDC transfers to another
+    user by email, `specs/002-send-usdc/spec.md`), **Send → Cash → Colombia** (USDC → COP via Bre-B,
+    simulated Mural, ADR 0006), **Withdraw → Mexico** (USDC → MXN to the user's own card via Transak,
+    `specs/003-cash-out-mexico-transak/spec.md`), the virtual card (spec 004) and the admin treasury view.
 
-    Every user route requires `Authorization: Bearer <Privy access token>`.
-    The admin (treasury) account gets `403` on every purchase, transfer and Mexico withdrawal route.
+    Every user route requires `Authorization: Bearer <Privy access token>`; without a valid one it answers
+    `401` with `{ error }`. The admin (treasury) account gets `403` on the faucet's POST and on every
+    purchase, transfer, cash-out and card route.
 servers:
   - url: http://localhost:3010
   - url: https://usdcwallet-testnet.up.railway.app
@@ -249,6 +249,158 @@ components:
             lastAmountUsdc: { type: string }
             lastAt: { type: integer }
 
+    FaucetStatus:
+      type: object
+      description: The faucet as the signed-in user sees it. USDC amounts as strings with up to 6 decimals.
+      required: [isAdmin, paused, drip, maxPerDay, usedLast24h, remaining, nextAllowedAt]
+      properties:
+        isAdmin: { type: boolean, description: The UI hides the faucet for admins }
+        paused: { type: boolean }
+        drip: { type: string, example: '0.01', description: USDC sent per request (FAUCET_DRIP_USDC) }
+        maxPerDay: { type: string, example: '1', description: Per user, rolling 24 h }
+        usedLast24h: { type: string, example: '0.03' }
+        remaining: { type: string, example: '0.97' }
+        nextAllowedAt: { type: [integer, 'null'], description: 'ms. When the next drip is allowed (cooldown or daily limit); null if allowed now' }
+    FaucetError:
+      type: object
+      required: [error]
+      properties:
+        error: { type: string }
+        reason: { type: string, enum: [paused, cooldown, limit], description: Only when the reservation was refused }
+        retryAt: { type: [integer, 'null'], description: 'ms. Only on `cooldown` / `limit`' }
+    Drip:
+      type: object
+      description: A faucet send (admin view).
+      required: [id, user_id, email, address, amount, tx_hash, status, error, created_at]
+      properties:
+        id: { type: integer }
+        user_id: { type: string, description: Privy user id }
+        email: { type: [string, 'null'] }
+        address: { type: string, description: The user's wallet }
+        amount: { type: string, example: '0.01' }
+        tx_hash: { type: [string, 'null'] }
+        status: { type: string, enum: [pending, confirmed, failed] }
+        error: { type: [string, 'null'] }
+        created_at: { type: integer, description: ms }
+    ActivityItem:
+      type: object
+      description: |
+        A movement made by the app, from the viewer's point of view: `deposit` = USDC came into the wallet,
+        `transfer` = USDC left it. For the admin (treasury), faucet sends are transfers and cash-out deposits
+        are deposits. External transfers (e.g. Circle's faucet) are not included.
+      required: [id, type, amountUsdc, status, description, txHash, createdAt]
+      properties:
+        id: { type: string }
+        type: { type: string, enum: [deposit, transfer] }
+        amountUsdc: { type: string, example: '10' }
+        status:
+          type: string
+          enum: [pending, confirmed, processing, sent_sandbox, delivered, failed]
+          description: '`sent_sandbox` = a Colombia cash-out marked sent only because the sandbox never completes; `delivered` = pesos paid out'
+        description: { type: string, description: Short origin or destination }
+        title: { type: string, description: 'Own title (e.g. "Card purchase"); if missing the UI uses Deposit / Transfer' }
+        txHash: { type: [string, 'null'] }
+        createdAt: { type: integer, description: ms }
+        received:
+          type: object
+          description: Cash-outs only. What the recipient got; `approx` while it is still the quote.
+          required: [amount, unit, approx, rate]
+          properties:
+            amount: { type: string, example: '41250.00' }
+            unit: { type: string, enum: [COP, MXN] }
+            approx: { type: boolean }
+            rate: { type: [string, 'null'] }
+    BreBKeyValidation:
+      oneOf:
+        - type: object
+          required: [valid, holderName]
+          description: The holder's ID number stays on the server (a third party's personal data).
+          properties:
+            valid: { type: boolean, enum: [true] }
+            holderName: { type: string, example: Juan Pérez }
+        - type: object
+          required: [valid, reason]
+          properties:
+            valid: { type: boolean, enum: [false] }
+            reason: { type: string }
+    CopQuote:
+      description: |
+        Provider quote (Mural, simulated). An estimate: the rate is fixed when the payout executes.
+        `ok: false` (still HTTP 200) when the rail is unsupported or temporarily unavailable.
+      oneOf:
+        - type: object
+          required: [ok, rail, amountUsdc, exchangeRate, exchangeFeePercent, transactionFeeUsdc, feeTotalUsdc, estimatedCop, minAmountUsdc, expiresAt]
+          properties:
+            ok: { type: boolean, enum: [true] }
+            rail: { type: string, enum: [bre-b] }
+            amountUsdc: { type: string, example: '10.00' }
+            exchangeRate: { type: string, example: '4125.50', description: COP per USDC }
+            exchangeFeePercent: { type: string }
+            transactionFeeUsdc: { type: string }
+            feeTotalUsdc: { type: string }
+            estimatedCop: { type: string, example: '41000.00' }
+            minAmountUsdc: { type: [string, 'null'] }
+            expiresAt: { type: [integer, 'null'], description: ms; null if the provider doesn't say }
+        - type: object
+          required: [ok, rail, amountUsdc, reason, message]
+          properties:
+            ok: { type: boolean, enum: [false] }
+            rail: { type: string, enum: [bre-b] }
+            amountUsdc: { type: string }
+            reason: { type: string, enum: [unsupported_rail, temporarily_unavailable] }
+            message: { type: string }
+    WithdrawalStatus:
+      type: string
+      description: |
+        quoted = validated and quoted · payout_created = the provider accepted the payout (not executed) ·
+        awaiting_deposit = waiting for the user's signature, or signed and on its way · deposit_confirmed = the
+        provider balance went up by the amount · executed_pending = payout executed, pesos on their way ·
+        completed (with `sandbox: true` when only the sandbox's PENDING_IS_SUCCESS completed it) · failed.
+      enum: [quoted, payout_created, awaiting_deposit, deposit_confirmed, executed_pending, completed, failed]
+    Withdrawal:
+      type: object
+      description: A Colombia cash-out as its owner sees it. No wallet addresses and no authorization.
+      required: [id, status, amountUsdc, rail, keyValue, holderName, quote, copAmount, exchangeRate, depositTxHash, sandbox, notice, failureReason, failedStep, createdAt, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        status: { $ref: '#/components/schemas/WithdrawalStatus' }
+        amountUsdc: { type: string, example: '10.00' }
+        rail: { type: string, enum: [bre-b] }
+        keyValue: { type: string, description: The Bre-B key }
+        holderName: { type: [string, 'null'] }
+        quote:
+          type: object
+          required: [exchangeRate, feeTotalUsdc, estimatedCop]
+          properties:
+            exchangeRate: { type: string }
+            feeTotalUsdc: { type: string }
+            estimatedCop: { type: string }
+        copAmount: { type: [string, 'null'], description: Pesos delivered, once the provider reports them }
+        exchangeRate: { type: [string, 'null'], description: Final rate, once executed }
+        depositTxHash: { type: [string, 'null'], description: The user's USDC deposit to the provider }
+        sandbox: { type: boolean, description: 'Completed only because the sandbox treats pending as success' }
+        notice: { type: [string, 'null'], description: 'Message to show while in progress (on hold, refund in progress)' }
+        failureReason: { type: [string, 'null'] }
+        failedStep:
+          type: [string, 'null']
+          enum: [payout, deposit, confirmed, executed, sent, null]
+          description: Only when `failed`; the timeline step where it stopped
+        createdAt: { type: integer, description: ms }
+        updatedAt: { type: integer, description: ms }
+    WithdrawalError:
+      type: object
+      description: |
+        Error from the Colombia cash-out routes. A `failed` status says whether money moved through
+        `failedStep`; these errors mean nothing moved unless stated.
+      required: [error]
+      properties:
+        error: { type: string }
+        code:
+          type: string
+          enum:
+            [invalid_amount, invalid_key, quote_unavailable, below_minimum, insufficient_balance, provider_rejected,
+             not_found, invalid_state, authorization_expired, invalid_signature, deposit_rejected]
+
     CardState:
       type: object
       description: |
@@ -300,6 +452,56 @@ security:
   - privy: []
 
 paths:
+  # ------------------------------------------------------------------ test faucet
+  /api/faucet:
+    get:
+      summary: Faucet status for the signed-in user (pending drips are reconciled first)
+      responses:
+        '200': { description: Status, content: { application/json: { schema: { $ref: '#/components/schemas/FaucetStatus' } } } }
+        '401': { description: Missing or invalid token, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+    post:
+      summary: Sends one drip of test USDC to the user's Privy wallet (the treasury pays it and the gas)
+      description: |
+        Limits are checked and reserved in one transaction (per-user lock): the cooldown between drips and
+        the 24 h maximum. The hash is stored before broadcasting. `state: unknown` is not an error: the RPC
+        didn't answer clearly, the drip stays pending and is checked by hash. No body.
+      responses:
+        '200':
+          description: Drip sent (or probably sent)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [txHash, amount, state]
+                properties:
+                  txHash: { type: string }
+                  amount: { type: string, example: '0.01' }
+                  state: { type: string, enum: [broadcast, unknown] }
+        '403': { description: Admin account (admins manage the treasury in /admin), content: { application/json: { schema: { $ref: '#/components/schemas/FaucetError' } } } }
+        '409': { description: The user's Privy wallet isn't ready yet, content: { application/json: { schema: { $ref: '#/components/schemas/FaucetError' } } } }
+        '429': { description: 'Too fast (reason `cooldown`) or daily limit reached (`limit`), with retryAt', content: { application/json: { schema: { $ref: '#/components/schemas/FaucetError' } } } }
+        '502': { description: The RPC rejected the transfer; the drip is marked failed and nothing moved, content: { application/json: { schema: { $ref: '#/components/schemas/FaucetError' } } } }
+        '503': { description: 'The faucet is paused (reason `paused`) or the treasury is out of USDC or POL', content: { application/json: { schema: { $ref: '#/components/schemas/FaucetError' } } } }
+
+  # ------------------------------------------------------------------ activity
+  /api/activity:
+    get:
+      summary: Latest movements of the viewer's wallet (pending ones are reconciled first)
+      description: Works for users and for the admin (treasury view). Newest first.
+      parameters:
+        - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 50, default: 3 }, description: 'Clamped to 1–50; invalid values mean 3' }
+      responses:
+        '200':
+          description: Movements
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/ActivityItem' } }
+        '401': { description: Missing or invalid token, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+
   /api/purchases/quote:
     post:
       summary: Quotes a purchase (Coinflow totals and remaining allowance)
@@ -564,6 +766,128 @@ paths:
         '410': { description: 'The authorization expired or has less than 1 minute left (authorization_expired); the transfer becomes failed', content: { application/json: { schema: { $ref: '#/components/schemas/TransferError' } } } }
         '503': { description: 'The balance couldn''t be read (balance_unavailable); nothing was broadcast', content: { application/json: { schema: { $ref: '#/components/schemas/TransferError' } } } }
 
+  # ------------------------------------------------------------------ Send → Cash → Colombia (Bre-B, simulated Mural)
+  /api/withdrawals/validate-key:
+    post:
+      summary: Validates a Bre-B key and returns its registered holder
+      description: '`valid: false` (HTTP 200) when the key doesn''t exist. Bre-B asks the user for no recipient details: the holder is used.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [keyValue], properties: { keyValue: { type: string, example: '3001234567' } } }
+      responses:
+        '200': { description: Validation result, content: { application/json: { schema: { $ref: '#/components/schemas/BreBKeyValidation' } } } }
+        '400': { description: Missing keyValue, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '403': { description: Admin account }
+        '409': { description: 'The Privy wallet isn''t ready (invalid_state)', content: { application/json: { schema: { $ref: '#/components/schemas/WithdrawalError' } } } }
+
+  /api/withdrawals/quote:
+    post:
+      summary: Estimated USDC → COP quote for Bre-B
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [amountUsdc], properties: { amountUsdc: { type: string, pattern: '^\d+(\.\d{1,2})?$', example: '10' } } }
+      responses:
+        '200': { description: Quote (check `ok`), content: { application/json: { schema: { $ref: '#/components/schemas/CopQuote' } } } }
+        '400': { description: Not a positive amount with at most 2 decimals, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '403': { description: Admin account }
+        '409': { description: 'The Privy wallet isn''t ready (invalid_state)', content: { application/json: { schema: { $ref: '#/components/schemas/WithdrawalError' } } } }
+
+  /api/withdrawals:
+    get:
+      summary: The user's cash-outs (active ones are advanced against the chain and the provider)
+      responses:
+        '200':
+          description: List
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [withdrawals]
+                properties:
+                  withdrawals: { type: array, items: { $ref: '#/components/schemas/Withdrawal' } }
+        '403': { description: Admin account }
+        '409': { description: 'The Privy wallet isn''t ready (invalid_state)', content: { application/json: { schema: { $ref: '#/components/schemas/WithdrawalError' } } } }
+    post:
+      summary: Starts a cash-out (validate key, quote, create the payout) and returns the authorization to sign
+      description: |
+        The payout is created at the provider BEFORE the deposit, so a provider rejection happens before the
+        user's USDC moves. The authorization's destination is the provider's deposit address, decided by the
+        server; the body doesn't accept addresses. The recipient is the key's registered holder.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [amountUsdc, keyValue]
+              properties:
+                amountUsdc: { type: string, example: '10' }
+                keyValue: { type: string, example: '3001234567' }
+      responses:
+        '201':
+          description: Cash-out created, waiting for the signature
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [withdrawal, typedData]
+                properties:
+                  withdrawal: { $ref: '#/components/schemas/Withdrawal' }
+                  typedData: { $ref: '#/components/schemas/TypedData' }
+        '400': { description: 'Incomplete body; invalid_amount, invalid_key, below_minimum or insufficient_balance', content: { application/json: { schema: { $ref: '#/components/schemas/WithdrawalError' } } } }
+        '403': { description: Admin account }
+        '409': { description: 'The Privy wallet isn''t ready (invalid_state)', content: { application/json: { schema: { $ref: '#/components/schemas/WithdrawalError' } } } }
+        '422': { description: 'The provider rejected the payout (provider_rejected); the cash-out is failed and nothing moved', content: { application/json: { schema: { $ref: '#/components/schemas/WithdrawalError' } } } }
+        '503': { description: 'No quote available (quote_unavailable); nothing created', content: { application/json: { schema: { $ref: '#/components/schemas/WithdrawalError' } } } }
+
+  /api/withdrawals/{id}:
+    get:
+      summary: One of the user's cash-outs (advanced against the chain and the provider on every read)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Cash-out, content: { application/json: { schema: { type: object, required: [withdrawal], properties: { withdrawal: { $ref: '#/components/schemas/Withdrawal' } } } } } }
+        '403': { description: Admin account }
+        '404': { description: 'Doesn''t exist or isn''t the user''s (not_found)', content: { application/json: { schema: { $ref: '#/components/schemas/WithdrawalError' } } } }
+        '409': { description: 'The Privy wallet isn''t ready (invalid_state)', content: { application/json: { schema: { $ref: '#/components/schemas/WithdrawalError' } } } }
+
+  /api/withdrawals/{id}/deposit:
+    post:
+      summary: Receives the signature; the treasury broadcasts the user's USDC deposit to the provider (pays the gas)
+      description: |
+        The hash is stored before broadcasting. The deposit is confirmed later by the provider balance going
+        up by the amount, and only then is the payout executed. Never marked failed because of a delay.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [signature], properties: { signature: { type: string, pattern: '^0x[0-9a-fA-F]+$' } } }
+      responses:
+        '200': { description: Cash-out updated, content: { application/json: { schema: { type: object, required: [withdrawal], properties: { withdrawal: { $ref: '#/components/schemas/Withdrawal' } } } } } }
+        '400': { description: 'Missing signature, or one that doesn''t match the wallet (invalid_signature)', content: { application/json: { schema: { $ref: '#/components/schemas/WithdrawalError' } } } }
+        '403': { description: Admin account }
+        '404': { description: 'Doesn''t exist or isn''t the user''s (not_found)', content: { application/json: { schema: { $ref: '#/components/schemas/WithdrawalError' } } } }
+        '409': { description: 'Not waiting for a signature (invalid_state), or the Privy wallet isn''t ready', content: { application/json: { schema: { $ref: '#/components/schemas/WithdrawalError' } } } }
+        '410': { description: 'The authorization expired (authorization_expired); start a new cash-out', content: { application/json: { schema: { $ref: '#/components/schemas/WithdrawalError' } } } }
+        '502': { description: 'The deposit was rejected before going out (deposit_rejected); no funds moved', content: { application/json: { schema: { $ref: '#/components/schemas/WithdrawalError' } } } }
+
+  /api/withdrawals/{id}/receipt:
+    get:
+      summary: PDF receipt of a completed cash-out (owner only)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: PDF (attachment), content: { application/pdf: { schema: { type: string, format: binary } } } }
+        '403': { description: Admin account }
+        '404': { description: 'Doesn''t exist or isn''t the user''s (not_found)', content: { application/json: { schema: { $ref: '#/components/schemas/WithdrawalError' } } } }
+        '409': { description: 'Not completed yet (invalid_state)', content: { application/json: { schema: { $ref: '#/components/schemas/WithdrawalError' } } } }
+
   /api/mx-withdrawals/limits:
     get:
       summary: Withdraw → Mexico limits, whether the details form is needed, and the withdrawal in progress
@@ -729,7 +1053,7 @@ paths:
 
   /api/admin:
     get:
-      summary: Treasury data (admins only). Only the field Send → USDC adds is documented.
+      summary: Treasury data (admins only); pending drips and transfers are reconciled first
       responses:
         '200':
           description: Treasury, faucet, stats and transfer limits
@@ -737,7 +1061,44 @@ paths:
             application/json:
               schema:
                 type: object
+                required: [treasury, settings, transfers, testToken, stats, drips]
                 properties:
+                  treasury:
+                    type: object
+                    required: [address, balances, balanceError, adminWallet, isAdminWallet]
+                    properties:
+                      address: { type: string, description: The treasury wallet (from TREASURY_PRIVATE_KEY) }
+                      balances:
+                        type: [object, 'null']
+                        description: null when they couldn't be read (see balanceError)
+                        properties:
+                          usdc: { type: string, example: '120.5' }
+                          pol: { type: string, example: '0.84', description: For gas; the UI warns below 0.05 }
+                      balanceError: { type: [string, 'null'] }
+                      adminWallet: { type: [string, 'null'], description: This admin's Privy wallet }
+                      isAdminWallet: { type: boolean, description: Whether the configured treasury is this admin's Privy wallet (ADR 0001) }
+                  settings:
+                    type: object
+                    description: Faucet settings
+                    required: [paused, drip, maxPerDay, minSecondsBetween]
+                    properties:
+                      paused: { type: boolean }
+                      drip: { type: string, example: '0.01' }
+                      maxPerDay: { type: string, example: '1' }
+                      minSecondsBetween: { type: integer, example: 10 }
+                  stats:
+                    type: object
+                    description: Confirmed faucet drips
+                    required: [sends, users, last24h, total]
+                    properties:
+                      sends: { type: integer }
+                      users: { type: integer }
+                      last24h: { type: string, description: USDC }
+                      total: { type: string, description: USDC }
+                  drips:
+                    type: array
+                    description: The latest 50 faucet sends, newest first
+                    items: { $ref: '#/components/schemas/Drip' }
                   transfers:
                     description: |
                       Current USDC transfer limits (read-only; changed with environment variables).
@@ -769,6 +1130,17 @@ paths:
                         required: [error]
                         properties:
                           error: { type: string }
+        '403': { description: Not an admin }
+    patch:
+      summary: Pauses or resumes the faucet (admins only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [paused], properties: { paused: { type: boolean } } }
+      responses:
+        '200': { description: New state, content: { application/json: { schema: { type: object, required: [paused], properties: { paused: { type: boolean } } } } } }
+        '400': { description: 'Body must be { paused: boolean }', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
         '403': { description: Not an admin }
 
   # ------------------------------------------------------------------ virtual card (spec 004)
