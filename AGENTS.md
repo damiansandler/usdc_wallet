@@ -25,6 +25,7 @@ Why it works that way: [docs/adr/](docs/adr/).
 |---|---|
 | How the system works (money flows, treasury and gas, auth, database) | `ARCHITECTURE.md` |
 | Durable product and architecture decisions | `docs/adr/` |
+| Problem, users, assumptions, main metric | `docs/product.md` |
 | Product, actors, business rules, glossary | `docs/business.md` |
 | What's done, configuration, pending work | `docs/status.md` |
 | One file per external provider | `docs/providers/` |

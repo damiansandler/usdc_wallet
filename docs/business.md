@@ -1,6 +1,6 @@
 # Business
 
-Last updated: 2026-11-14.
+Last updated: 2026-11-14. The problem, the users and the assumptions are in [product.md](product.md).
 
 ## What the product is
 A **USDC wallet** that lets you **add funds by paying with a card** and **send** those
