@@ -16,14 +16,14 @@ each step below links to the file it left behind.
 The rules every agent works under are in [AGENTS.md](../AGENTS.md). Decisions that outlive a feature
 go to [docs/adr/](adr/).
 
-## One case: the payment that could go out twice
+## One case: when is a slow transfer really lost?
 
 **The approved spec** for sending USDC ([002](../specs/002-send-usdc/spec.md)) used the same rule as the test
 faucet: if the network doesn't show a transfer after 10 minutes, mark it as failed. The first version did
 exactly that.
 
-**The refuter's finding:** the user's signature was valid for 15 minutes. A transfer marked as failed at
-minute 10 could still go through, and by then the user could have sent the money again.
+**The refuter's finding:** 10 minutes was too early. The user's signature is valid for 15, so a transfer shown
+as failed could still arrive.
 
 **The fix:** the spec and the code changed. A missing transfer fails only when its signature has expired
 *and* the USDC contract confirms it was never used. The trade-off is written next to the ruling: a transfer
@@ -39,11 +39,11 @@ In December 2026, reviews of the whole repo found problems that the task-by-task
 
 | Problem | Fix |
 |---|---|
-| After a lost connection, confirming again could send a second cash-out to Colombia. | `8f654b8` |
-| After an unclear error, a card purchase could be delivered twice. | `b9776a2` |
+| After a lost connection, a cash-out to Colombia started over instead of resuming. | `8f654b8` |
+| After an unclear error, a card purchase didn't wait for the network to confirm its delivery. | `b9776a2` |
 | A paid purchase stopped being followed after 24 hours. | `e873131` |
 | In the shared demo, a visitor could see who another visitor had sent money to. | `472c348` |
-| After a lost connection, going back and confirming again could send USDC twice. | `26939fe` |
+| After a lost connection, a USDC transfer started over instead of resuming. | `26939fe` |
 
 The first two went against rules the project had already written down. **A written rule isn't enough, and a
 reviewer that sees only one task's changes misses what falls between features.** The last one proves it: it's
@@ -51,9 +51,9 @@ the first problem again, fixed for Colombia and missed for USDC. Each fix came w
 
 **What changed:** [`/build`](../.claude/commands/build.md) now ends with a cross-flow review. The refuter takes
 each rule the build touched and checks it in every flow that moves money, not only in the new code. The first
-time it ran, it found that the fix for that last problem was incomplete: leaving the screen and coming back could
-still send twice. It also found weaker spots in three other flows, listed under
-[known limits](status.md#known-limits-in-the-money-flows).
+time it ran, it found that the fix for that last problem was incomplete: leaving the screen and coming back
+didn't resume the transfer. It also found weaker spots in other flows. The one in Add money is fixed (`fe2837f`);
+the rest are listed under [known limits](status.md#known-limits-in-the-money-flows).
 
 ## What people decided
 
