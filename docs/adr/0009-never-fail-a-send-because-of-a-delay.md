@@ -6,7 +6,7 @@
 
 ## Context
 Public Amoy RPCs are slow and sometimes don't answer. A transaction the RPC didn't confirm may still
-have gone out. If the app marked it failed and the user retried, the money could move twice.
+have gone out, so calling it failed at that point could tell the user something that isn't true.
 
 ## Decision
 - Every send is signed first; its **hash is stored in the database before broadcasting** (`onSigned`,
@@ -20,6 +20,6 @@ have gone out. If the app marked it failed and the user retried, the money could
 - The UI shows "taking longer than usual, it will arrive" after 2 minutes, never "failed".
 
 ## Consequences
-- No double payments from retries after a slow RPC.
+- A slow network never turns into a false "failed" on screen, and a retry continues the same send.
 - A really dropped transfer can take ~17 minutes to show as failed.
 - Runbook for stuck sends: [send-stuck-in-pending](../runbooks/send-stuck-in-pending.md).

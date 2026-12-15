@@ -5,8 +5,8 @@
 - **Decided by:** PM
 
 ## Context
-The goal of the prototype is to learn the Colombian payout flow (USDC → COP via Bre-B). Mural Pay is
-the chosen offramp, but there is no access to its sandbox yet.
+Users can send pesos to Colombia from their USDC balance (USDC → COP via Bre-B). Mural Pay is the
+chosen offramp, but there is no access to its sandbox yet.
 
 ## Decision
 Build the cash-out against a **simulator that mimics Mural's sandbox** (from its public OpenAPI),

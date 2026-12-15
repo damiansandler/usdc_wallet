@@ -42,13 +42,13 @@ an open-source way of taking software from idea to production with Claude Code a
 
 ## Decisions worth reading
 
-| Decision | In short |
+| Decision | Why |
 |---|---|
-| [Send to people, not to addresses](docs/adr/0004-usdc-transfers-only-to-registered-users-by-email.md) | You type an email. A mistyped wallet address loses the money; a mistyped email almost always finds nobody. |
-| [Users never pay network fees](docs/adr/0002-treasury-sponsors-gas-with-eip-3009.md) | Someone who holds dollars shouldn't need a second currency to move them. The user signs, the app pays. |
-| [A delay is never a failure](docs/adr/0009-never-fail-a-send-because-of-a-delay.md) | If a slow payment says "failed", people pay twice. The app says it only when the network proves it. |
-| [Simulate Colombia instead of waiting](docs/adr/0006-mural-simulated-until-sandbox-access.md) | Without access to the provider's test environment, the flow runs on a simulator that copies its documented behavior. |
-| [A card that can't go to production yet](docs/adr/0013-testnet-card-mirrors-wallet-balance.md) | The card spends the wallet's balance on the test network. The record says why that isn't enough for real payments. |
+| [Send to an email, not to a wallet address](docs/adr/0004-usdc-transfers-only-to-registered-users-by-email.md) | Users send money to a person, not to a 42-character address. It works for people who have never used crypto. |
+| [The app pays the network fees](docs/adr/0002-treasury-sponsors-gas-with-eip-3009.md) | Users only deal with dollars. They approve each transfer and never need a second currency to move their money. |
+| [A slow payment shows as delayed, not as failed](docs/adr/0009-never-fail-a-send-because-of-a-delay.md) | Networks and banks sometimes take longer than usual. The app says so, keeps checking and shows the final result once it's confirmed. |
+| [Build a simulator while access is pending](docs/adr/0006-mural-simulated-until-sandbox-access.md) | The provider for Colombia hadn't given sandbox access yet. A simulator based on its public API made it possible to design and test the whole flow. |
+| [The card spends the wallet's balance](docs/adr/0013-testnet-card-mirrors-wallet-balance.md) | One balance to send, withdraw and pay with a card. On the test network the card mirrors the wallet, and the record explains what real payments need. |
 
 ## Features
 
@@ -74,9 +74,9 @@ keeps every operation with its state.
   it in the authorization they sign.
 - **The treasury pays the network fees.** Users sign an authorization (EIP-3009) and the app's wallet
   broadcasts it. The USDC goes straight from the user to the destination.
-- **No double payments.** Every transaction's hash is stored before it's sent, and its final state is
-  decided against the blockchain. If the connection drops, confirming again picks up the same send
-  instead of starting another.
+- **Each payment runs once.** Every transaction's hash is stored before it's sent, and its final state
+  is decided against the blockchain. If the connection drops, confirming again picks up the same
+  payment.
 - **Identity is checked on the server.** Each call carries a Privy token; the email, the wallet and
   the admin role never come from the browser.
 
