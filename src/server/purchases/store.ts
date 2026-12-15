@@ -234,13 +234,17 @@ export async function listUserPurchases(userId: string, limit = 20): Promise<Pur
   ).map(fromRow);
 }
 
-/** Compras abiertas del usuario (incluye `created` recientes, que pueden tener un pago sin avisar). */
+/**
+ * The user's open purchases. Paid ones come first and have no age limit: the card was charged, so they're
+ * followed until the USDC is delivered. Unpaid checkouts only count while they're recent (they may have a
+ * payment nobody told us about).
+ */
 export async function openUserPurchases(userId: string, now: number, limit = 10): Promise<Purchase[]> {
   return (
     await query<Row>(
       `SELECT * FROM purchases
-       WHERE user_id = $1 AND status NOT IN ('deposited', 'failed', 'refunded', 'charged_back') AND created_at > $2
-       ORDER BY created_at DESC LIMIT $3`,
+       WHERE user_id = $1 AND status NOT IN ('deposited', 'failed', 'refunded', 'charged_back') AND (status <> 'created' OR created_at > $2)
+       ORDER BY (status = 'created'), created_at DESC LIMIT $3`,
       [userId, new Date(now - 24 * 60 * 60 * 1000), limit],
     )
   ).map(fromRow);

@@ -8,6 +8,7 @@ import {
   applyWebhook,
   bindPayment,
   DELAY_AFTER_MS,
+  listUserPurchases,
   LINK_COUNTS_MS,
   parseAmount,
   PurchaseError,
@@ -20,6 +21,7 @@ import {
 } from '@/server/purchases/flow';
 import { getPurchase } from '@/server/purchases/store';
 import type { SendResult } from '@/server/treasury';
+import { toPublic } from '@/server/purchases/http';
 import { fakeClock } from './helpers';
 
 const TREASURY = '0x64Aa32E78CaAa86B6154dB5895C6465c38CFeDD5' as Address;
@@ -290,6 +292,8 @@ describe('Add funds: el reenvío (criterios 14 y 15)', () => {
     expect(p.status).toBe('delayed');
     expect(p.notice).toMatch(/^Mismatch/);
     expect(chain.sends).toHaveLength(0);
+    // The screen must not promise that it goes on by itself, nor show the internal difference.
+    expect(toPublic(p)).toMatchObject({ held: true, notice: expect.not.stringMatching(/Mismatch|9\.5/) });
   });
 
   it('no reenvía dos compras con la misma liquidación on-chain', async () => {
@@ -402,6 +406,20 @@ describe('Add funds: demoras y webhooks perdidos (criterios 16 y 17)', () => {
     expect(chain.sends).toHaveLength(1);
     chain.statuses.set(p.forwardTxHash!, 'confirmed');
     expect((await advancePurchase(purchase.id, deps)).status).toBe('deposited');
+  });
+
+  it('una compra pagada se entrega aunque el usuario vuelva días después', async () => {
+    const { deps, user, coinflow, chain, clock } = setup();
+    const { purchase } = await startPurchase(user, '10', deps);
+    const pay = coinflow.pay(purchase.id, 1000);
+    await applyWebhook(settled(pay, 1000), deps); // paid, but the USDC isn't in the treasury yet
+    clock.advance(3 * 24 * 60 * 60 * 1000);
+    // Checkouts opened later and never paid don't push it out of the ones to check.
+    for (let n = 0; n < 11; n++) await startPurchase(user, '5', deps);
+    chain.transfers.set(pay.signature!, { state: 'confirmed', amount: usdc(10), confirmations: 3 });
+    await listUserPurchases(user, deps);
+    expect(chain.sends).toHaveLength(1);
+    expect((await getPurchase(purchase.id))?.forwardStatus).toBe('pending');
   });
 
   it('sin webhook ni aviso del navegador, la compra llega al final consultando a Coinflow', async () => {

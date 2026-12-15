@@ -1,7 +1,7 @@
 import 'server-only';
 import { AuthError, requireUser } from '@/server/auth';
 import { handleError as baseHandleError } from '@/server/http';
-import { fmtUsd, fmtUsdc, publicFees, PurchaseError, type SessionUser } from './flow';
+import { fmtUsd, fmtUsdc, isHeld, publicFees, PurchaseError, type SessionUser } from './flow';
 import type { Purchase } from './store';
 
 /** Usuario logueado que puede comprar (no admin: la cuenta admin es la tesorería). */
@@ -29,7 +29,8 @@ export function toPublic(p: Purchase) {
     forwardTxHash: p.forwardStatus === 'none' ? null : p.forwardTxHash,
     failure: p.failureCategory ? { category: p.failureCategory, message: p.failureMessage } : null,
     // Las diferencias internas ("Mismatch…") no se muestran tal cual.
-    notice: p.notice?.startsWith('Mismatch') ? 'We are checking this purchase. Your funds are safe.' : p.notice,
+    held: isHeld(p),
+    notice: isHeld(p) ? 'We are checking this purchase. Your funds are safe.' : p.notice,
     createdAt: p.createdAt,
     updatedAt: p.updatedAt,
     depositedAt: p.depositedAt,

@@ -68,7 +68,7 @@ components:
       enum: [incorrect_card_details, insufficient_funds, contact_bank, card_declined]
     Purchase:
       type: object
-      required: [id, status, amountUsdc, totalUsd, fees, createdAt, updatedAt]
+      required: [id, status, amountUsdc, totalUsd, fees, held, createdAt, updatedAt]
       properties:
         id: { type: string, format: uuid }
         status: { $ref: '#/components/schemas/PurchaseStatus' }
@@ -83,6 +83,7 @@ components:
             category: { $ref: '#/components/schemas/ErrorCategory' }
             message: { type: string }
         notice: { type: [string, 'null'] }
+        held: { type: boolean, description: 'true = what arrived doesn''t match the purchase: it isn''t forwarded and won''t move until a person reviews it' }
         createdAt: { type: integer, description: ms }
         updatedAt: { type: integer, description: ms }
         depositedAt: { type: [integer, 'null'] }

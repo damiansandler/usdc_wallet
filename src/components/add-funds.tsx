@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ApiError, useApi } from '@/lib/api';
 import { addNotice } from '@/lib/ui/add';
+import { message } from '@/lib/ui/flow';
 import { addPattern, addSteps } from '@/lib/ui/steps';
 import { SheetFrame } from './sheet';
 import { Button } from './ui/button';
@@ -41,6 +42,8 @@ type Purchase = {
   forwardTxHash: string | null;
   failure: { category: string; message: string } | null;
   notice: string | null;
+  /** The server stopped it for review: it won't move on its own. */
+  held: boolean;
   createdAt: number;
   depositedAt: number | null;
 };
@@ -60,6 +63,7 @@ export function AddFundsSheet({ onClose }: { onClose: () => void }) {
   /** Máximo por compra (lo informa el servidor; Coinflow sandbox no acepta más de 100). */
   const [maxPer, setMaxPer] = useState<string | null>(null);
   const [quote, setQuote] = useState<Quote | null>(null);
+  const [quoteTry, setQuoteTry] = useState(0);
   /** Error de la última cotización, con el monto al que corresponde. */
   const [quoteError, setQuoteError] = useState<{ amount: string; message: string } | null>(null);
   const [purchase, setPurchase] = useState<Purchase | null>(null);
@@ -109,6 +113,7 @@ export function AddFundsSheet({ onClose }: { onClose: () => void }) {
         const q = await api<Quote>('/api/purchases/quote', { method: 'POST', body: JSON.stringify({ amountUsdc: value }) });
         if (cancelled) return;
         setQuote(q);
+        setQuoteError(null);
         setRemaining(q.remainingTodayUsdc);
       } catch (e) {
         if (!cancelled) setQuoteError({ amount: value, message: message(e) });
@@ -118,7 +123,12 @@ export function AddFundsSheet({ onClose }: { onClose: () => void }) {
       cancelled = true;
       clearTimeout(id);
     };
-  }, [api, step, value, amountValid, overLimit, overMax]);
+  }, [api, step, value, amountValid, overLimit, overMax, quoteTry]);
+
+  function retryQuote() {
+    setQuoteError(null);
+    setQuoteTry((n) => n + 1);
+  }
 
   async function startPayment() {
     setBusy('Opening secure checkout');
@@ -204,7 +214,7 @@ export function AddFundsSheet({ onClose }: { onClose: () => void }) {
       </Button>
     );
 
-    const notice = addNotice(p.notice);
+    const notice = addNotice(p.notice, p.held);
     // Un problema que no avanza solo (montos que no coinciden) usa el patrón de demora aunque la compra siga
     // "en curso": la pantalla de espera diría "It keeps going".
     const basePattern = addPattern(p.status);
@@ -435,7 +445,7 @@ export function AddFundsSheet({ onClose }: { onClose: () => void }) {
 
       <div className="mt-7">
         {amountValid && !overLimit && !overMax ? (
-          <FeesSummary quote={quoteReady ? quote : null} loading={quoting} error={currentQuoteError} />
+          <FeesSummary quote={quoteReady ? quote : null} loading={quoting} error={currentQuoteError} onRetry={retryQuote} />
         ) : (
           <p className="rounded-[22px] bg-surface px-5 py-5 text-center text-sm text-muted">Enter an amount to see the fees</p>
         )}
@@ -451,13 +461,16 @@ export function AddFundsSheet({ onClose }: { onClose: () => void }) {
 }
 
 /** You get · Fees (desplegable) · You pay, calculado con la cotización de Coinflow. */
-function FeesSummary({ quote, loading, error }: { quote: Quote | null; loading: boolean; error: string | null }) {
+function FeesSummary({ quote, loading, error, onRetry }: { quote: Quote | null; loading: boolean; error: string | null; onRetry: () => void }) {
   const [open, setOpen] = useState(false);
   if (error) {
     return (
       <p role="alert" className="flex gap-2 rounded-[22px] bg-danger-tint px-4 py-3.5 text-sm font-medium text-danger">
         <AlertIcon className="mt-0.5 w-4 h-4 shrink-0" strokeWidth={2.2} />
-        {error}
+        <span className="flex-1">{error}</span>
+        <button type="button" onClick={onRetry} className="-my-3.5 min-h-11 shrink-0 font-semibold underline">
+          Try again
+        </button>
       </p>
     );
   }
@@ -532,9 +545,4 @@ function readCoinflowMessage(raw: unknown): { success: boolean; paymentId: strin
   const info = (d.info && typeof d.info === 'object' ? d.info : {}) as Record<string, unknown>;
   const paymentId = [info.paymentId, d.paymentId].find((v): v is string => typeof v === 'string' && v.length > 0) ?? null;
   return { success: d.data === 'success' || d.method === 'success' || !!paymentId, paymentId };
-}
-
-function message(e: unknown) {
-  if (e instanceof Error) return e.message;
-  return 'Something went wrong';
 }

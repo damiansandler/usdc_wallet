@@ -503,7 +503,7 @@ async function settleAndForward(p: Purchase, deps: PurchaseDeps): Promise<Purcha
 
   // 2) Pagado: ¿llegaron a la tesorería los USDC de esta compra?
   if (!['paid', 'forwarding', 'delayed'].includes(p.status) || !isTxHash(p.settleTxHash) || !p.paidAt) return p;
-  if (p.notice?.startsWith('Mismatch')) return p; // diferencia registrada: no se reenvía nunca
+  if (isHeld(p)) return p; // diferencia registrada: no se reenvía nunca
   const check = await deps.chain.usdcTransferTo(p.settleTxHash as Hash, treasury);
   if (check.state !== 'confirmed' || check.confirmations < MIN_CONFIRMATIONS) return p;
   if (check.amount !== p.amount) {
@@ -523,11 +523,14 @@ async function settleAndForward(p: Purchase, deps: PurchaseDeps): Promise<Purcha
   await logEvent('purchases', { event: 'forward', purchaseId: p.id, state: result.state, hash: result.hash, error: 'error' in result ? result.error : undefined });
   if (result.state === 'rejected' && (!result.hash || isCertainRejection(result.error))) {
     // Con certeza no salió nada: se puede reintentar.
-    return updatePurchase(p.id, { forwardStatus: 'failed', notice: `The transfer to your wallet could not be sent yet (${result.error}). Retrying.` }, deps.now());
+    return updatePurchase(p.id, { forwardStatus: 'failed', notice: 'The transfer to your wallet could not be sent yet. Retrying.' }, deps.now());
   }
   // Transmitido, o sin certeza de que no salió: sigue `pending` con su hash y lo decide la red.
   return (await getPurchase(p.id))!;
 }
+
+/** What arrived doesn't match the purchase: it's never forwarded until a person reviews it. */
+export const isHeld = (p: Purchase) => !!p.notice?.startsWith('Mismatch');
 
 async function markDelayed(p: Purchase, deps: PurchaseDeps): Promise<Purchase> {
   const now = deps.now();
