@@ -60,11 +60,13 @@ Why it works that way: [docs/adr/](docs/adr/).
 - **Every API route validates the session** with `requireUser` or `requireAdmin`
   (`src/server/auth.ts`). The admin role is decided on the server, never in the UI.
 - **Destinations come from the server:** a send always goes to the wallet Privy returns for
-  the user (or the recipient looked up by email). Never accept an address or amount from the client.
+  the user (or the recipient looked up by email). Never accept an address from the client.
+  An amount the user types is validated on the server and fixed in the authorization they sign.
 - **Providers:** every HTTP call to a provider goes through a single wrapper with timeout,
   retries and logging to `logs/` (request, response and operation state, without secrets or
   real personal data).
-- **Idempotency:** every call that moves money carries an idempotency key; repeated webhooks
+- **Idempotency:** every call that moves money carries an idempotency key (send screens get it from
+  `useAttempts`: while the screen is open, the same recipient and amount keep the same key); repeated webhooks
   and messages are discarded by event id. Double-send guards are non-negotiable.
 - **Webhooks:** verify who sent it before processing anything (the provider's signature or, as Coinflow does, its
   secret key, compared in constant time). If it doesn't check out, discard it.
@@ -144,7 +146,7 @@ expired and the contract confirms the nonce wasn't used (`authorizationState`).
 
 ## Known gaps with these rules
 Pending; don't treat them as met and don't flag them as new failures of another task:
-- Logging to `logs/` exists only for Coinflow; Mural is missing.
+- Logging to `logs/` covers Coinflow, Immersve and Transak; Mural has no HTTP client to log yet.
 - There is no real Mural HTTP client yet (`MuralOffRampProvider` not implemented; the simulator
   is used). When written, it goes with timeout, retries, idempotency and logging.
 - The only webhook is Coinflow's (`/api/webhooks/coinflow`).

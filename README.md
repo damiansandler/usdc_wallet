@@ -67,11 +67,13 @@ an open-source way of taking software from idea to production with Claude Code a
 One Next.js app serves the screens and the API. Balances are read from the blockchain, and Postgres
 keeps every operation with its state.
 
-- **The server decides every destination and amount.** The browser only signs.
+- **The server decides every destination.** The user chooses the amount; the server checks it and fixes
+  it in the authorization they sign.
 - **The treasury pays the network fees.** Users sign an authorization (EIP-3009) and the app's wallet
   broadcasts it. The USDC goes straight from the user to the destination.
 - **No double payments.** Every transaction's hash is stored before it's sent, and its final state is
-  decided against the blockchain. An unclear send is never repeated.
+  decided against the blockchain. If the connection drops, confirming again picks up the same send
+  instead of starting another.
 - **Identity is checked on the server.** Each call carries a Privy token; the email, the wallet and
   the admin role never come from the browser.
 

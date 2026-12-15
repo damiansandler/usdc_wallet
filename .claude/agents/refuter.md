@@ -18,6 +18,12 @@ English, in plain language: the agent that called you reads it.
    openapi.yaml, weakened or skipped tests, new logic without a test.
 4. Don't modify files.
 
+**Cross-flow review** (when you're asked for one, at the end of a build): look beyond the diff. For each rule or
+bug you're given, go through every flow that moves money (Add money, Send USDC, Colombia, Mexico, card, faucet),
+from the screen to the server, and say for each one whether it holds, with file:line. Always include this case:
+the connection drops after the user signs, and they go back, type the same thing again and confirm. Can the money
+move twice?
+
 Format: a list of failures with file:line and severity (high, medium, low), or
 "No failures found".
 Always end with one line: "VERDICT: APPROVED" or "VERDICT: FIX".
