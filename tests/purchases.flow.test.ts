@@ -19,6 +19,7 @@ import {
   type TransferCheck,
 } from '@/server/purchases/flow';
 import { getPurchase } from '@/server/purchases/store';
+import type { SendResult } from '@/server/treasury';
 import { fakeClock } from './helpers';
 
 const TREASURY = '0x64Aa32E78CaAa86B6154dB5895C6465c38CFeDD5' as Address;
@@ -53,19 +54,22 @@ class FakeChain {
   statuses = new Map<string, 'confirmed' | 'reverted' | 'pending' | 'not_found'>();
   sends: { to: Address; amount: bigint; hash: Hash }[] = [];
   sendDelayMs = 0;
+  /** Si tiene texto, la red contesta con ese error cuando se transmite. */
+  rejection: string | null = null;
   treasuryAddress = () => TREASURY;
   usdcTransferTo = async (hash: Hash, to: Address): Promise<TransferCheck> => {
     expect(to).toBe(TREASURY);
     return this.transfers.get(hash) ?? { state: 'not_found' };
   };
-  sendUsdc = async (to: Address, amount: bigint, onSigned: (h: Hash) => void | Promise<void>) => {
+  sendUsdc = async (to: Address, amount: bigint, onSigned: (h: Hash) => void | Promise<void>): Promise<SendResult> => {
     // Único en toda la corrida, como en la red real (la base exige un hash por reenvío).
     const hash = `0x${randomUUID().replace(/-/g, '')}${randomUUID().replace(/-/g, '')}` as Hash;
     await onSigned(hash);
+    if (this.rejection) return { state: 'rejected', hash, error: this.rejection };
     if (this.sendDelayMs) await new Promise((r) => setTimeout(r, this.sendDelayMs));
     this.sends.push({ to, amount, hash });
     this.statuses.set(hash, 'pending');
-    return { state: 'broadcast' as const, hash };
+    return { state: 'broadcast', hash };
   };
   txStatus = async (hash: Hash) => this.statuses.get(hash) ?? 'not_found';
 }
@@ -430,6 +434,36 @@ describe('Add funds: demoras y webhooks perdidos (criterios 16 y 17)', () => {
     // Si aparece después, se confirma.
     chain.statuses.set(first.forwardTxHash!, 'confirmed');
     expect((await advancePurchase(purchase.id, deps)).status).toBe('deposited');
+  });
+
+  it('un rechazo sin certeza NO se reenvía: la transacción pudo haber salido (pago doble)', async () => {
+    const { deps, user, coinflow, chain } = setup();
+    const { purchase } = await startPurchase(user, '10', deps);
+    const pay = coinflow.pay(purchase.id, 1000);
+    chain.transfers.set(pay.signature!, { state: 'confirmed', amount: usdc(10), confirmations: 3 });
+    chain.rejection = 'nonce too low: next nonce 6, tx nonce 5';
+    const first = await advancePurchase(purchase.id, deps);
+    expect(first).toMatchObject({ status: 'forwarding', forwardStatus: 'pending', forwardAttempts: 1 });
+
+    chain.rejection = null; // un segundo envío saldría sin problemas
+    await advancePurchase(purchase.id, deps);
+    expect(chain.sends).toHaveLength(0);
+    // Había salido: se confirma con el mismo hash.
+    chain.statuses.set(first.forwardTxHash!, 'confirmed');
+    expect(await advancePurchase(purchase.id, deps)).toMatchObject({ status: 'deposited', forwardTxHash: first.forwardTxHash });
+  });
+
+  it('un rechazo con certeza (la tesorería sin POL) no movió nada y se reintenta', async () => {
+    const { deps, user, coinflow, chain } = setup();
+    const { purchase } = await startPurchase(user, '10', deps);
+    const pay = coinflow.pay(purchase.id, 1000);
+    chain.transfers.set(pay.signature!, { state: 'confirmed', amount: usdc(10), confirmations: 3 });
+    chain.rejection = 'insufficient funds for gas * price + value: balance 0';
+    expect(await advancePurchase(purchase.id, deps)).toMatchObject({ status: 'forwarding', forwardStatus: 'failed' });
+
+    chain.rejection = null;
+    expect(await advancePurchase(purchase.id, deps)).toMatchObject({ forwardStatus: 'pending', forwardAttempts: 2 });
+    expect(chain.sends).toHaveLength(1);
   });
 
   it('un reenvío revertido (certeza de que no se movió nada) se reintenta', async () => {

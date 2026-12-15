@@ -18,6 +18,7 @@ import {
   type PaymentStage,
 } from '@/server/onramp/coinflow/mapping';
 import type { SendResult } from '@/server/treasury';
+import { isCertainRejection } from '@/server/tx-rejection';
 import {
   bindPaymentId,
   claimForward,
@@ -521,11 +522,12 @@ async function settleAndForward(p: Purchase, deps: PurchaseDeps): Promise<Purcha
       throw new Error('Forward attempt superseded; not broadcasting');
     }
   });
-  await logEvent('purchases', { event: 'forward', purchaseId: p.id, state: result.state, hash: result.hash });
-  if (result.state === 'rejected') {
-    // Rechazado con certeza: no salió nada, se puede reintentar.
+  await logEvent('purchases', { event: 'forward', purchaseId: p.id, state: result.state, hash: result.hash, error: 'error' in result ? result.error : undefined });
+  if (result.state === 'rejected' && (!result.hash || isCertainRejection(result.error))) {
+    // Con certeza no salió nada: se puede reintentar.
     return updatePurchase(p.id, { forwardStatus: 'failed', notice: `The transfer to your wallet could not be sent yet (${result.error}). Retrying.` }, deps.now());
   }
+  // Transmitido, o sin certeza de que no salió: sigue `pending` con su hash y lo decide la red.
   return (await getPurchase(p.id))!;
 }
 
