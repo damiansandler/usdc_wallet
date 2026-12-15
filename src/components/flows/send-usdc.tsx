@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useSignTypedData } from '@privy-io/react-auth';
 import { ApiError, useApi } from '@/lib/api';
-import { floor2, message, withDomainType, type TypedData, WAITING_CONFIRMATION } from '@/lib/ui/flow';
+import { floor2, message, messageAfterSigning, withDomainType, type TypedData, WAITING_CONFIRMATION } from '@/lib/ui/flow';
 import { usdcPrompt } from '@/lib/ui/sign';
 import { AvailableBalance, initialsOf, SheetFrame } from '../sheet';
 import { Button, Pill } from '../ui/button';
@@ -39,7 +39,6 @@ const SLOW_AFTER_MS = 2 * 60 * 1000;
 const normalize = (v: string) => v.replace(/\s+/g, '').toLowerCase();
 const isEmail = (v: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalize(v));
 const isWalletAddress = (v: string) => /^0x[0-9a-f]{40}$/i.test(v.trim());
-const newKey = () => crypto.randomUUID();
 
 /** Send → USDC: recipient email → amount → review → signature (Privy) → status. */
 export function SendUsdcSheet({
@@ -66,7 +65,9 @@ export function SendUsdcSheet({
   );
   const [amount, setAmount] = useState('');
   const [limits, setLimits] = useState<Limits | null>(null);
-  const [idempotencyKey, setIdempotencyKey] = useState(newKey);
+  // One idempotency key per recipient and amount: confirming the same send again, even after going back, finds the
+  // first transfer instead of starting another one. Only a transfer that certainly failed frees its key.
+  const attempts = useRef(new Map<string, string>());
   const [transfer, setTransfer] = useState<Transfer | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -156,6 +157,7 @@ export function SendUsdcSheet({
   const overBalance = amountOk && balance !== null && Number(amount) > Number(balance);
   const belowMin = amountOk && limits !== null && Number(amount) < Number(limits.minUsdc);
   const overDaily = amountOk && limits !== null && Number(amount) > Number(limits.remainingUsdc);
+  const attemptId = `${recipientEmail} ${Number(amount)}`; // "10" and "10.00" are the same send
   const amountReady = amountOk && !overBalance && !belowMin && !overDaily;
   // Pick the smaller of the two strings (without passing the result through number, which could give scientific notation).
   const maxAmount =
@@ -163,13 +165,14 @@ export function SendUsdcSheet({
 
   function toReview() {
     setError(null);
-    setIdempotencyKey(newKey()); // one key per attempt: a double tap on Confirm reuses the same one
     setStep('review');
   }
 
   async function confirm() {
     setError(null);
-    let createdId: string | null = null;
+    const idempotencyKey = attempts.current.get(attemptId) ?? crypto.randomUUID();
+    attempts.current.set(attemptId, idempotencyKey);
+    let signedId: string | null = null;
     try {
       setBusy('Preparing your transfer');
       const created = await api<{ transfer: Transfer; typedData: TypedData }>('/api/transfers', {
@@ -177,7 +180,6 @@ export function SendUsdcSheet({
         body: JSON.stringify({ email: recipientEmail, amountUsdc: amount, idempotencyKey }),
       });
       setTransfer(created.transfer);
-      createdId = created.transfer.id;
       if (created.transfer.status !== 'created') {
         // Already sent with this key (retry): show its status.
         setStep('status');
@@ -189,6 +191,7 @@ export function SendUsdcSheet({
       const { signature } = await signTypedData(withDomainType(created.typedData), {
         uiOptions: usdcPrompt(amount, recipientEmail),
       });
+      signedId = created.transfer.id;
 
       setBusy('Sending your USDC');
       const sent = await api<{ transfer: Transfer }>(`/api/transfers/${created.transfer.id}/submit`, {
@@ -199,15 +202,17 @@ export function SendUsdcSheet({
       setNow(Date.now());
       setStep('status');
     } catch (e) {
-      // The authorization expired while signing: the transfer failed; show the failure screen.
-      if (e instanceof ApiError && e.body.code === 'authorization_expired' && createdId) {
-        const id = createdId;
-        const r = await api<{ transfer: Transfer }>(`/api/transfers/${id}`).catch(() => null);
-        if (r) {
-          setTransfer(r.transfer);
+      if (signedId) {
+        // The request may have arrived even if its answer didn't, or the authorization expired: the server knows.
+        const now = await api<{ transfer: Transfer }>(`/api/transfers/${signedId}`).catch(() => null);
+        if (now && now.transfer.status !== 'created') {
+          setTransfer(now.transfer);
+          setNow(Date.now());
           setStep('status');
           return;
         }
+        setError(messageAfterSigning(e));
+        return;
       }
       setError(errorText(e));
       // A limit rejection updates the allowance shown.
@@ -217,7 +222,9 @@ export function SendUsdcSheet({
     }
   }
 
+  /** Only offered when the transfer failed and no money moved: the next one is a new attempt. */
   function tryAgain() {
+    attempts.current.delete(attemptId);
     setTransfer(null);
     toReview();
   }
