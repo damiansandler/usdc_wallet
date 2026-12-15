@@ -66,7 +66,7 @@ Why it works that way: [docs/adr/](docs/adr/).
   retries and logging to `logs/` (request, response and operation state, without secrets or
   real personal data).
 - **Idempotency:** every call that moves money carries an idempotency key (send screens get it from
-  `useAttempts`: while the screen is open, the same recipient and amount keep the same key); repeated webhooks
+  `useAttempts`: the same recipient and amount keep the same key until the result is shown); repeated webhooks
   and messages are discarded by event id. Double-send guards are non-negotiable.
 - **Webhooks:** verify who sent it before processing anything (the provider's signature or, as Coinflow does, its
   secret key, compared in constant time). If it doesn't check out, discard it.

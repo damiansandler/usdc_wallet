@@ -50,7 +50,10 @@ reviewer that sees only one task's changes misses what falls between features.**
 the first problem again, fixed for Colombia and missed for USDC. Each fix came with its own tests.
 
 **What changed:** [`/build`](../.claude/commands/build.md) now ends with a cross-flow review. The refuter takes
-each rule the build touched and checks it in every flow that moves money, not only in the new code.
+each rule the build touched and checks it in every flow that moves money, not only in the new code. The first
+time it ran, it found that the fix for that last problem was incomplete: leaving the screen and coming back could
+still send twice. It also found weaker spots in three other flows, listed under
+[known limits](status.md#known-limits-in-the-money-flows).
 
 ## What people decided
 

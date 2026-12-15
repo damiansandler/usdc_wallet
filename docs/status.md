@@ -56,6 +56,10 @@ Product vision, actors, rules and open questions: `docs/business.md`.
 - **Colombia has no maximum or 24 h limit**; the other flows do ([ADR 0008](adr/0008-limits-and-no-own-fees.md)).
 - **Colombia's deposits are detected by the provider's balance**, shared by every user: two equal ones at the same moment can leave one waiting. With real Mural, match them by transaction hash.
 - **Coinflow webhooks are marked as received before they're processed.** Open purchases recover by asking Coinflow; a refund or chargeback that arrives during a failure is only in the log.
+- **Add money can charge the card twice:** if the connection drops right after paying, going back and paying again starts a second purchase (the user gets the USDC of both). It needs to ask for the open purchase's state first.
+- **A test purchase with the card can be paid twice** in the same situation, if the user types the amount or the store again. The message tells them to check Card transactions first.
+- **Mexico can say "No money was moved" too early:** if the connection drops after signing and the user cancels while still offline, the screen shows the last state it knew.
+- **The card service's "Nothing was charged or moved"** also shows when its answer was unclear: no USDC moved, but the card side isn't certain.
 - **No scheduled job:** pending operations advance when the user opens the app (or, for purchases, when a webhook arrives).
 - **The same "sign, broadcast, confirm" steps are written once per flow** (transfers, Colombia, Mexico, card). Next refactor: one shared helper.
 
