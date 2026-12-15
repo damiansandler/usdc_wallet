@@ -13,6 +13,7 @@ import { DoneScreen, NoticeScreen, WaitingScreen } from '../ui/outcome';
 import { useReceiptDownload } from '../ui/use-receipt';
 import { txUrl } from '@/lib/explorer';
 import { ErrorBox } from '@/components/ui/error-box';
+import { useAttempts } from '@/lib/use-attempts';
 
 const money = (v: string) => Number(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
@@ -65,9 +66,7 @@ export function SendUsdcSheet({
   );
   const [amount, setAmount] = useState('');
   const [limits, setLimits] = useState<Limits | null>(null);
-  // One idempotency key per recipient and amount: confirming the same send again, even after going back, finds the
-  // first transfer instead of starting another one. Only a transfer that certainly failed frees its key.
-  const attempts = useRef(new Map<string, string>());
+  const attempts = useAttempts();
   const [transfer, setTransfer] = useState<Transfer | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -170,8 +169,7 @@ export function SendUsdcSheet({
 
   async function confirm() {
     setError(null);
-    const idempotencyKey = attempts.current.get(attemptId) ?? crypto.randomUUID();
-    attempts.current.set(attemptId, idempotencyKey);
+    const idempotencyKey = attempts.keyFor(attemptId);
     let signedId: string | null = null;
     try {
       setBusy('Preparing your transfer');
@@ -224,7 +222,7 @@ export function SendUsdcSheet({
 
   /** Only offered when the transfer failed and no money moved: the next one is a new attempt. */
   function tryAgain() {
-    attempts.current.delete(attemptId);
+    attempts.release(attemptId);
     setTransfer(null);
     toReview();
   }

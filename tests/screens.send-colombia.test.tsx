@@ -99,6 +99,30 @@ describe('Colombia: the connection drops after signing', () => {
     expect(deposits()).toHaveLength(1);
   });
 
+  it('going back and typing the same amount again is still the same attempt', async () => {
+    const state = server({
+      deposit: () => {
+        state.status = 'awaiting_deposit';
+        throw lostConnection();
+      },
+      get: () => {
+        throw lostConnection();
+      },
+    });
+    const { user, confirm } = await toReview();
+    await confirm();
+    await screen.findByRole('alert');
+    await user.click(screen.getAllByRole('button', { name: 'Back' })[0]);
+    const amount = await screen.findByRole('textbox', { name: /amount|0|send/i });
+    await user.clear(amount);
+    await user.type(amount, '10');
+    await user.click(await screen.findByRole('button', { name: 'Continue' }));
+    await confirm();
+    expect(await screen.findByText(/^Sending \$10/)).toBeTruthy();
+    expect(starts()).toHaveLength(2);
+    expect(starts()[1].body.idempotencyKey).toBe(starts()[0].body.idempotencyKey);
+  });
+
   it('cancelling the signature still says nothing was sent', async () => {
     server();
     fake.sign = async () => {

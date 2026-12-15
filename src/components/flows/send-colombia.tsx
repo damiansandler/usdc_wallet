@@ -18,6 +18,7 @@ import { useReceiptDownload } from '../ui/use-receipt';
 import { txUrl } from '@/lib/explorer';
 import { usd } from '@/lib/ui/format';
 import { ErrorBox } from '@/components/ui/error-box';
+import { useAttempts } from '@/lib/use-attempts';
 
 type WithdrawalStatus =
   | 'quoted'
@@ -97,19 +98,16 @@ export function SendColombiaSheet({
   const [live, setLive] = useState<{ amount: string; cop: string | null; error: string | null } | null>(null);
   const receipt = useReceiptDownload();
 
-  // One key per attempt: confirming again after a lost response finds the same cash-out instead of sending
-  // another one. Changing the amount or the recipient is a new attempt.
-  const attempt = useRef<string | null>(null);
+  const attempts = useAttempts();
+  const attemptId = `${form.keyValue.trim()} ${Number(form.amountUsdc)}`; // "10" and "10.00" are the same send
   // Only the last key check counts: a late answer for the previous key must not validate the new one.
   const keyCheck = useRef(0);
 
   const setAmount = (v: string) => {
-    attempt.current = null;
     setForm((f) => ({ ...f, amountUsdc: v }));
     setError(null);
   };
   const setKey = (v: string) => {
-    attempt.current = null;
     keyCheck.current++;
     setForm((f) => ({ ...f, keyValue: v }));
     setHolder({ status: 'idle' });
@@ -196,13 +194,13 @@ export function SendColombiaSheet({
 
   async function confirm() {
     setError(null);
-    attempt.current ??= crypto.randomUUID();
+    const idempotencyKey = attempts.keyFor(attemptId);
     let signedId: string | null = null;
     try {
       setBusy('Preparing your transfer');
       const created = await api<{ withdrawal: Withdrawal; typedData: TypedData }>('/api/withdrawals', {
         method: 'POST',
-        body: JSON.stringify({ amountUsdc: form.amountUsdc, keyValue: form.keyValue, idempotencyKey: attempt.current }),
+        body: JSON.stringify({ amountUsdc: form.amountUsdc, keyValue: form.keyValue, idempotencyKey }),
       });
       setWithdrawal(created.withdrawal);
       if (created.withdrawal.status !== 'payout_created') {
@@ -238,7 +236,7 @@ export function SendColombiaSheet({
         return;
       }
       // The provider refused it and nothing moved: confirming again is a new attempt.
-      if (e instanceof ApiError && e.body.code === 'provider_rejected') attempt.current = null;
+      if (e instanceof ApiError && e.body.code === 'provider_rejected') attempts.release(attemptId);
       setError(message(e));
     } finally {
       setBusy(null);
@@ -261,7 +259,7 @@ export function SendColombiaSheet({
   }, [api, step, withdrawal]);
 
   function tryAgain() {
-    attempt.current = null;
+    attempts.release(attemptId);
     setWithdrawal(null);
     setQuote(null);
     setError(null);
