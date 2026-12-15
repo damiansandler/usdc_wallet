@@ -129,8 +129,9 @@ against the chain on every faucet/admin read.
 5. Treasury forwards the USDC to the user's Privy wallet. A conditional `UPDATE` guarantees a
    single forward. → `deposited`.
 
-### Cash-out to COP (Send → Cash → Colombia) — [ADR 0006](docs/adr/0006-mural-simulated-until-sandbox-access.md)
-1. Validate the Bre-B key (holder name), quote, check balance, **create the payout first**.
+### Cash-out to COP (Send → Bank account → Colombia) — [ADR 0006](docs/adr/0006-mural-simulated-until-sandbox-access.md)
+1. Validate the Bre-B key (holder name), quote, check balance, **create the payout first**. The
+   client's idempotency key (unique per user) returns the same cash-out if the request is repeated.
 2. User signs an EIP-3009 authorization to the provider's deposit address; treasury broadcasts it.
    The app says *no funds were moved* only on certainty (see *Sending transactions safely*).
 3. When the provider balance went up by the amount (vs. `providerBalanceBefore`), execute the

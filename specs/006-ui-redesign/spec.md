@@ -2,13 +2,13 @@ Status: approved
 
 # 006 · UI redesign (direction B)
 
-- **Prototype:** the design canvas, page “B · Screens” — <https://claude.ai/artifact/9LDQQ44GcJksjttZP2nD48> ([screen index](prototype/index.html))
+- **Prototype:** a private design canvas, page “B · Screens” ([screen index](prototype/index.html))
 - **Durable decisions:** [ADR 0014 — Visual language: direction B](../../docs/adr/0014-visual-language-direction-b.md) (accepted with this spec)
 - **Rollback anchor:** git tag `pre-redesign` (commit `c5cf4a3`, live on Railway on 2026-11-23)
 
 ## Goal
 Make the app look and feel like a polished, modern consumer fintech — clear for the person using it,
-and therefore impressive for anyone who sees it (demos, recruiters). Today it works but looks generic:
+and therefore impressive for anyone who sees it. Today it works but looks generic:
 bordered boxes everywhere, long explanations, technical jargon (Polygon, Amoy, sandbox), developer
 fonts. The redesign changes **only how the app looks and reads**. What it does — every money flow,
 limit, fee, state and provider call — stays exactly as it is.

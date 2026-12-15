@@ -5,7 +5,7 @@ Status: approved
 ADR: [0016 — The demo account's credentials are public](../../docs/adr/0016-demo-account-credentials-are-public.md)
 
 ## Goal
-Let people who visit the PM's personal website (recruiters, people looking at the portfolio) try the
+Let people who visit the PM's personal website try the
 app without creating an account: a **Launch demo** link opens the app already signed in to a shared
 demo account, so they can walk through Home, Deposit, Send, Card and Activity in seconds.
 

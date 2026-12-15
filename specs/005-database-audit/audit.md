@@ -43,7 +43,7 @@ traceability · **P3** = minor / nice to have. "Verified" means checked in the c
 - The amount is a decimal string in JSON (`amountUsdc: "12.5"`), not on-chain units as `BIGINT`
   like every other table. Not wrong (the code converts with `amounts.ts`), but it can't be summed
   in SQL without a cast and breaks the "units as bigint" convention.
-- `startWithdrawal` has no client idempotency key: a double tap creates two withdrawals (each
+- *(Fixed 2026-12-15, migration `009`.)* `startWithdrawal` has no client idempotency key: a double tap creates two withdrawals (each
   with its own payout). Low money risk because each one still needs its own signature, but it
   leaves orphan payouts at the provider.
 

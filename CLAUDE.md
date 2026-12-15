@@ -6,9 +6,8 @@ The project rules are in AGENTS.md (imported above). This file only adds what is
 specific to working with Claude here.
 
 ## Who you work with
-The person directing you (the PM) is not a programmer. **Talk to them in Spanish**, in
-plain language, and explain each important decision in one or two sentences. Write
-documentation and specs in English.
+The PM directs the work. **Talk to them in Spanish**, in plain language, and explain each
+important decision in one or two sentences. Write documentation and specs in English.
 
 ## Workflow
 1. `/spec`: interview the PM and write `specs/NNN-name/spec.md` (until it says "Status: approved").

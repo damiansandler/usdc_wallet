@@ -104,6 +104,8 @@ per-user advisory lock). Hidden for admins and rejected by the API (`403`).
   `simulated.scenarios.test.ts`.
 
 **Cash-outs (`src/server/withdrawals/`)**
+- The client sends an idempotency key per attempt; repeating it returns the same cash-out, never a second payout.
+- A payout with an unclear result (timeout, 5xx) stays open and is asked again; only a clear rejection fails it.
 - The payout is created BEFORE the deposit. The deposit is an EIP-3009 authorization built by
   the server (from the user's Privy wallet, to the provider's deposit address, exact amount).
 - Every transition goes through `withLock`; the payout runs only inside `advanceLocked`.
