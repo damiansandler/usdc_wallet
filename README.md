@@ -143,8 +143,8 @@ Variables with the `NEXT_PUBLIC_` prefix reach the browser, so no secret has tha
 <br>
 
 Every route requires `Authorization: Bearer <Privy access token>`, except the webhook, which
-verifies Coinflow's signature. [openapi.yaml](openapi.yaml) specifies every endpoint, with its
-bodies and its error codes.
+checks the secret key Coinflow sends with each event. [openapi.yaml](openapi.yaml) specifies every
+endpoint, with its bodies and its error codes.
 
 | Route | Who | What it does |
 |---|---|---|
