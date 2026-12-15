@@ -24,8 +24,8 @@ jobs:
           --health-retries 10
     env:
       TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/offramp_test
-      # Valor falso solo para que compile; en CI no se inicia sesión.
-      NEXT_PUBLIC_PRIVY_APP_ID: ci-placeholder
+      # Valor falso solo para que compile (Privy exige 25 caracteres); en CI no se inicia sesión.
+      NEXT_PUBLIC_PRIVY_APP_ID: ci-placeholder-0000000000
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
