@@ -191,6 +191,12 @@ function AppShell({ view, address, email, onLogout }: { view: AppView; address: 
   useEffect(() => {
     loadFaucet();
   }, [loadFaucet]);
+  // Without the role, Add, Send and Withdraw stay off: a failed first read is retried until it answers.
+  useEffect(() => {
+    if (faucet || !faucetError) return;
+    const id = setInterval(loadFaucet, 5000);
+    return () => clearInterval(id);
+  }, [faucet, faucetError, loadFaucet]);
 
   const sync = useCallback(
     async (notify: boolean) => {
@@ -294,6 +300,7 @@ function AppShell({ view, address, email, onLogout }: { view: AppView; address: 
               error={balanceError}
               syncing={syncing}
               isAdmin={isAdmin}
+              accountError={!faucet && !!faucetError}
               canTransact={canTransact}
               onSync={() => sync(true)}
               onDeposit={() => setSheet('add')}
@@ -314,7 +321,7 @@ function AppShell({ view, address, email, onLogout }: { view: AppView; address: 
           </>
         ) : view === 'card' ? (
           !canTransact ? (
-            <p className="text-sm text-muted">{isAdmin ? "The treasury account doesn't have a card." : faucetError ? 'Could not load your account. Try again.' : 'Loading…'}</p>
+            <p className="text-sm text-muted">{isAdmin ? "The treasury account doesn't have a card." : faucetError ? "We couldn't load your account. Trying again…" : 'Loading…'}</p>
           ) : (
             <Suspense fallback={<div className="b-shimmer h-64 rounded-3xl bg-surface" aria-busy />}>
               <CardSection onMovement={afterMovement} />

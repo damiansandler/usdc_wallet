@@ -1,6 +1,6 @@
 'use client';
 
-import { CheckCircleIcon } from '../ui/icons';
+import { Pill } from '../ui/button';
 
 /**
  * "Borrow" en la Home, con la estructura que pidió el PM (referencia de ether.fi) en el lenguaje B:
@@ -13,7 +13,7 @@ export function BorrowWidget() {
     <section aria-label="Borrow, coming soon" className="flex min-h-[206px] cursor-default select-none flex-col justify-between gap-5 rounded-[20px] bg-surface p-5 lg:h-full lg:border lg:border-line lg:bg-white lg:px-6">
       <div className="flex items-center justify-between gap-3">
         <h2 className="text-lead font-semibold tracking-[-0.02em] text-ink">Borrow at 1.27%</h2>
-        <CheckCircleIcon className="w-5 h-5 shrink-0 text-positive" strokeWidth={2} />
+        <Pill tone="muted">Soon</Pill>
       </div>
       <div className="flex flex-col gap-0.5">
         <span className="text-meta text-muted">Available to borrow</span>

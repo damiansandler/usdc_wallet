@@ -18,6 +18,8 @@ export function BalanceCard(props: {
   error: string | null;
   syncing: boolean;
   isAdmin: boolean;
+  /** The account's role couldn't be read yet (it's retried on its own). */
+  accountError: boolean;
   canTransact: boolean;
   onSync: () => void;
   onDeposit: () => void;
@@ -43,7 +45,11 @@ export function BalanceCard(props: {
   }, [arrival]);
   const shown = props.balance !== null && arrival ? tweenBalance(arrival.from, props.balance, rolling) : props.balance;
   const parts = shown === null ? null : balanceParts(shown);
-  const blocked = 'The treasury account cannot add money or send';
+  const blocked = props.isAdmin
+    ? 'The treasury account cannot add money or send'
+    : props.accountError
+      ? "We couldn't load your account. Trying again…"
+      : 'Loading your account…';
   return (
     <section
       aria-label="Balance"
@@ -111,7 +117,7 @@ export function BalanceCard(props: {
           </Action>
           {/* Retirar es solo para usuarios: la tesorería (admin) no lo ve. */}
           {!props.isAdmin && (
-            <Action label="Withdraw" onClick={props.onWithdraw} disabled={!props.canTransact} title="Withdraw to your own card">
+            <Action label="Withdraw" onClick={props.onWithdraw} disabled={!props.canTransact} title={props.canTransact ? 'Withdraw to your own card' : blocked}>
               <DepositIcon className="w-5 h-5" strokeWidth={2} />
             </Action>
           )}

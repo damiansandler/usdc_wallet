@@ -44,7 +44,11 @@ function useActivity(limit: number, refreshKey: number) {
           setError(false);
           if (r.items.some((i) => i.status === 'pending' || i.status === 'processing')) timer = setTimeout(load, 4000);
         })
-        .catch(() => !cancelled && setError(true));
+        .catch(() => {
+          if (cancelled) return;
+          setError(true);
+          timer = setTimeout(load, 8000); // a brief cut must not leave a movement "Pending" forever
+        });
     load();
     return () => {
       cancelled = true;

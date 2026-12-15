@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSignTypedData } from '@privy-io/react-auth';
 import { ApiError, useApi } from '@/lib/api';
-import { message, withDomainType, type TypedData } from '@/lib/ui/flow';
+import { floor2, message, withDomainType, type TypedData } from '@/lib/ui/flow';
 import { mxCancelCopy, mxFailure, mxNotice, mxPattern } from '@/lib/ui/mx';
 import { mxPrompt } from '@/lib/ui/sign';
 import { mxSteps } from '@/lib/ui/steps';
@@ -372,7 +372,7 @@ export function WithdrawMxSheet({ balance, onClose, onCashColombia, demo = false
                 <button
                   type="button"
                   onClick={() => {
-                    setAmount((Math.floor(max * 100) / 100).toFixed(2));
+                    setAmount(floor2(String(max)));
                     // Monto nuevo, intento nuevo (como al escribirlo): si no, el servidor lo toma como repetido.
                     idempotencyKey.current = null;
                   }}
