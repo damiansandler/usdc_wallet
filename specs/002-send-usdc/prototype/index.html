@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>Prototype · Send (Cash / USDC)</title>
-<!-- Prototipo descartable: datos falsos, sin backend. Tailwind por CDN solo para esta maqueta. -->
+<!-- Throwaway prototype: fake data, no backend. Tailwind from a CDN only for this mock-up. -->
 <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet" />
@@ -40,7 +40,7 @@ const RECENTS = [
   { kind: 'usdc', label: 'juan@example.com', sub: 'USDC · sent 12.00 · 3 weeks ago' },
 ];
 
-// Escenarios que se eligen en el panel
+// Scenarios picked in the panel
 const S = { result: 'success', recents: true, balance: ME.balance };
 let st = { screen: 'home', search: '', email: '', lookup: 'idle', amount: '', privy: false, busy: null };
 
@@ -51,7 +51,7 @@ const amountOk = () => /^\d+(\.\d{1,2})?$/.test(st.amount) && Number(st.amount) 
 const overBalance = () => amountOk() && Number(st.amount) > Number(S.balance);
 const fmt = (v) => Number(v).toFixed(2);
 
-// Búsqueda simulada del email en "la base de usuarios"
+// Simulated email lookup in "the user base"
 function lookup(email) {
   st.email = email.trim().toLowerCase();
   st.lookup = 'loading'; render();
@@ -363,7 +363,7 @@ function signed() {
   setTimeout(() => { st.busy = null; go(S.result === 'success' ? 'usdc-success' : 'usdc-failed'); }, 2000);
 }
 
-// ---------------------------------------------------------------- panel del prototipo
+// ---------------------------------------------------------------- prototype panel
 const JUMPS = [
   ['home', 'Home'], ['send', 'Send · choose Cash / USDC'], ['cash-country', 'Cash · country'], ['cash-colombia', 'Cash · Colombia (current flow)'],
   ['usdc-recipient', 'USDC · recipient email'], ['usdc-amount', 'USDC · amount'], ['usdc-review', 'USDC · review'],

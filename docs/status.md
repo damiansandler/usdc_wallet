@@ -28,7 +28,7 @@ Last updated: 2026-12-15. Read this when starting a new session.
 ## How we work
 - Open Claude Code **from this folder** (`offramp-usdc`), not from `Applications`: that way `CLAUDE.md` and the commands load.
 - Cycle: `/spec` → approval → `/build` → test → `/debug` if it fails → `/deploy`.
-- Each feature has its own folder in `specs/` (`001-add-funds`, `002-send-usdc`) with `spec.md`, `tasks.md`, `decisions.md` and, if it has screens, `prototype/`. `/spec` creates the next one (`003-…`). Durable decisions go in `docs/adr/`.
+- Each feature has its own folder in `specs/` with `spec.md`, `tasks.md`, `decisions.md` and, if it has screens, `prototype/`. `/spec` creates the next one. Durable decisions go in `docs/adr/`.
 
 ## Accounts and configuration (secret values do NOT go here)
 - **Privy:** `usdcwallet` app in development mode. *Allowed origins*: the Railway URL and `http://localhost:3010` (if one is missing, login fails with "Origin not allowed").
