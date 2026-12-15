@@ -1,6 +1,6 @@
 /**
- * Adaptador de Transak (spec 003, notas técnicas): estados, órdenes, cotización y parámetros del widget.
- * Los nombres de Transak no salen de src/server/offramp/transak/.
+ * Transak adapter (spec 003, technical notes): statuses, orders, quote and widget parameters.
+ * Transak's names do not leave src/server/offramp/transak/.
  */
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
@@ -89,7 +89,7 @@ describe('order', () => {
 
 describe('quote', () => {
   it('turns the SELL quote into cents and a 2-decimal rate', () => {
-    // 50 USDC: recibe 769.46 MXN, comisión 157.37 → bruto 926.83 → 18.54 MXN por USDC
+    // 50 USDC: receives 769.46 MXN, fee 157.37 → gross 926.83 → 18.54 MXN per USDC
     const q = quoteFromTransak({ cryptoAmount: 50, fiatAmount: 769.46, totalFee: 157.37 }, 50_000_000n);
     expect(q).toEqual({ amountUnits: 50_000_000n, rateMxn: '18.54', feeCents: 15737n, receiveCents: 76946n });
   });

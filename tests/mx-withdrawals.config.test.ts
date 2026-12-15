@@ -1,4 +1,4 @@
-/** Withdraw → México: límites (mín. 10, máx. 200 en 24 h), credenciales de Transak y el puente de testnet (ADR 0011). */
+/** Withdraw → Mexico: limits (min 10, max 200 per 24 h), Transak credentials and the testnet bridge (ADR 0011). */
 import { afterEach, describe, expect, it } from 'vitest';
 import { config, ConfigError } from '@/server/config';
 

@@ -1,4 +1,4 @@
-/** Rutas de la tarjeta (specs/004-virtual-card-immersve): sesión de Privy, Immersve y red falsos; base de tests real. */
+/** Card routes (specs/004-virtual-card-immersve): fake Privy session, Immersve and network; real test database. */
 import { randomUUID } from 'node:crypto';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Address } from 'viem';
@@ -164,7 +164,7 @@ describe('test payments (criteria 10, 12, 13)', () => {
     expect(started.status).toBe(201);
     const { payment, typedData } = await started.json();
     expect(payment).toEqual({ id: expect.any(String), merchant: 'Test Store', amountUsdc: '2', status: 'created', declineReason: null, refundStatus: null, txHash: null, refundTxHash: null, createdAt: expect.any(Number) });
-    // El destino lo decide el servidor: la tesorería, aunque el cliente mande otro.
+    // The server decides the destination: the treasury, even if the client sends another.
     expect(typedData.message.to).toBe(TREASURY);
 
     const m = typedData.message;

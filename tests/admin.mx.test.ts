@@ -1,4 +1,4 @@
-/** /admin muestra el TRNSK de la tesorería cuando el puente de testnet está prendido (ADR 0011). */
+/** /admin shows the treasury's TRNSK when the testnet bridge is on (ADR 0011). */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const bal = vi.hoisted(() => ({ testToken: 0n as bigint | Error }));
@@ -33,7 +33,7 @@ describe('/api/admin · TRNSK (testnet bridge)', () => {
   it('shows the balance and how many minimum withdrawals it covers', async () => {
     process.env.TRANSAK_TESTNET_BRIDGE = 'true';
     delete process.env.TRANSAK_ENV;
-    delete process.env.WITHDRAW_MIN_USDC; // mínimo 20
+    delete process.env.WITHDRAW_MIN_USDC; // minimum 20
     bal.testToken = 98_010_000_000_000_000_000n; // 98.01 TRNSK
     expect((await get()).testToken).toEqual({ balance: '98.01', minWithdrawalUsdc: '20', withdrawalsLeft: 4, low: false });
     bal.testToken = 8_010_000_000_000_000_000n;

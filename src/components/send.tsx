@@ -19,8 +19,8 @@ type Screen =
   | { name: 'usdc'; email?: string; fromRecent?: boolean };
 
 /**
- * Send: el usuario elige qué enviar. Bank account = pesos a una cuenta bancaria (hoy Colombia por Bre-B);
- * USDC = a otro usuario de la app, por email.
+ * Send: the user chooses what to send. Bank account = pesos to a bank account (today Colombia via Bre-B);
+ * USDC = to another app user, by email.
  */
 export function SendSheet({ balance, onClose }: { balance: string | null; onClose: () => void }) {
   const [screen, setScreen] = useState<Screen>({ name: 'hub' });

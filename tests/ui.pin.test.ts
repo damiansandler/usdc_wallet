@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { pinCheck } from '@/lib/ui/pin';
 import { holderLabel } from '@/components/card/types';
 
-// Spec 006 (regla 3 y tarjeta): el PIN se escribe con el teclado del dispositivo y se confirma dos veces.
+// Spec 006 (rule 3 and card): the PIN is typed with the device keyboard and confirmed twice.
 describe('card PIN', () => {
   it('waits for 4 digits, then asks to confirm', () => {
     expect(pinCheck('12', '')).toBe('choose');
@@ -16,7 +16,7 @@ describe('card PIN', () => {
   });
 });
 
-// Spec 006, regla 2: sin "test" en lo que ve el usuario. Immersve pone un perfil inventado en su entorno.
+// Spec 006, rule 2: no "test" in what the user sees. Immersve puts a made-up profile in its environment.
 describe('cardholder label', () => {
   it('shows a neutral label for the issuer placeholder profile', () => {
     expect(holderLabel('test_RXhLJZwCJj PASSALL SiZcThPwcQ')).toBe('Cardholder');

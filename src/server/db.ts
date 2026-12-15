@@ -2,8 +2,8 @@ import 'server-only';
 import { Pool, type PoolClient, type QueryResultRow } from 'pg';
 
 /**
- * Postgres. Local en desarrollo/tests (Homebrew), administrado en Railway al publicar.
- * El esquema vive en db/migrations y se aplica con `npm run db:migrate`.
+ * Postgres. Local in development/tests (Homebrew), managed on Railway when deployed.
+ * The schema lives in db/migrations and is applied with `npm run db:migrate`.
  */
 
 const g = globalThis as unknown as { __pgPool?: Pool };
@@ -12,7 +12,7 @@ export function pool(): Pool {
   if (!g.__pgPool) {
     const connectionString = process.env.DATABASE_URL;
     if (!connectionString) throw new Error('DATABASE_URL is not set');
-    // Sin conexión libre en 10 s, falla en vez de colgar el pedido.
+    // With no free connection within 10 s, fail instead of hanging the request.
     g.__pgPool = new Pool({ connectionString, max: 20, connectionTimeoutMillis: 10_000 });
   }
   return g.__pgPool;
@@ -22,7 +22,7 @@ export async function query<T extends QueryResultRow>(sql: string, params: unkno
   return (await pool().query<T>(sql, params)).rows;
 }
 
-/** Ejecuta `fn` dentro de una transacción. */
+/** Runs `fn` inside a transaction. */
 export async function withTransaction<T>(fn: (client: PoolClient) => Promise<T>): Promise<T> {
   const client = await pool().connect();
   try {
@@ -39,8 +39,8 @@ export async function withTransaction<T>(fn: (client: PoolClient) => Promise<T>)
 }
 
 /**
- * Exclusión mutua entre procesos e instancias: solo uno a la vez ejecuta `fn` para la misma `key`.
- * Usa un advisory lock de Postgres, que se libera solo si la conexión se corta.
+ * Mutual exclusion across processes and instances: only one at a time runs `fn` for the same `key`.
+ * Uses a Postgres advisory lock, which is released automatically if the connection drops.
  */
 export async function withAdvisoryLock<T>(key: string, fn: () => Promise<T>): Promise<T> {
   const client = await pool().connect();
@@ -57,7 +57,7 @@ export async function withAdvisoryLock<T>(key: string, fn: () => Promise<T>): Pr
 }
 
 /**
- * Como `withAdvisoryLock`, pero si otro ya tiene el lock no espera: devuelve `null`.
+ * Like `withAdvisoryLock`, but if someone else holds the lock it does not wait: it returns `null`.
  */
 export async function withAdvisoryTryLock<T>(key: string, fn: () => Promise<T>): Promise<T | null> {
   const client = await pool().connect();
@@ -77,9 +77,9 @@ export async function withAdvisoryTryLock<T>(key: string, fn: () => Promise<T>):
 // ============================================================================ faucet
 
 /**
- * pending   = firmada y transmitida (o en duda), esperando confirmación. Cuenta para el límite.
- * confirmed = confirmada en la red.
- * failed    = rechazada, revertida o descartada por la red. No cuenta para el límite.
+ * pending   = signed and broadcast (or uncertain), awaiting confirmation. Counts toward the limit.
+ * confirmed = confirmed on chain.
+ * failed    = rejected, reverted or dropped by the network. Does not count toward the limit.
  */
 export type DripStatus = 'pending' | 'confirmed' | 'failed';
 
@@ -88,7 +88,7 @@ export type Drip = {
   user_id: string;
   email: string | null;
   address: string;
-  amount: string; // unidades mínimas de USDC (6 decimales), como string
+  amount: string; // USDC base units (6 decimals), as a string
   tx_hash: string | null;
   status: DripStatus;
   error: string | null;
@@ -113,14 +113,14 @@ async function usage(db: Pick<PoolClient, 'query'>, userId: string, now: number)
   return { used, rows, last: rows.at(-1)?.created_at ?? null };
 }
 
-/** Suma de lo enviado (o en curso) al usuario en las últimas 24 h y fecha del último pedido. */
+/** Total sent (or in flight) to the user in the last 24 h and the date of the last request. */
 export function userUsage(userId: string, now = Date.now()) {
   return usage(pool(), userId, now);
 }
 
 /**
- * Chequea límites y reserva el envío en una sola transacción. Un advisory lock por usuario
- * evita que dos pedidos simultáneos (incluso en instancias distintas) pasen el límite a la vez.
+ * Checks limits and reserves the drip in a single transaction. A per-user advisory lock
+ * prevents two simultaneous requests (even on different instances) from both passing the limit.
  */
 export async function reserveDrip(params: {
   userId: string;
@@ -140,7 +140,7 @@ export async function reserveDrip(params: {
       return { ok: false, reason: 'cooldown', retryAt: last + params.minSecondsBetween * 1000 };
     }
     if (used + params.amount > params.maxPerDay) {
-      // Se libera cupo cuando el envío más viejo de la ventana cumple 24 h.
+      // Allowance frees up when the oldest drip in the window turns 24 h old.
       return { ok: false, reason: 'limit', retryAt: (rows[0]?.created_at ?? now) + DAY_MS };
     }
     const { rows: inserted } = await tx.query<{ id: string }>(
@@ -161,7 +161,7 @@ export async function markDrip(id: number, update: { status: DripStatus; tx_hash
   ]);
 }
 
-/** Envíos pendientes con hash, para verificarlos contra la red. */
+/** Pending drips with a hash, to verify them against the chain. */
 export async function pendingDrips(userId?: string, limit = 20): Promise<Drip[]> {
   const rows = userId
     ? await query<DripRow>(
@@ -172,7 +172,7 @@ export async function pendingDrips(userId?: string, limit = 20): Promise<Drip[]>
   return rows.map(toDrip);
 }
 
-/** Envíos del faucet a un usuario, del más nuevo al más viejo. */
+/** Faucet drips to a user, newest first. */
 export async function userDrips(userId: string, limit = 20): Promise<Drip[]> {
   return (await query<DripRow>(`SELECT * FROM drips WHERE user_id = $1 ORDER BY created_at DESC LIMIT $2`, [userId, limit])).map(toDrip);
 }

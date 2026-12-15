@@ -20,7 +20,7 @@ export class AuthError extends Error {
 export type SessionUser = {
   id: string;
   email: string | null;
-  /** Dirección de la wallet embebida de Privy, leída del servidor de Privy (no del cliente). */
+  /** Address of the Privy embedded wallet, read from Privy's server (not from the client). */
   walletAddress: `0x${string}` | null;
   isAdmin: boolean;
 };
@@ -30,7 +30,7 @@ export async function requireUser(request: Request): Promise<SessionUser> {
   const token = header.startsWith('Bearer ') ? header.slice(7) : null;
   if (!token) throw new AuthError(401, 'Missing access token');
 
-  const client = privy(); // falla con ConfigError si falta PRIVY_APP_SECRET
+  const client = privy(); // fails with ConfigError if PRIVY_APP_SECRET is missing
   let userId: string;
   try {
     ({ user_id: userId } = await client.utils().auth().verifyAccessToken(token));
@@ -44,7 +44,7 @@ export async function requireUser(request: Request): Promise<SessionUser> {
 
 type PrivyUser = Awaited<ReturnType<ReturnType<PrivyClient['users']>['_get']>>;
 
-/** Email y wallet embebida (Ethereum) de un usuario de Privy, tal como los tiene Privy. */
+/** Email and embedded (Ethereum) wallet of a Privy user, as Privy has them. */
 function accountsOf(user: PrivyUser) {
   let email: string | null = null;
   let walletAddress: `0x${string}` | null = null;
@@ -65,8 +65,8 @@ function accountsOf(user: PrivyUser) {
 }
 
 /**
- * Busca un usuario registrado por email en Privy (desde el servidor). `null` si no existe.
- * Devuelve la wallet porque el servidor la necesita como destino; nunca se manda al cliente.
+ * Looks up a registered user by email in Privy (from the server). `null` if not found.
+ * Returns the wallet because the server needs it as the destination; it is never sent to the client.
  */
 export async function findUserByEmail(email: string): Promise<{ id: string; email: string; walletAddress: `0x${string}` | null; isAdmin: boolean } | null> {
   let user: PrivyUser;

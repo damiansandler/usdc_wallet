@@ -1,8 +1,8 @@
 /**
- * Prueba EN VIVO contra Polygon Amoy (gasta gas de la tesorería). Solo corre con LIVE=1:
+ * LIVE test against Polygon Amoy (spends treasury gas). Only runs with LIVE=1:
  *   LIVE=1 npx vitest run tests/live
- * Fondea una wallet descartable con 0.01 USDC, firma una autorización EIP-3009 desde ella
- * y la tesorería la envía. Los USDC vuelven a la tesorería.
+ * Funds a throwaway wallet with 0.01 USDC, signs an EIP-3009 authorization from it
+ * and the treasury submits it. The USDC goes back to the treasury.
  */
 import { readFileSync } from 'node:fs';
 import { createPublicClient } from 'viem';
@@ -15,7 +15,7 @@ const live = process.env.LIVE === '1';
 
 describe.skipIf(!live)('EIP-3009 deposit on Amoy (live)', () => {
   it('a signed authorization moves USDC with gas paid by the treasury', { timeout: 180_000 }, async () => {
-    // Carga .env.local sin imprimir valores.
+    // Loads .env.local without printing values.
     for (const line of readFileSync('.env.local', 'utf8').split('\n')) {
       const m = /^([A-Z_]+)=(.*)$/.exec(line);
       if (m && !process.env[m[1]]) process.env[m[1]] = m[2].trim();
@@ -44,7 +44,7 @@ describe.skipIf(!live)('EIP-3009 deposit on Amoy (live)', () => {
     expect((await client.waitForTransactionReceipt({ hash: sent.hash! })).status).toBe('success');
     expect(await usdcBalanceOf(tmp.address)).toBe(0n);
 
-    // Reusar la misma autorización tiene que fallar (nonce consumido).
+    // Reusing the same authorization must fail (nonce consumed).
     const replay = await submitTransferWithAuthorization(auth, signature, () => undefined);
     expect(replay.state).toBe('rejected');
   });

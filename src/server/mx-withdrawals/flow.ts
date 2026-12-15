@@ -5,6 +5,7 @@ import { withAdvisoryLock, withTransaction } from '@/server/db';
 import { logEvent } from '@/server/logs';
 import { toScaled } from '@/server/offramp/amounts';
 import type { SendResult } from '@/server/treasury';
+import { isCertainRejection } from '@/server/tx-rejection';
 import { isValidAuthorizationSignature, newAuthorization, typedDataFor, type TransferAuthorization } from '@/server/withdrawals/deposit';
 import {
   activeOfUser,
@@ -22,11 +23,11 @@ import {
 import { MxProviderError, type MxDetails, type MxOrder, type MxProvider, type MxQuote } from './types';
 
 /**
- * Withdraw → México (specs/003-cash-out-mexico-transak). El usuario vende sus USDC con Transak y cobra
- * pesos en su propia tarjeta. La app elige y valida el monto, abre el widget de Transak con el monto
- * bloqueado, lee la orden en el servidor, y el usuario firma una autorización EIP-3009 que la
- * tesorería transmite (paga el gas). Con el puente de testnet (ADR 0011) el USDC va a la tesorería y la
- * tesorería manda TRNSK a Transak.
+ * Withdraw → Mexico (specs/003-cash-out-mexico-transak). The user sells their USDC with Transak and receives
+ * pesos on their own card. The app chooses and validates the amount, opens the Transak widget with the amount
+ * locked, reads the order on the server, and the user signs an EIP-3009 authorization that the
+ * treasury broadcasts (paying the gas). With the testnet bridge (ADR 0011) the USDC goes to the treasury and the
+ * treasury sends TRNSK to Transak.
  */
 
 export class MxError extends Error {
@@ -69,37 +70,36 @@ export type MxDeps = {
     testTokenBalance(): Promise<bigint>;
     sendTestToken(to: Address, amount: bigint, onSigned: (hash: Hash) => void | Promise<void>): Promise<SendResult>;
   };
-  /** Puente de testnet (ADR 0011). */
+  /** Testnet bridge (ADR 0011). */
   bridge: () => boolean;
   /** Unidades on-chain (6 decimales). */
   limits: () => { min: bigint; maxPerDay: bigint };
   authorizationTtlSeconds: number;
-  /** Cuánto puede quedar un retiro en `created` (Transak abierto sin confirmar) antes de vencer. */
+  /** How long a withdrawal can stay in `created` (Transak open without confirming) before expiring. */
   createdTtlMs: number;
   /**
-   * Solo testnet con el puente (PM, 2026-11-14): Transak staging no detecta depósitos de TRNSK. Si nuestro
-   * TRNSK ya está confirmado en la dirección de la orden y Transak sigue "esperando pago" pasado este
-   * tiempo, el retiro se da por completado con los montos de la cotización. Nunca aplica sin el puente.
+   * Testnet with the bridge only (PM, 2026-11-14): Transak staging does not detect TRNSK deposits. If our
+   * TRNSK is already confirmed at the order's address and Transak still says "awaiting payment" after this
+   * time, the withdrawal is treated as completed with the quote's amounts. Never applies without the bridge.
    */
   testnetAssumePaidMs?: number | null;
   now: () => number;
 };
 
-// La tesorería necesita POL para el gas (envío del usuario y, en testnet, el TRNSK). 0.01 POL alcanza
-// para varias transacciones en Amoy.
+// The treasury needs POL for gas (the user's send and, on testnet, the TRNSK). 0.01 POL is enough
+// for several transactions on Amoy.
 const MIN_POL = 10n ** 16n;
-// USDC (6 decimales) → TRNSK (18 decimales): mismo monto, exacto.
+// USDC (6 decimals) → TRNSK (18 decimals): same amount, exactly.
 const TO_TEST_TOKEN = 10n ** 12n;
-// Igual que en los envíos de USDC (ADR 0009): un depósito que no aparece se da por descartado recién
-// cuando su autorización venció (más un margen) y el contrato confirma que el nonce no se usó.
+// Same as USDC sends (ADR 0009): a deposit that does not show up is only written off
+// once its authorization expired (plus a margin) and the contract confirms the nonce was not used.
 const DROP_MARGIN_MS = 2 * 60 * 1000;
 const MIN_VALIDITY_MS = 60 * 1000;
-// Una transacción de TRNSK que no aparece después de esto se avisa al admin (nunca se reenvía sola:
-// podría seguir en el mempool y minarse después, y Transak recibiría el doble).
+// A TRNSK transaction that does not show up after this is flagged to the admin (never resent automatically:
+// it could still be in the mempool and get mined later, and Transak would receive double).
 const BRIDGE_STUCK_MS = 10 * 60 * 1000;
-const DETERMINISTIC_REJECTION = /insufficient funds|intrinsic gas|exceeds block gas limit|execution reverted|invalid signature|invalid sender/i;
 
-/** Marca de un retiro completado por la regla de testnet (Transak staging no detectó el pago). */
+/** Marker of a withdrawal completed by the testnet rule (Transak staging did not detect the payment). */
 export const ASSUMED_PAID_TESTNET = 'assumed_paid_testnet';
 
 const UNAVAILABLE = 'Withdrawals are temporarily unavailable. Try again in a few minutes.';
@@ -118,7 +118,7 @@ export const MX_STATES = [
   'Sonora', 'Tabasco', 'Tamaulipas', 'Tlaxcala', 'Veracruz', 'Yucatán', 'Zacatecas',
 ];
 
-/** Valida los datos para Transak. Los errores nombran campos, nunca repiten los valores. */
+/** Validates the data for Transak. Errors name fields and never repeat the values. */
 export function validateDetails(raw: unknown, now: number): MxDetails {
   const d = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
   const text = (k: string, max: number) => (typeof d[k] === 'string' ? (d[k] as string).trim().replace(/\s+/g, ' ').slice(0, max + 1) : '');
@@ -148,7 +148,7 @@ export function validateDetails(raw: unknown, now: number): MxDetails {
   return { ...out, addressLine2: out.addressLine2 || undefined };
 }
 
-/** YYYY-MM-DD que existe en el calendario (2023-02-31 no). */
+/** YYYY-MM-DD that exists in the calendar (not 2023-02-31). */
 function isRealDate(s: string) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
   const d = new Date(`${s}T00:00:00Z`);
@@ -162,9 +162,9 @@ function isAdult(dob: string, now: number) {
   return age >= 18 && age < 120;
 }
 
-// --------------------------------------------------------------------------- cotización
+// --------------------------------------------------------------------------- quote
 
-/** Valida el monto (mínimo, máximo de 24 h, saldo) y cotiza con Transak. */
+/** Validates the amount (minimum, 24 h maximum, balance) and quotes with Transak. */
 export async function quoteWithdrawal(user: MxUser, amountUsdc: string, deps: MxDeps): Promise<{ quote: MxQuote; remaining: bigint }> {
   const amount = parseAmount(amountUsdc);
   const remaining = await checkAmount(user, amount, deps);
@@ -189,12 +189,12 @@ async function checkAmount(user: MxUser, amount: bigint, deps: MxDeps): Promise<
   return remaining;
 }
 
-// --------------------------------------------------------------------------- inicio
+// --------------------------------------------------------------------------- start
 
 /**
- * Reserva el retiro y abre la sesión del widget de Transak con el monto bloqueado. Los datos
- * personales se pasan a Transak y no se guardan. Un retiro anterior que quedó en `created` (Transak
- * abierto sin confirmar) se cancela; cualquier otro en curso bloquea.
+ * Reserves the withdrawal and opens the Transak widget session with the amount locked. Personal
+ * data is passed to Transak and not stored. A previous withdrawal left in `created` (Transak
+ * open without confirming) is canceled; any other one in progress blocks.
  */
 export async function startWithdrawal(
   user: MxUser,
@@ -217,13 +217,13 @@ export async function startWithdrawal(
 
   let withdrawal = previous;
   if (!withdrawal) {
-    // Lo que ya está en curso se actualiza primero: un retiro vencido no tiene que bloquear.
+    // Anything in progress is refreshed first: an expired withdrawal must not block.
     await reconcileMxWithdrawals(user.id, deps);
     await checkAmount(user, amount, deps);
     await ensureTreasuryReady(amount, deps);
     const id = randomUUID();
     withdrawal = await withTransaction(async (tx) => {
-      // Chequeo de límite, de "uno a la vez" y reserva juntos, con lock por usuario.
+      // Limit check, "one at a time" check and reservation together, under a per-user lock.
       await tx.query(`SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, [`mx-withdrawal-start:${user.id}`]);
       const existing = await findByKey(tx, user.id, key);
       if (existing) return existing;
@@ -252,19 +252,19 @@ export async function startWithdrawal(
       userIp: input.userIp,
     });
   } catch (e) {
-    // Sin pantalla de Transak no hay retiro: se libera (no cuenta para el límite ni bloquea).
+    // Without the Transak screen there is no withdrawal: it is released (it doesn't count toward the limit or block another one).
     await transition(withdrawal.id, 'created', { status: 'cancelled', failureReason: 'Transak was unavailable' }, deps.now());
     throw toMxError(e);
   }
   return { withdrawal, widgetUrl };
 }
 
-// --------------------------------------------------------------------------- orden de Transak
+// --------------------------------------------------------------------------- Transak order
 
 /**
- * El navegador avisa qué orden confirmó el usuario en Transak. El servidor la lee de Transak y solo la
- * acepta si coincide exactamente con el retiro. El destino de la autorización sale de esa orden (o de
- * la tesorería, con el puente de testnet): nunca del navegador.
+ * The browser reports which order the user confirmed in Transak. The server reads it from Transak and only
+ * accepts it if it matches the withdrawal exactly. The authorization's destination comes from that order (or from
+ * the treasury, with the testnet bridge): never from the browser.
  */
 export async function attachOrder(user: MxUser, id: string, orderId: string, deps: MxDeps): Promise<{ withdrawal: MxWithdrawal; typedData: ReturnType<typeof typedDataFor> }> {
   const w = await owned(user, id);
@@ -294,7 +294,7 @@ export async function attachOrder(user: MxUser, id: string, orderId: string, dep
   };
   const failed = Object.entries(checks).filter(([, ok]) => !ok).map(([k]) => k);
   if (failed.length) {
-    // Solo nombres de controles y valores no personales, para diagnosticar.
+    // Only control names and non-personal values, for diagnosis.
     await logEvent('mx-withdrawals', { event: 'order_mismatch', withdrawal: w.id, failed, orderStatus: order.status, network: order.network, crypto: order.crypto, fiat: order.fiat, hasReference: order.reference !== null });
     throw mismatch();
   }
@@ -321,7 +321,7 @@ export async function attachOrder(user: MxUser, id: string, orderId: string, dep
       deps.now(),
     );
   } catch {
-    // Índice único: esa orden ya pertenece a otro retiro.
+    // Unique index: that order already belongs to another withdrawal.
     throw mismatch();
   }
   if (!next) {
@@ -336,9 +336,9 @@ export async function attachOrder(user: MxUser, id: string, orderId: string, dep
 
 const mismatch = () => new MxError('order_mismatch', "The Transak order doesn't match this withdrawal. Nothing was moved.", 422);
 
-// --------------------------------------------------------------------------- firma y envío
+// --------------------------------------------------------------------------- signature and broadcast
 
-/** Recibe la firma y la tesorería transmite el envío del usuario. Repetirlo no transmite dos veces. */
+/** Receives the signature and the treasury broadcasts the user's send. Repeating it does not broadcast twice. */
 export async function submitWithdrawal(user: MxUser, id: string, signature: Hex, deps: MxDeps): Promise<MxWithdrawal> {
   await owned(user, id);
   return withAdvisoryLock(`mx-withdrawal:${id}`, async () => {
@@ -357,7 +357,7 @@ export async function submitWithdrawal(user: MxUser, id: string, signature: Hex,
     const balance = await readBalance(user, deps);
     if (balance < w.amount) throw new MxError('insufficient_balance', 'Insufficient balance: your balance changed since you started. Nothing was moved.', 422, { balanceUsdc: fmt(balance) });
     await ensureTreasuryReady(w.amount, deps, w.bridge);
-    // La orden de Transak puede haber vencido mientras el usuario firmaba.
+    // The Transak order may have expired while the user was signing.
     const order = await providerCall(() => deps.provider.getOrder(w.transakOrderId!));
     if (order.status !== 'awaiting_payment') {
       await transition(w.id, 'awaiting_signature', { status: 'cancelled', cancelReason: 'expired', providerStatus: order.status }, deps.now());
@@ -367,7 +367,7 @@ export async function submitWithdrawal(user: MxUser, id: string, signature: Hex,
     let result: SendResult;
     try {
       result = await deps.chain.submitAuthorization(auth, signature, async (hash) => {
-        // El hash se guarda ANTES de transmitir; si el retiro cambió (por ejemplo, se canceló), se aborta.
+        // The hash is stored BEFORE broadcasting; if the withdrawal changed (for example, it was canceled), it aborts.
         const saved = await transition(w.id, 'awaiting_signature', { status: 'sending', depositTxHash: hash, depositSubmittedAt: deps.now() }, deps.now());
         if (!saved) throw new Error(`Withdrawal ${w.id} is no longer awaiting signature`);
       });
@@ -380,8 +380,8 @@ export async function submitWithdrawal(user: MxUser, id: string, signature: Hex,
       throw e;
     }
     if (result.state === 'rejected') {
-      if (!result.hash) throw new MxError('unavailable', UNAVAILABLE, 503); // no se firmó: puede reintentar
-      if (DETERMINISTIC_REJECTION.test(result.error)) {
+      if (!result.hash) throw new MxError('unavailable', UNAVAILABLE, 503); // not signed: can retry
+      if (isCertainRejection(result.error)) {
         const reason = /insufficient funds/i.test(result.error) ? `${UNAVAILABLE.split('.')[0]}. Nothing was moved.` : 'The network rejected the transfer. No money moved.';
         return (await transition(w.id, 'sending', { status: 'failed', failureReason: reason }, deps.now())) ?? (await getMxWithdrawal(w.id))!;
       }
@@ -390,16 +390,16 @@ export async function submitWithdrawal(user: MxUser, id: string, signature: Hex,
   });
 }
 
-// --------------------------------------------------------------------------- avance
+// --------------------------------------------------------------------------- progress
 
-/** Actualiza un retiro contra la red y Transak. Idempotente; nunca lo marca fallido por demora. */
+/** Refreshes a withdrawal against the chain and Transak. Idempotent; never marks it failed because of a delay. */
 export async function advanceMxWithdrawal(id: string, deps: MxDeps): Promise<MxWithdrawal> {
   const w = await getMxWithdrawal(id);
   if (!w) throw new MxError('not_found', 'Withdrawal not found', 404);
   return advance(w, deps);
 }
 
-/** Fallido por Transak después del depósito: Transak todavía puede devolver la cripto. */
+/** Failed by Transak after the deposit: Transak can still return the crypto. */
 const mayBeRefunded = (w: MxWithdrawal) => w.status === 'failed' && !!w.depositTxHash && ['failed', 'cancelled', 'expired'].includes(w.providerStatus ?? '');
 
 async function advance(w: MxWithdrawal, deps: MxDeps): Promise<MxWithdrawal> {
@@ -407,7 +407,7 @@ async function advance(w: MxWithdrawal, deps: MxDeps): Promise<MxWithdrawal> {
   return withAdvisoryLock(`mx-withdrawal:${w.id}`, async () => advanceLocked((await getMxWithdrawal(w.id))!, deps));
 }
 
-/** Avanza los pasos que se puedan en esta consulta. Debe correr con el lock del retiro. */
+/** Advances the steps that can be done in this read. Must run with the withdrawal's lock. */
 async function advanceLocked(start: MxWithdrawal, deps: MxDeps): Promise<MxWithdrawal> {
   let w = start;
   for (let i = 0; i < 4; i++) {
@@ -438,15 +438,15 @@ async function step(w: MxWithdrawal, deps: MxDeps): Promise<MxWithdrawal | null>
     if (o?.status !== 'refunded') return w;
     return (await transition(w.id, 'failed', { status: 'refunded', providerStatus: o.status }, now)) ?? reread();
   }
-  // Estados finales: nada más que hacer (un estado final nunca vuelve atrás).
+  // Final states: nothing more to do (a final state never goes back).
   if (w.status !== 'processing' && w.status !== 'on_hold') return w;
 
-  // processing / on_hold: se consulta la orden en Transak.
+  // processing / on_hold: the order is queried in Transak.
   let order: MxOrder;
   try {
     order = await deps.provider.getOrder(w.transakOrderId!);
   } catch {
-    return w; // Transak caído: se reintenta en la próxima consulta
+    return w; // Transak down: retried on the next read
   }
   const from = w.status;
   switch (order.status) {
@@ -509,7 +509,7 @@ async function step(w: MxWithdrawal, deps: MxDeps): Promise<MxWithdrawal | null>
       return (await transition(w.id, from, { status: 'refunded', providerStatus: order.status, notice: null }, now)) ?? reread();
     case 'cancelled':
     case 'expired':
-      // Después del depósito nunca es "cancelado sin mover plata" (edge 12).
+      // After the deposit it is never "canceled without moving money" (edge 12).
       return (await transition(w.id, from, { status: 'failed', failureReason: CLOSED_AFTER_DEPOSIT, providerStatus: order.status, notice: null }, now)) ?? reread();
     default:
       return w;
@@ -529,15 +529,15 @@ async function sendingStep(w: MxWithdrawal, deps: MxDeps): Promise<MxWithdrawal 
     const used = await deps.chain.authorizationUsed(w.authorization!.from, w.authorization!.nonce).catch(() => null);
     if (used === null) return w;
     if (!used) return (await transition(w.id, 'sending', { status: 'failed', failureReason: 'The transfer was dropped by the network. No money moved.' }, now)) ?? reread();
-    // Nonce usado: la autorización (destino y monto fijos) ya movió los fondos.
+    // Nonce used: the authorization (fixed destination and amount) already moved the funds.
   }
 
-  // El USDC del usuario llegó a destino.
+  // The user's USDC reached its destination.
   if (!w.bridge) return (await transition(w.id, 'sending', { status: 'processing', notice: null }, now)) ?? reread();
   return bridgeStep(w, deps);
 }
 
-/** Testnet (ADR 0011): la tesorería manda el mismo monto en TRNSK a la dirección de la orden, una sola vez. */
+/** Testnet (ADR 0011): the treasury sends the same amount in TRNSK to the order's address, once only. */
 async function bridgeStep(w: MxWithdrawal, deps: MxDeps): Promise<MxWithdrawal | null> {
   const now = deps.now();
   const reread = async () => (await getMxWithdrawal(w.id))!;
@@ -545,28 +545,28 @@ async function bridgeStep(w: MxWithdrawal, deps: MxDeps): Promise<MxWithdrawal |
     const state = await deps.chain.txStatus(w.bridgeTxHash as Hash).catch(() => null);
     if (state === 'confirmed') return (await transition(w.id, 'sending', { status: 'processing', notice: null }, now)) ?? reread();
     if (state === 'reverted') {
-      // Revertida: con certeza no movió TRNSK. Se libera para reintentar en la próxima consulta.
+      // Reverted: certainly moved no TRNSK. Released to retry on the next read.
       await logEvent('mx-withdrawals', { event: 'bridge_retry', withdrawal: w.id });
       return (await transition(w.id, 'sending', { bridgeTxHash: null, bridgeSentAt: null, notice: SLOW }, now, { bridgeTxHash: w.bridgeTxHash })) ?? reread();
     }
     if (state === 'not_found' && now - (w.bridgeSentAt ?? now) > BRIDGE_STUCK_MS) {
-      // Sin certeza: queda en curso con aviso; el admin decide (runbook), nunca un reenvío automático.
+      // No certainty: stays in progress with a warning; the admin decides (runbook), never an automatic resend.
       await logEvent('mx-withdrawals', { event: 'bridge_stuck', withdrawal: w.id });
       return w.notice === SLOW ? w : ((await transition(w.id, 'sending', { notice: SLOW }, now)) ?? reread());
     }
     return w;
   }
 
-  // La orden puede haber vencido mientras tanto: no se manda TRNSK a una orden muerta.
+  // The order may have expired in the meantime: no TRNSK is sent to a dead order.
   let order: MxOrder;
   try {
     order = await deps.provider.getOrder(w.transakOrderId!);
   } catch {
-    return w; // Transak caído: se reintenta en la próxima consulta
+    return w; // Transak down: retried on the next read
   }
   if (order.status !== 'awaiting_payment') {
     if (order.status === 'cancelled' || order.status === 'expired' || order.status === 'failed') {
-      // El USDC del usuario ya está en la tesorería (puente): se devuelve a mano (runbook).
+      // The user's USDC is already in the treasury (bridge): it is returned manually (runbook).
       await logEvent('mx-withdrawals', { event: 'order_closed_before_bridge', withdrawal: w.id, order: order.status });
       return (await transition(w.id, 'sending', { status: 'failed', failureReason: CLOSED_BEFORE_BRIDGE, providerStatus: order.status, notice: null }, now)) ?? reread();
     }
@@ -576,24 +576,24 @@ async function bridgeStep(w: MxWithdrawal, deps: MxDeps): Promise<MxWithdrawal |
   const need = w.amount * TO_TEST_TOKEN;
   const [token, pol] = await Promise.all([deps.chain.testTokenBalance().catch(() => -1n), deps.chain.polBalance().catch(() => -1n)]);
   if (token < need || pol < MIN_POL) {
-    // Falta stock en la tesorería: alerta para el admin; el retiro sigue en curso, nunca falla por esto.
+    // Not enough TRNSK stock in the treasury: alert to the admin; the withdrawal stays in progress and never fails because of this.
     await logEvent('mx-withdrawals', { event: 'treasury_short', withdrawal: w.id, testTokenOk: token >= need, polOk: pol >= MIN_POL });
     return w.notice === SLOW ? w : ((await transition(w.id, 'sending', { notice: SLOW }, now)) ?? reread());
   }
   const result = await deps.chain.sendTestToken(getAddress(w.depositAddress!), need, async (hash) => {
-    // Hash guardado antes de transmitir; si otro proceso ya mandó el TRNSK, se aborta.
+    // Hash stored before broadcasting; if another process already sent the TRNSK, it aborts.
     const saved = await transition(w.id, 'sending', { bridgeTxHash: hash, bridgeSentAt: deps.now(), notice: null }, deps.now(), { bridgeTxHash: null });
     if (!saved) throw new Error(`Withdrawal ${w.id} bridge already sent`);
   }).catch(() => null);
-  if (result?.state === 'rejected' && result.hash && DETERMINISTIC_REJECTION.test(result.error)) {
+  if (result?.state === 'rejected' && result.hash && isCertainRejection(result.error)) {
     return (await transition(w.id, 'sending', { bridgeTxHash: null, bridgeSentAt: null, notice: SLOW }, now, { bridgeTxHash: result.hash })) ?? reread();
   }
   return reread();
 }
 
-// --------------------------------------------------------------------------- consultas
+// --------------------------------------------------------------------------- queries
 
-/** Cancela antes de que se mueva plata (cerró Transak o eligió no firmar). */
+/** Cancels before money moves (Transak was closed or the user chose not to sign). */
 export async function cancelWithdrawal(user: MxUser, id: string, reason: CancelReason, deps: MxDeps): Promise<MxWithdrawal> {
   const w = await owned(user, id);
   if (w.status === 'cancelled') return w;
@@ -605,12 +605,12 @@ export async function cancelWithdrawal(user: MxUser, id: string, reason: CancelR
   throw new MxError('invalid_state', 'The withdrawal already started; it can no longer be cancelled', 409);
 }
 
-/** Un retiro del usuario, actualizado contra la red y Transak. */
+/** One of the user's withdrawals, refreshed against the chain and Transak. */
 export async function getUserMxWithdrawal(user: MxUser, id: string, deps: MxDeps): Promise<MxWithdrawal> {
   return advance(await owned(user, id), deps);
 }
 
-/** Límites, si hacen falta los datos y el retiro en curso. */
+/** Limits, whether the details are needed, and the withdrawal in progress. */
 export async function mxLimits(user: MxUser, deps: MxDeps) {
   await reconcileMxWithdrawals(user.id, deps);
   const { min, maxPerDay } = deps.limits();
@@ -626,19 +626,19 @@ export async function mxLimits(user: MxUser, deps: MxDeps) {
   };
 }
 
-/** Retiros cuyo USDC salió de la wallet (movimientos), los en curso actualizados. */
+/** Withdrawals whose USDC left the wallet (activity), with the in-progress ones refreshed. */
 export async function listUserMxWithdrawals(userId: string, deps: MxDeps, limit = 20): Promise<MxWithdrawal[]> {
   const list = await listSent(userId, limit);
   return Promise.all(list.map((w) => advance(w, deps).catch(() => w)));
 }
 
-/** Actualiza los retiros en curso (de un usuario o de todos). Nunca lanza. */
+/** Refreshes in-progress withdrawals (for one user or all). Never throws. */
 export async function reconcileMxWithdrawals(userId: string | null, deps: MxDeps): Promise<void> {
   try {
     const list = await inProgress(userId);
     await Promise.all(list.map((w) => advance(w, deps).catch(() => w)));
   } catch {
-    // base o red caídas: se reintenta en la próxima consulta
+    // database or chain down: retried on the next read
   }
 }
 
@@ -658,7 +658,7 @@ async function readBalance(user: MxUser, deps: MxDeps): Promise<bigint> {
   }
 }
 
-/** La tesorería tiene POL para el gas y, con el puente, TRNSK para este monto. */
+/** The treasury has POL for gas and, with the bridge, TRNSK for this amount. */
 async function ensureTreasuryReady(amount: bigint, deps: MxDeps, bridge = deps.bridge()): Promise<void> {
   try {
     const pol = await deps.chain.polBalance();
@@ -684,7 +684,7 @@ function toMxError(e: unknown): MxError {
   return new MxError('unavailable', UNAVAILABLE, 503);
 }
 
-/** Monto positivo con hasta 2 decimales, en unidades on-chain. */
+/** Positive amount with up to 2 decimals, in on-chain units. */
 function parseAmount(raw: string): bigint {
   let cents: bigint;
   try {

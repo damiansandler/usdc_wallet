@@ -3,9 +3,9 @@ import { startTransfer } from '@/server/transfers/flow';
 import { handleError, jsonBody, requireTransferUser, toPublic } from '@/server/transfers/http';
 
 /**
- * Inicia un envío de USDC a otro usuario y devuelve la autorización a firmar.
- * Body: { email, amountUsdc, idempotencyKey }. El destino lo busca el servidor por email:
- * cualquier dirección o monto extra que mande el cliente se ignora.
+ * Starts a USDC transfer to another user and returns the authorization to sign.
+ * Body: { email, amountUsdc, idempotencyKey }. The server looks up the destination by email:
+ * any extra address or amount sent by the client is ignored.
  */
 export async function POST(request: Request) {
   try {
@@ -19,7 +19,7 @@ export async function POST(request: Request) {
       { email: body.email, amountUsdc: body.amountUsdc, idempotencyKey: body.idempotencyKey },
       transferDeps(),
     );
-    return Response.json({ transfer: toPublic(transfer), typedData }, { status: 201 });
+    return Response.json({ transfer: toPublic(transfer, user), typedData }, { status: 201 });
   } catch (e) {
     return handleError(e);
   }

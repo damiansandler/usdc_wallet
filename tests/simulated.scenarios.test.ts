@@ -1,4 +1,4 @@
-/** Tests SOLO del simulador: escenarios forzados con SIM_SCENARIO y llaves mágicas. */
+/** Simulator-ONLY tests: scenarios forced with SIM_SCENARIO and magic keys. */
 import { describe, expect, it } from 'vitest';
 import { readSimConfig } from '@/server/offramp/mural/simulated/config';
 import { SimulatedMuralProvider } from '@/server/offramp/mural/simulated/provider';
@@ -142,7 +142,7 @@ describe('magic Bre-B keys', () => {
     clock.advance(DELAY);
     expect((await provider.getAccount()).balanceUsdc).toBe('100');
     expect((await provider.getPayout(id)).payouts[0].status).toBe('refunded');
-    expect((await provider.getAccount()).balanceUsdc).toBe('100'); // el reembolso se aplica una sola vez
+    expect((await provider.getAccount()).balanceUsdc).toBe('100'); // the refund is applied only once
   });
 });
 
@@ -164,7 +164,7 @@ describe('SIM_SCENARIO', () => {
     expect(q.payoutId).toBe(created.payouts[0].id);
     expect(Number(q.newRate)).toBeGreaterThan(Number(q.previousRate));
     expect(Number(q.newCop)).toBeGreaterThan(Number(q.previousCop));
-    expect((await provider.getAccount()).balanceUsdc).toBe('100'); // no se debitó
+    expect((await provider.getAccount()).balanceUsdc).toBe('100'); // not debited
   });
 
   it('quote_expired → FLEXIBLE executes with the new rate', async () => {

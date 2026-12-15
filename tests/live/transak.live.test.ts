@@ -1,8 +1,8 @@
 /**
- * Prueba EN VIVO contra Transak staging (no mueve plata). Solo corre con LIVE=1:
+ * LIVE test against Transak staging (moves no money). Only runs with LIVE=1:
  *   LIVE=1 npx vitest run tests/live/transak.live.test.ts
- * Necesita TRANSAK_API_KEY y TRANSAK_API_SECRET de staging en .env.local.
- * Verifica que el adaptador real cotiza, crea el link del widget de venta y lee órdenes.
+ * Needs the staging TRANSAK_API_KEY and TRANSAK_API_SECRET in .env.local.
+ * Verifies that the real adapter quotes, creates the sell widget link and reads orders.
  */
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
@@ -11,7 +11,7 @@ const live = process.env.LIVE === '1';
 
 describe.skipIf(!live)('Transak staging (live)', () => {
   it('quotes, creates a sell widget URL and reports unknown orders as not found', { timeout: 60_000 }, async () => {
-    // Carga .env.local sin imprimir valores.
+    // Loads .env.local without printing values.
     for (const line of readFileSync('.env.local', 'utf8').split('\n')) {
       const m = /^([A-Z_]+)=(.*)$/.exec(line);
       if (m && !process.env[m[1]]) process.env[m[1]] = m[2].trim().replace(/^["']|["']$/g, '');

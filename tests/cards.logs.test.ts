@@ -1,6 +1,6 @@
 /**
- * Criterio 15 (specs/004-virtual-card-immersve): cada llamada a Immersve queda registrada, sin tokens,
- * número de tarjeta, CVV, PIN, datos personales ni el enlace de datos seguros.
+ * Criterion 15 (specs/004-virtual-card-immersve): every call to Immersve is logged, without tokens,
+ * card number, CVV, PIN, personal data or the secure-data link.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 

@@ -5,7 +5,7 @@ import { handleError as baseHandleError } from '@/server/http';
 import { ASSUMED_PAID_TESTNET, fmt, MxError, type MxUser } from './flow';
 import type { MxWithdrawal } from './store';
 
-/** Usuario logueado que puede retirar (no admin: la cuenta admin es la tesorería). */
+/** Signed-in user who can withdraw (not admin: the admin account is the treasury). */
 export async function requireMxUser(request: Request): Promise<MxUser> {
   const user = await requireUser(request);
   if (user.isAdmin) throw new AuthError(403, 'The treasury account cannot withdraw');
@@ -25,7 +25,7 @@ export async function jsonBody(request: Request): Promise<Record<string, unknown
 
 const mxn = (cents: bigint | null) => (cents === null ? null : `${cents / 100n}.${String(cents % 100n).padStart(2, '0')}`);
 
-/** Vista pública para el dueño: sin wallets, direcciones de depósito, autorización ni datos personales. */
+/** Public view for the owner: no wallets, deposit addresses, authorization or personal data. */
 export function toPublic(w: MxWithdrawal) {
   const amountUsdc = fmt(w.amount);
   return {
@@ -41,7 +41,7 @@ export function toPublic(w: MxWithdrawal) {
     failureReason: w.failureReason,
     cancelReason: w.cancelReason,
     notice: w.notice,
-    // Completado por la regla de testnet (Transak staging no detectó el pago).
+    // Completed by the testnet rule (Transak staging did not detect the payment).
     testnetAssumed: w.providerStatus === ASSUMED_PAID_TESTNET,
     createdAt: w.createdAt,
     updatedAt: w.updatedAt,
@@ -59,9 +59,9 @@ export const quoteToPublic = (q: { amountUnits: bigint; rateMxn: string; feeCent
 let publicIp: Promise<string | null> | null = null;
 
 /**
- * IP de quien usa la app (Transak ata la sesión del widget a esa IP). Detrás del proxy de Railway viene
- * en `x-forwarded-for`. En desarrollo local no hay proxy: el navegador y el servidor salen a internet
- * con la misma IP pública, así que se usa la del servidor.
+ * IP of whoever is using the app (Transak ties the widget session to that IP). Behind Railway's proxy it comes
+ * in `x-forwarded-for`. In local development there is no proxy: the browser and the server reach the internet
+ * with the same public IP, so the server's is used.
  */
 export async function userIp(request: Request): Promise<string> {
   const forwarded = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || request.headers.get('x-real-ip')?.trim() || '';

@@ -5,10 +5,10 @@ import { authorizationUsed, sendUsdc, submitTransferWithAuthorization, treasuryA
 import { immersveProvider } from './immersve/provider';
 import type { CardDeps } from './session';
 
-// Gas mínimo de la tesorería para aceptar un pago de prueba o una devolución (cada uno es una transacción).
+// Minimum treasury gas to accept a test payment or a refund (each one is a transaction).
 const MIN_TREASURY_POL = parseEther('0.005');
 
-/** Dependencias reales de la tarjeta virtual. */
+/** Real dependencies of the virtual card. */
 export function cardDeps(): CardDeps {
   return {
     provider: immersveProvider,

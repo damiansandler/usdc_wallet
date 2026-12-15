@@ -33,7 +33,7 @@ describe('usdcToCentsString / centsStringToUsdc', () => {
 
   it('is exact where floats are not (0.1 + 0.2, 1.005)', () => {
     expect(usdcToCentsString('0.3')).toBe('30');
-    expect(usdcToCentsString('1.005', 'half-up')).toBe('101'); // Math.round(1.005*100) daría 100
+    expect(usdcToCentsString('1.005', 'half-up')).toBe('101'); // Math.round(1.005*100) would give 100
   });
 
   it('rejects extra decimals by default and rounds when asked', () => {
@@ -77,7 +77,7 @@ describe('usdcToOnchainUnits / onchainUnitsToUsdc', () => {
   });
 
   it('keeps both scales apart', () => {
-    // El mismo monto en las dos escalas difiere en 10^4.
+    // The same amount differs by 10^4 between the two scales.
     expect(BigInt(usdcToCentsString('5.67')) * 10_000n).toBe(usdcToOnchainUnits('5.67'));
   });
 });

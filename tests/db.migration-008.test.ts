@@ -3,17 +3,18 @@ import path from 'node:path';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { migrate } from '../scripts/migrate.mjs';
+import { testDbUrl } from './helpers';
 import { migrateUntil } from './migrate-until';
 
-// Spec 005, fase 1, criterios 5 y 8: la 008 conserva todos los datos existentes (solo agrega cosas) y el
-// rollback documentado la deshace sin tocar filas. Base propia, migrada hasta la 007 con datos "de antes".
+// Spec 005, phase 1, criteria 5 and 8: 008 keeps all existing data (it only adds things) and the
+// documented rollback undoes it without touching rows. Own database, migrated up to 007 with "before" data.
 
-const ADMIN_URL = 'postgres://localhost:5432/postgres';
+const ADMIN_URL = testDbUrl('postgres');
 const DB = `offramp_m008_test_${process.pid}`;
-const URL = `postgres://localhost:5432/${DB}`;
+const URL = testDbUrl(DB);
 const ROLLBACK = path.resolve(import.meta.dirname, '../specs/005-database-audit/rollback-008.sql');
 const TABLES = ['drips', 'settings', 'withdrawals', 'sim_mural_kv', 'purchases', 'coinflow_webhook_events', 'transfers', 'card_accounts', 'card_payments', 'mx_withdrawals'];
-// Columnas que existían en la 007 (las de la 008 se excluyen al comparar).
+// Columns that existed in 007 (those from 008 are excluded when comparing).
 const ADDED_COLUMNS = ['deposit_tx_hash', 'provider_payout_id', 'amount_usdc_units'];
 const CONSTRAINTS_008 = [
   'withdrawals_status_known',
@@ -40,7 +41,7 @@ async function withDb<T>(url: string, fn: (c: pg.Client) => Promise<T>) {
   }
 }
 
-/** Todas las filas de todas las tablas, sin las columnas que agrega la 008, en UTC. */
+/** All rows of all tables, without the columns 008 adds, in UTC. */
 function snapshot() {
   return withDb(URL, async (c) => {
     await c.query(`SET TIME ZONE 'UTC'`);
@@ -76,7 +77,7 @@ describe('migration 008: existing data kept, rollback tested', () => {
       await c.query(`CREATE DATABASE ${DB}`);
     });
     await migrateUntil(URL, '007_mx_withdrawals.sql');
-    // Una fila por tabla, como las que hay hoy en Railway (incluido un retiro a Colombia completo).
+    // One row per table, like those in Railway today (including a complete Colombia cash-out).
     await withDb(URL, async (c) => {
       const t = `'2026-11-15T03:00:00Z'`;
       await c.query(`INSERT INTO drips (user_id, email, address, amount, tx_hash, status, created_at) VALUES ('u1', 'a@example.test', '0xa', 10000, '0x${'1'.repeat(64)}', 'confirmed', ${t})`);
@@ -130,7 +131,7 @@ describe('migration 008: existing data kept, rollback tested', () => {
     await withDb(URL, (c) => c.query(readFileSync(ROLLBACK, 'utf8')));
     expect(await snapshot()).toEqual(before);
     expect(await objectsAddedBy008()).toEqual({ indexes: [], constraints: [], columns: [], migration: 0 });
-    // Y se puede volver a aplicar: el runner la ve como pendiente.
+    // And it can be applied again: the runner sees it as pending.
     await migrate(URL, { log: () => undefined });
     expect((await objectsAddedBy008()).migration).toBe(1);
   });

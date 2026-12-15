@@ -3,12 +3,12 @@ import { config } from '@/server/config';
 import { logEvent } from '@/server/logs';
 
 /**
- * Único punto de salida HTTP hacia Immersve: timeout, reintentos y registro en `logs/immersve.jsonl`.
+ * Only HTTP exit point to Immersve: timeout, retries and logging to `logs/immersve.jsonl`.
  *
- * Nunca se registran cuerpos (pueden traer número de tarjeta, CVV, PIN o datos personales), ni tokens,
- * ni la query de las URLs (el enlace de datos seguros lleva un token). Solo ruta, estado, tiempo,
- * código de error y las claves de la respuesta.
- * Solo se reintentan pedidos seguros de repetir (`retry: true`): lecturas y pedidos idempotentes.
+ * Bodies are never logged (they can carry the card number, CVV, PIN or personal data), nor tokens,
+ * nor the URL query (the secure-details link carries a token). Only path, status, duration,
+ * error code and the response keys.
+ * Only requests that are safe to repeat are retried (`retry: true`): reads and idempotent requests.
  */
 
 export class ImmersveHttpError extends Error {
@@ -16,8 +16,8 @@ export class ImmersveHttpError extends Error {
     public status: number,
     public code: string | null,
     /**
-     * true si el pedido pudo haber llegado y no sabemos el resultado (timeout o corte a mitad de camino).
-     * Un pedido que mueve saldo con resultado incierto nunca se da por fallido ni se repite a ciegas.
+     * true if the request may have arrived and we do not know the outcome (timeout or a cut midway).
+     * A request that moves balance with an uncertain outcome is never treated as failed or blindly repeated.
      */
     public uncertain = false,
   ) {
@@ -26,10 +26,10 @@ export class ImmersveHttpError extends Error {
 }
 
 type Req = {
-  /** Nombre corto para el registro (ej. "create-card"). */
+  /** Short name for the log (e.g. "create-card"). */
   name: string;
   method: 'GET' | 'POST' | 'PUT' | 'PATCH';
-  /** Ruta relativa a la API, o URL absoluta (enlace de datos seguros). */
+  /** Path relative to the API, or an absolute URL (secure-details link). */
   path: string;
   token?: string;
   body?: unknown;
@@ -52,7 +52,7 @@ export async function immersveRequest<T>(req: Req): Promise<T> {
         method: req.method,
         headers: {
           accept: 'application/json',
-          // La "client application" del sandbox solo acepta este origen; lo fijamos desde el servidor.
+          // The sandbox "client application" only accepts this origin; we set it from the server.
           origin: loginOrigin,
           ...(req.token ? { authorization: `Bearer ${req.token}` } : {}),
           ...(req.body !== undefined ? { 'content-type': 'application/json' } : {}),
@@ -84,7 +84,7 @@ export async function immersveRequest<T>(req: Req): Promise<T> {
       lastError = new ImmersveHttpError(res.status, code);
       if (!(res.status >= 500 || res.status === 429)) break;
     } catch (e) {
-      // Sin conexión (DNS, conexión rechazada): el pedido no salió. Timeout u otro corte: no sabemos.
+      // No connection (DNS, connection refused): the request did not go out. Timeout or another cut: we do not know.
       const notSent = e instanceof TypeError && /fetch failed/i.test(e.message) && /ECONNREFUSED|ENOTFOUND|EAI_AGAIN/.test(String((e as { cause?: { code?: string } }).cause?.code ?? ''));
       lastError = new ImmersveHttpError(0, null, !notSent);
       await logEvent('immersve', {
@@ -103,8 +103,8 @@ export async function immersveRequest<T>(req: Req): Promise<T> {
 }
 
 /**
- * Para el registro: de una ruta relativa se saca la query; de una URL absoluta (el enlace de datos
- * seguros, que es un secreto en sí mismo) solo queda el origen.
+ * For the log: from a relative path the query is dropped; from an absolute URL (the secure-details link,
+ * which is a secret in itself) only the origin is kept.
  */
 export function redactUrl(u: string): string {
   if (/^https?:\/\//.test(u)) {

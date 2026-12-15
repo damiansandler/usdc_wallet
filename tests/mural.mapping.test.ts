@@ -1,7 +1,9 @@
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_RECIPIENT_ADDRESS, payoutInputToMural } from '@/server/offramp/mural/mapping';
+import { ProviderRequestError, ProviderUnavailableError } from '@/server/offramp/errors';
+import { MuralApiError } from '@/server/offramp/mural/api';
+import { DEFAULT_RECIPIENT_ADDRESS, errorFromMural, payoutInputToMural } from '@/server/offramp/mural/mapping';
 import { payoutInput } from './helpers';
 
 describe('payout request body sent to Mural', () => {
@@ -74,5 +76,15 @@ describe('Mural names stay inside the adapter', () => {
         return MURAL_ONLY.filter((name) => src.includes(name)).map((name) => `${path.relative(root, f)}: ${name}`);
       });
     expect(offenders).toEqual([]);
+  });
+});
+
+describe('errors that leave the result unknown', () => {
+  const error = (status: number) => errorFromMural(new MuralApiError(status, { name: 'Whatever', message: 'x' } as never));
+  it.each([500, 503, 408, 429])('%i: the operation may have happened', (status) => {
+    expect(error(status)).toBeInstanceOf(ProviderUnavailableError);
+  });
+  it('400 is a refusal', () => {
+    expect(error(400)).toBeInstanceOf(ProviderRequestError);
   });
 });

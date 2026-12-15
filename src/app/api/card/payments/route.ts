@@ -2,7 +2,7 @@ import { cardDeps } from '@/server/cards/deps';
 import { bad, handleError, jsonBody, requireCardUser, toPublicPayment } from '@/server/cards/http';
 import { listCardPayments, startPayment } from '@/server/cards/payments';
 
-/** Movimientos de la tarjeta (pagos de prueba y devoluciones). */
+/** Card activity (test payments and refunds). */
 export async function GET(request: Request) {
   try {
     const user = await requireCardUser(request);
@@ -13,8 +13,8 @@ export async function GET(request: Request) {
 }
 
 /**
- * Inicia un pago de prueba (solo testnet) y devuelve la autorización a firmar. El destino (la tesorería)
- * lo decide el servidor. Body: { merchant, amountUsdc, idempotencyKey }
+ * Starts a test payment (testnet only) and returns the authorization to sign. The destination (the treasury)
+ * is decided by the server. Body: { merchant, amountUsdc, idempotencyKey }
  */
 export async function POST(request: Request) {
   try {

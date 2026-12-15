@@ -3,7 +3,7 @@ import { submitWithdrawal } from '@/server/mx-withdrawals/flow';
 import { mxWithdrawalDeps } from '@/server/mx-withdrawals/deps';
 import { handleError, jsonBody, requireMxUser, toPublic } from '@/server/mx-withdrawals/http';
 
-/** Recibe la firma EIP-3009; la tesorería transmite el envío pagando el gas. Body: { signature } */
+/** Receives the EIP-3009 signature; the treasury broadcasts the send and pays the gas. Body: { signature } */
 export async function POST(request: Request, ctx: RouteContext<'/api/mx-withdrawals/[id]/submit'>) {
   try {
     const user = await requireMxUser(request);

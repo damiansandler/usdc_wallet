@@ -6,12 +6,12 @@ import { BackIcon, CloseIcon } from './ui/icons';
 import { ProgressBar } from './ui/progress';
 
 /**
- * Pantalla completa de un flujo (Send, Add money, Withdraw…), dirección B (spec 006):
- * - Celular: blanco, encabezado con atrás / título / cerrar, la acción principal siempre abajo.
- * - Escritorio: misma estructura que producción — el menú lateral queda visible, título grande arriba
- *   a la izquierda y el contenido en una columna centrada de 600 px.
- * - `hero`: el contenido ocupa toda la pantalla (esperas y comprobantes en azul); trae sus propios botones.
- * Bordes rectos: nada con aspecto de "bottom sheet".
+ * Full screen of a flow (Send, Add money, Withdraw…), direction B (spec 006):
+ * - Mobile: white, header with back / title / close, the main action always at the bottom.
+ * - Desktop: same structure as production — the side menu stays visible, large title at the top
+ *   left and the content in a centered 600 px column.
+ * - `hero`: the content takes up the whole screen (waits and receipts in blue); it brings its own buttons.
+ * Straight edges: nothing that looks like a "bottom sheet".
  */
 export function SheetFrame({
   title,
@@ -34,31 +34,31 @@ export function SheetFrame({
   onBack?: () => void;
   onClose: () => void;
   disabled?: boolean;
-  /** Barra de pasos: [actual, total]. */
+  /** Step bar: [current, total]. */
   progress?: [number, number];
   footer?: React.ReactNode;
   overlay?: React.ReactNode;
   hero?: boolean;
-  /** Fondo gris claro en el celular (pantallas con tarjetas blancas encima, como Receive). */
+  /** Light gray background on mobile (screens with white cards on top, like Receive). */
   surface?: boolean;
   /**
-   * Celular: `small` = título chico centrado en el encabezado; `large` = título grande debajo
-   * (pantallas para elegir, como Send money); `none` = el contenido trae su propio título.
+   * Mobile: `small` = small centered title in the header; `large` = large title below
+   * (choosing screens, like Send money); `none` = the content brings its own title.
    */
   mobileTitle?: 'small' | 'large' | 'none';
-  /** Celular: reemplaza al título chico del centro (ej. el destinatario elegido). */
+  /** Mobile: replaces the small title in the center (e.g. the chosen recipient). */
   center?: React.ReactNode;
-  /** Celular: a la derecha del encabezado (ej. "$280.06 available"). Si no se pasa, va el botón de cerrar. */
+  /** Mobile: at the right of the header (e.g. "$280.06 available"). If not passed, the close button goes there. */
   aside?: React.ReactNode;
   children: React.ReactNode;
 }) {
-  // Columna del flujo: todo el ancho en el celular, 560 px en tablet y 600 px en el escritorio.
+  // Flow column: full width on mobile, 560 px on tablet and 600 px on desktop.
   const col = 'px-5 md:px-[max(1.25rem,calc((100%-560px)/2))] lg:px-[max(2.5rem,calc((100%-600px)/2))]';
   const ref = useDialog<HTMLDivElement>(onClose, !disabled);
 
   if (hero) {
     return (
-      // Azul para la espera; la pantalla de éxito trae su propio fondo blanco y lo cubre entero.
+      // Blue for the wait; the success screen brings its own white background and covers it entirely.
       <div ref={ref} tabIndex={-1} className="fixed inset-0 lg:left-64 z-50 flex bg-hero outline-none" role="dialog" aria-modal aria-label={title}>
         <div className="relative flex h-full w-full flex-col overflow-y-auto">{children}</div>
         {overlay}
@@ -66,7 +66,7 @@ export function SheetFrame({
     );
   }
 
-  // Sobre el fondo gris (surface) el botón va blanco; si no, gris claro sobre blanco.
+  // On the gray background (surface) the button is white; otherwise, light gray on white.
   const btn = `lg:!h-11 lg:!w-11 lg:border lg:border-line-strong lg:bg-white ${surface ? '!bg-white' : ''}`;
   const closeBtn = (
     <IconButton label="Close" onClick={onClose} disabled={disabled} className={btn}>
@@ -75,11 +75,11 @@ export function SheetFrame({
   );
 
   return (
-    // Fondo blanco también en el escritorio: sobre el gris de la app, los bloques gris claro del diseño no se distinguían.
+    // White background on desktop too: on the app's gray, the design's light-gray blocks were indistinguishable.
     <div ref={ref} tabIndex={-1} className={`fixed inset-0 lg:left-64 z-50 flex justify-center outline-none ${surface ? 'bg-surface lg:bg-canvas' : 'bg-white'}`} role="dialog" aria-modal aria-label={title}>
       <div className={`relative flex h-full w-full flex-col lg:overflow-y-auto lg:bg-transparent ${surface ? 'bg-surface' : 'bg-white'}`}>
         <header className="flex min-h-14 items-center justify-between gap-3 px-5 pt-safe pb-2 lg:justify-start lg:gap-4 lg:px-10 lg:pt-7 lg:pb-2">
-          {/* Celular: sin "atrás", la X va a la izquierda (pantallas de inicio de un flujo). */}
+          {/* Mobile: no "back", the X goes on the left (first screens of a flow). */}
           {onBack ? (
             <IconButton label="Back" onClick={onBack} disabled={disabled} className={btn}>
               <BackIcon className="w-[18px] h-[18px]" strokeWidth={2} />
@@ -122,14 +122,14 @@ export function SheetFrame({
   );
 }
 
-/** "$280.06 available": el saldo que se muestra arriba en los flujos que mueven plata. */
+/** "$280.06 available": the balance shown at the top in flows that move money. */
 export function AvailableBalance({ balance }: { balance: string | null }) {
   if (balance === null) return null;
   const v = Number(balance).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   return <span className="text-meta font-medium text-muted tabular-nums">${v} available</span>;
 }
 
-/** Logo de USDC (círculo azul con el signo). */
+/** USDC logo (blue circle with the sign). */
 export function UsdcLogo({ className = 'w-10 h-10' }: { className?: string }) {
   return (
     <span className={`${className} rounded-full bg-hero flex items-center justify-center shrink-0`} aria-hidden>
@@ -140,7 +140,7 @@ export function UsdcLogo({ className = 'w-10 h-10' }: { className?: string }) {
   );
 }
 
-/** Iniciales a partir de un email (para el avatar del destinatario). */
+/** Initials from an email (for the recipient's avatar). */
 export function initialsOf(email: string) {
   return (
     email

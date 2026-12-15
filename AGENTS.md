@@ -104,14 +104,22 @@ per-user advisory lock). Hidden for admins and rejected by the API (`403`).
   `simulated.scenarios.test.ts`.
 
 **Cash-outs (`src/server/withdrawals/`)**
+- The client sends an idempotency key per attempt; repeating it returns the same cash-out, never a second payout.
+- A payout with an unclear result (timeout, 5xx) stays open and is asked again; only a clear rejection fails it.
 - The payout is created BEFORE the deposit. The deposit is an EIP-3009 authorization built by
   the server (from the user's Privy wallet, to the provider's deposit address, exact amount).
 - Every transition goes through `withLock`; the payout runs only inside `advanceLocked`.
 - The deposit is confirmed by the change in the provider balance against
   `providerBalanceBefore`, never by "balance ≥ amount". `PENDING_IS_SUCCESS` lives in `status.ts`.
+- A deposit "not found on chain" fails only after its authorization expired and the contract confirms
+  the nonce wasn't used, as in USDC transfers.
 
 **Purchases (`src/server/purchases/`)** — Forward to the user only after Coinflow and the chain
 agree on the exact amount and hash; a single forward per purchase (conditional `UPDATE`).
+
+**Demo account** — Shared by every visitor ([ADR 0016](docs/adr/0016-demo-account-credentials-are-public.md)):
+anything that identifies another person (email, Bre-B key, account holder) is left out of its responses
+with `isSharedAccount` (`src/server/shared-account.ts`).
 
 **USDC transfers (`src/server/transfers/`)** — Recipients are looked up by email in Privy from
 the server. A transfer is marked `failed` for "not found on chain" only after its authorization
@@ -123,6 +131,8 @@ expired and the contract confirms the nonce wasn't used (`authorizationState`).
   `@solana-program/{system,token,memo}` compatible with kit 5), even though only EVM is used.
 - viem's default Amoy RPC (drpc) sometimes takes >10 s on `eth_sendRawTransaction`. Always use
   `amoyTransport()` (`src/lib/rpc.ts`).
+- viem hides the node's message: `already known` arrives as "Missing or invalid parameters". Classify a
+  failed send by the node's text, and only `isCertainRejection` (`src/server/tx-rejection.ts`) means it didn't go out.
 - The public Amoy RPC rejects `eth_getLogs`: it can't be used for transfer history.
 - `next.config.ts` pins `turbopack.root` because `~/Applications` has another `package-lock.json`.
 - The offramp provider is a module singleton (not on `globalThis`), so hot reload doesn't keep old code.
@@ -147,7 +157,8 @@ Pending; don't treat them as met and don't flag them as new failures of another 
   bottom-sheet look, the faint gray never as small text, 44 px touch targets. Flows open in
   `SheetFrame` and end on the standard success screen (`DoneScreen`); every state uses one of four patterns (waiting,
   delayed, failed, cancelled) and a failure says whether money moved only when it is certain.
-- Documentation in English. Code comments in Spanish, explaining the why, not the what.
+- Documentation and code comments in English; comments explain the why, not the what. (Migrations 001–008 keep
+  their original Spanish comments: an applied migration is never edited.)
 - If a document and the code disagree, the code wins: fix the document.
 - Git: work on a `build/<name>` branch; don't merge into `main` unless asked. Conventional
   Commits (`feat:`, `fix:`, `docs:`…), one per logical step, with the test and its code together.

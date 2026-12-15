@@ -1,17 +1,17 @@
 /**
- * Formatos de la API de Mural Pay (subconjunto usado para payouts COP).
- * Fuente: https://developers.muralpay.com/openapi/open-api-spec.json
- * Estos nombres NO deben usarse fuera de src/server/offramp/mural/.
+ * Mural Pay API formats (subset used for COP payouts).
+ * Source: https://developers.muralpay.com/openapi/open-api-spec.json
+ * These names must NOT be used outside src/server/offramp/mural/.
  */
 
 export type MuralBlockchain = 'ETHEREUM' | 'POLYGON' | 'BASE' | 'CELO' | 'PLASMA' | 'TRON';
 export type MuralFiatAndRailCode = 'cop' | 'cop-bre-b';
 
-/** Formato viejo de monto: `number` con hasta 2 decimales. Se usa en cotizaciones y respuestas. */
+/** Old amount format: `number` with up to 2 decimals. Used in quotes and responses. */
 export type MuralTokenAmount = { tokenAmount: number; tokenSymbol: 'USDC' };
 export type MuralSimpleFiatAmount = { fiatAmount: number; fiatCurrencyCode: 'COP' };
 
-/** Error de la API. */
+/** API error. */
 export type MuralErrorBody = {
   errorInstanceId: string;
   name: string;
@@ -24,10 +24,10 @@ export type MuralBreBValidation =
   | { type: 'success'; holderName: string; holderIdNumber: string }
   | { type: 'failure' };
 
-// ---- Bancos ----
+// ---- Banks ----
 export type MuralBanksInfo = { bankDetails: Partial<Record<MuralFiatAndRailCode, { bankNames: string[] }>> };
 
-// ---- Cotización (POST /api/payouts/fees/token-to-fiat) ----
+// ---- Quote (POST /api/payouts/fees/token-to-fiat) ----
 export type MuralTokenFeesRequest = {
   tokenFeeRequests: { amount: MuralTokenAmount; fiatAndRailCode: MuralFiatAndRailCode }[];
 };
@@ -51,7 +51,7 @@ export type MuralTokenFeeResult =
       reason: 'UNSUPPORTED_PAYOUT_RAIL' | 'TEMPORARILY_UNAVAILABLE';
     };
 
-// ---- Cuenta (GET /api/accounts/{id}) ----
+// ---- Account (GET /api/accounts/{id}) ----
 export type MuralAccount = {
   id: string;
   name: string;
@@ -65,7 +65,7 @@ export type MuralAccount = {
   };
 };
 
-// ---- Crear payout (POST /api/payouts/payout) ----
+// ---- Create payout (POST /api/payouts/payout) ----
 export type MuralPhysicalAddress = {
   address1: string;
   address2?: string;
@@ -89,7 +89,7 @@ export type MuralCopBreBDetails = { type: 'cop-bre-b'; symbol: 'COP'; keyValue: 
 export type MuralPayoutInfoInput = {
   amountV2: {
     type: 'sourceAmount';
-    /** Centavos (centésimos) de USDC, como string: "567" = 5.67. */
+    /** USDC cents (hundredths), as a string: "567" = 5.67. */
     value: string;
     sourceCurrency: { type: 'stablecoin'; token: { symbol: 'USDC'; blockchain: MuralBlockchain } };
   };
@@ -104,7 +104,7 @@ export type MuralPayoutInfoInput = {
     firstName: string;
     lastName: string;
     email?: string;
-    dateOfBirth?: string; // UNVERIFIED: el schema de IndividualRecipientInfo no lo lista.
+    dateOfBirth?: string; // UNVERIFIED: the IndividualRecipientInfo schema does not list it.
     physicalAddress: MuralPhysicalAddress;
   };
   supportingDetails?: { payoutPurpose?: string; supportingDocument?: string };
@@ -116,7 +116,7 @@ export type MuralNewPayoutRequest = {
   payouts: MuralPayoutInfoInput[];
 };
 
-// ---- Respuesta de payout ----
+// ---- Payout response ----
 export type MuralFiatPayoutStatus =
   | { type: 'created' }
   | { type: 'pending'; initiatedAt: string }
@@ -140,7 +140,7 @@ export type MuralPayoutRequest = {
   updatedAt: string;
   sourceAccountId: string;
   memo?: string;
-  /** Deprecado por Mural: usar statusV2. */
+  /** Deprecated by Mural: use statusV2. */
   status: 'AWAITING_EXECUTION' | 'PENDING' | 'EXECUTED' | 'FAILED' | 'CANCELED';
   statusV2: MuralPayoutRequestStatusV2;
   payouts: {

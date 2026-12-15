@@ -16,6 +16,7 @@ import {
   InvalidPayoutStateError,
   PayoutNotFoundError,
   ProviderRequestError,
+  ProviderUnavailableError,
   QuoteExpiredError,
   SupportingDetailsRequiredError,
 } from '../errors';
@@ -44,15 +45,15 @@ import type {
 export const railToMural = (rail: CopRail): MuralFiatAndRailCode => (rail === 'bre-b' ? 'cop-bre-b' : 'cop');
 export const railFromMural = (code: MuralFiatAndRailCode): CopRail => (code === 'cop-bre-b' ? 'bre-b' : 'ach');
 
-// ---- Montos en el formato viejo (number) ----
-/** Mural exige como máximo 2 decimales en `tokenAmount`. */
+// ---- Amounts in the old format (number) ----
+/** Mural allows at most 2 decimals in `tokenAmount`. */
 export function toMuralTokenAmount(usdc: string): MuralTokenAmount {
   const twoDecimals = fromScaled(toScaled(usdc, 2, 'reject'), 2);
   return { tokenAmount: decimalStringToNumber(twoDecimals), tokenSymbol: 'USDC' };
 }
 export const fromMuralTokenAmount = (a: MuralTokenAmount) => numberToDecimalString(a.tokenAmount);
 
-// ---- Cotización ----
+// ---- Quote ----
 export function quoteFromMural(r: MuralTokenFeeResult, amountUsdc: string, expiresAt: number | null): Quote {
   const rail = railFromMural(r.fiatAndRailCode);
   if (r.type === 'error') {
@@ -78,7 +79,7 @@ export function quoteFromMural(r: MuralTokenFeeResult, amountUsdc: string, expir
   };
 }
 
-// ---- Cuenta ----
+// ---- Account ----
 export function accountFromMural(a: MuralAccount, blockchain: MuralBlockchain) {
   if (a.status !== 'ACTIVE' || !a.accountDetails) {
     throw new ProviderRequestError(`Provider account ${a.id} is not active yet (${a.status})`);
@@ -94,12 +95,12 @@ export function accountFromMural(a: MuralAccount, blockchain: MuralBlockchain) {
   return { id: a.id, walletAddress: a.accountDetails.walletDetails.walletAddress, balanceUsdc };
 }
 
-// ---- Crear payout ----
+// ---- Create payout ----
 
 /**
- * Mural exige `physicalAddress` en todo destinatario individual (también en Bre-B), pero la app
- * no la pide para Bre-B. Se envía esta dirección genérica en Colombia.
- * UNVERIFIED: si Mural valida o rechaza esta dirección en payouts Bre-B. Preguntar al tener sandbox.
+ * Mural requires `physicalAddress` on every individual recipient (Bre-B too), but the app
+ * does not ask for it for Bre-B. This generic address in Colombia is sent instead.
+ * UNVERIFIED: whether Mural validates or rejects this address in Bre-B payouts. Ask once there is a sandbox.
  */
 export const DEFAULT_RECIPIENT_ADDRESS = {
   address1: 'Not provided (Bre-B payout)',
@@ -171,7 +172,7 @@ export function payoutInputToMural(input: CreatePayoutInput, blockchain: MuralBl
   };
 }
 
-// ---- Respuesta de payout ----
+// ---- Payout response ----
 const REQUEST_STATUS: Record<MuralPayoutRequest['statusV2']['type'], PayoutRequestStatus> = {
   awaitingExecution: 'awaiting_execution',
   pending: 'pending',
@@ -225,7 +226,7 @@ export function payoutRequestFromMural(p: MuralPayoutRequest): PayoutRequest {
   };
 }
 
-// ---- Errores ----
+// ---- Errors ----
 const num = (v: unknown) => (typeof v === 'number' ? numberToDecimalString(v) : String(v ?? ''));
 
 export function errorFromMural(e: unknown): unknown {
@@ -259,6 +260,8 @@ export function errorFromMural(e: unknown): unknown {
       return new InvalidPayoutStateError(message, e);
   }
   if (e.httpStatus === 404) return new PayoutNotFoundError(message, e);
+  // No answer about the operation itself: it may have happened.
+  if (e.httpStatus >= 500 || e.httpStatus === 408 || e.httpStatus === 429) return new ProviderUnavailableError(`${name}: ${message}`, e);
   return new ProviderRequestError(`${name}: ${message}`, e);
 }
 

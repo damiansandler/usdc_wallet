@@ -21,7 +21,8 @@ user couldn't be confirmed. The app never advances money
 - **Settlement not sent yet** (Coinflow still processing, or its sandbox reserve has no test USDC):
   nothing to do in the app. When it arrives, the next query forwards it and the purchase becomes
   `deposited`.
-- **Settlement arrived with a different amount or hash:** the app won't forward (by design). Check
+- **Settlement arrived with a different amount or hash:** the app won't forward (by design); the API
+  returns `held: true` and the `notice` in the database starts with `Mismatch`. Check
   with Coinflow; if the amount is right and only the hash differs, record the decision before
   forwarding by hand.
 - **Forward sent but not confirmed:** follow [send-stuck-in-pending](send-stuck-in-pending.md). It is

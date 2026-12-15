@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { acceptAmount, activeCodeBox, sanitizeAmount, sanitizeCode } from '@/lib/ui/amount';
 
-// Spec 006: el monto se escribe con el teclado del dispositivo; lo que llegue se limpia sin cambiar su valor.
+// Spec 006: the amount is typed with the device keyboard; whatever comes in is cleaned without changing its value.
 describe('sanitizeAmount', () => {
   it('treats a comma as the decimal separator (Spanish keyboards)', () => {
     expect(sanitizeAmount('12,50')).toBe('12.50');

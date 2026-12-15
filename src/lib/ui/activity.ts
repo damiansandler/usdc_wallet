@@ -1,10 +1,10 @@
 /**
- * Lógica de presentación de la Actividad (spec 006): estados en palabras simples, filtros,
- * agrupado por día y qué movimientos tienen comprobante PDF. Sin React, para poder probarla.
+ * Presentation logic for Activity (spec 006): statuses in plain words, filters,
+ * grouping by day and which transactions have a PDF receipt. No React, so it can be tested.
  */
 import { formatCop } from '@/lib/format';
 
-/** Un movimiento tal como lo devuelve `GET /api/activity` (contrato en src/server/activity.ts). */
+/** A transaction as `GET /api/activity` returns it (contract in src/server/activity.ts). */
 export type ActivityItem = {
   id: string;
   type: 'deposit' | 'transfer';
@@ -14,7 +14,7 @@ export type ActivityItem = {
   title?: string;
   txHash: string | null;
   createdAt: number;
-  /** Retiros: lo que recibió el destinatario y la tasa (`approx` si es la cotización). */
+  /** Withdrawals: what the recipient received and the rate (`approx` if it is the quote). */
   received?: { amount: string; unit: 'COP' | 'MXN'; approx: boolean; rate: string | null };
 };
 
@@ -24,17 +24,17 @@ const STATUS: Record<ActivityItem['status'], { label: string; tone: StatusTone }
   pending: { label: 'Pending', tone: 'pending' },
   processing: { label: 'Processing', tone: 'pending' },
   confirmed: { label: 'Completed', tone: 'done' },
-  // El proveedor simulado no confirma la entrega: el valor de la API se mantiene, la pantalla dice "Sent"
-  // (decir "Completed" afirmaría que los pesos llegaron, y eso no se sabe).
+  // The simulated provider doesn't confirm delivery: the API value is kept, the screen says "Sent"
+  // (saying "Completed" would claim the pesos arrived, and that isn't known).
   sent_sandbox: { label: 'Sent', tone: 'done' },
-  // Una sola palabra para "terminado y confirmado" en todos los flujos (antes México decía "Delivered").
+  // A single word for "finished and confirmed" in all flows (before, Mexico said "Delivered").
   delivered: { label: 'Completed', tone: 'done' },
   failed: { label: 'Failed', tone: 'danger' },
 };
 
 /**
- * Estado para mostrar. Si la operación sigue en curso pero el servidor la marcó demorada o en revisión
- * (lo agrega a la descripción: " · delayed", " · in review"), se usa el patrón "demorado" (spec 006, regla 8).
+ * Status for display. If the operation is still in progress but the server marked it delayed or under review
+ * (it appends this to the description: " · delayed", " · in review"), the "delayed" pattern is used (spec 006, rule 8).
  */
 export function activityStatus(status: ActivityItem['status'], description = ''): { label: string; tone: StatusTone } {
   if (status === 'pending' || status === 'processing') {
@@ -45,19 +45,19 @@ export function activityStatus(status: ActivityItem['status'], description = '')
 }
 
 /**
- * Si algo falló, qué pasó con la plata (criterio 7). Solo lo que se sabe con certeza; si no, nada:
- * - Envío de USDC (`tr_`): queda failed solo si revirtió o si el contrato confirma que la autorización
- *   no se usó → no salió plata.
- * - Salida sin transacción en la red (tarjeta rechazada, retiro sin depósito) → no salió plata.
- * - Entrada fallida sin transacción (y sin reembolso ni contracargo) → no entró USDC.
- * Una salida con hash no prueba nada: el servidor guarda el hash aunque el depósito haya revertido
- * (retiros, retiros a México, compras con tarjeta no cobradas), así que ahí no se afirma nada.
+ * If something failed, what happened to the money (criterion 7). Only what is known for certain; otherwise nothing:
+ * - USDC send (`tr_`): becomes failed only if it reverted or the contract confirms the authorization
+ *   wasn't used → no money left.
+ * - Outflow with no on-chain transaction (declined card, withdrawal without a deposit) → no money left.
+ * - Failed inflow with no transaction (and no refund or chargeback) → no USDC came in.
+ * An outflow with a hash proves nothing: the server stores the hash even if the deposit reverted
+ * (withdrawals, withdrawals to Mexico, uncharged card purchases), so nothing is asserted there.
  */
 export function moneyNote(item: ActivityItem): { moved: false; text: string } | null {
   if (item.status !== 'failed') return null;
   if (item.type === 'deposit') {
-    // Una compra reembolsada o con contracargo pudo tener el reenvío ya transmitido (sin hash confirmado
-    // todavía): no hay certeza. Una compra `failed` sin esas notas falló antes de pagarse: nunca hubo reenvío.
+    // A refunded or charged-back purchase may have had its forward already broadcast (no confirmed hash
+    // yet): there is no certainty. A `failed` purchase without those notes failed before being paid: there was never a forward.
     if (item.txHash || /· (refunded|charged back)\b/.test(item.description)) return null;
     return { moved: false, text: 'No USDC was added to your wallet.' };
   }
@@ -65,14 +65,14 @@ export function moneyNote(item: ActivityItem): { moved: false; text: string } | 
   return null;
 }
 
-/** Referencia corta: el id de la operación sin su prefijo (`card_refund_…`, `buy_…`), 8 caracteres. */
+/** Short reference: the operation id without its prefix (`card_refund_…`, `buy_…`), 8 characters. */
 export function shortReference(id: string) {
   return (id.split('_').pop() ?? id).slice(0, 8).toUpperCase();
 }
 
 /**
- * Título de un movimiento como en el lienzo ("Added with card", "Sent to bank · Colombia", "Sent USDC").
- * Si la API trae su propio título (ej. "Card purchase"), manda ese.
+ * Title of a transaction as on the canvas ("Added with card", "Sent to bank · Colombia", "Sent USDC").
+ * If the API brings its own title (e.g. "Card purchase"), that one wins.
  */
 export function activityTitle(item: ActivityItem): string {
   if (item.title) return item.title;
@@ -85,7 +85,7 @@ export function activityTitle(item: ActivityItem): string {
   return item.type === 'deposit' ? 'Money in' : 'Money out';
 }
 
-// Comienzos de descripción que repiten lo que ya dice el título de la fila (y con qué reemplazarlos).
+// Description beginnings that repeat what the row's title already says (and what to replace them with).
 const REPEATS_TITLE: [RegExp, string][] = [
   [/^Withdrawal · Mexico(?: · )?/, ''],
   [/^Bought with card(?: · )?/, ''],
@@ -95,8 +95,8 @@ const REPEATS_TITLE: [RegExp, string][] = [
 ];
 
 /**
- * Subtítulo de una fila de actividad: solo lo que el título no dice, y la hora. Antes se leía
- * "Withdrawal to Mexico / Withdrawal · Mexico · card •••• 5119 · 2m ago" y la línea se cortaba.
+ * Subtitle of an activity row: only what the title doesn't say, and the time. It used to read
+ * "Withdrawal to Mexico / Withdrawal · Mexico · card •••• 5119 · 2m ago" and the line got cut.
  */
 export function activitySubtitle(item: ActivityItem, when: string): string {
   let d = item.description.trim();
@@ -120,7 +120,7 @@ export function filterActivity(items: ActivityItem[], filter: ActivityFilter) {
 
 const dayKey = (d: Date) => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
 
-/** Agrupa por día local, manteniendo el orden que trae la API (más nuevo primero). */
+/** Groups by local day, keeping the order the API brings (newest first). */
 export function groupByDay(items: ActivityItem[], now = new Date()) {
   const today = dayKey(now);
   const yesterday = dayKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1));
@@ -142,8 +142,8 @@ export function groupByDay(items: ActivityItem[], now = new Date()) {
 const DONE = new Set<ActivityItem['status']>(['confirmed', 'sent_sandbox', 'delivered']);
 
 /**
- * Comprobante PDF del movimiento, si la API lo tiene: compras depositadas, envíos de USDC hechos por
- * el usuario, envíos a Colombia y retiros a México completados (las rutas devuelven 409 antes de eso).
+ * PDF receipt of the transaction, if the API has one: deposited purchases, USDC sends made by
+ * the user, sends to Colombia and completed withdrawals to Mexico (the routes return 409 before that).
  */
 export function receiptFor(item: ActivityItem): { url: string; filename: string } | null {
   if (!DONE.has(item.status)) return null;
@@ -151,14 +151,14 @@ export function receiptFor(item: ActivityItem): { url: string; filename: string 
   const id = rest.join('_');
   const short = id.slice(0, 8);
   if (prefix === 'buy' && item.type === 'deposit') return { url: `/api/purchases/${id}/receipt`, filename: `purchase-receipt-${short}.pdf` };
-  // Del lado del admin, `wd_` con tipo deposit es el depósito a la tesorería de otro usuario: sin comprobante.
+  // On the admin side, `wd_` with type deposit is another user's deposit to the treasury: no receipt.
   if (prefix === 'wd' && item.type === 'transfer') return { url: `/api/withdrawals/${id}/receipt`, filename: `transfer-receipt-${short}.pdf` };
   if (prefix === 'tr' && item.type === 'transfer') return { url: `/api/transfers/${id}/receipt`, filename: `usdc-receipt-${short}.pdf` };
   if (prefix === 'mx' && item.type === 'transfer') return { url: `/api/mx-withdrawals/${id}/receipt`, filename: `withdrawal-receipt-${short}.pdf` };
   return null;
 }
 
-/** Pesos recibidos y tasa listos para mostrar: "≈" mientras es una estimación, "=" cuando es el valor final. */
+/** Pesos received and rate ready to show: "≈" while it is an estimate, "=" once it is the final value. */
 export function receivedView(r: NonNullable<ActivityItem['received']>): { amount: string; unit: string; rate: string | null } {
   const sign = r.approx ? '≈' : '=';
   return {
@@ -169,8 +169,8 @@ export function receivedView(r: NonNullable<ActivityItem['received']>): { amount
 }
 
 /**
- * Pasos terminados con los mismos nombres que mostró el flujo (null: se usan los genéricos).
- * Colombia sin entrega confirmada (`sent_sandbox`) dice "Sent via Bre-B": "Delivered" afirmaría algo que no se sabe.
+ * Finished steps with the same names the flow showed (null: the generic ones are used).
+ * Colombia without confirmed delivery (`sent_sandbox`) says "Sent via Bre-B": "Delivered" would claim something unknown.
  */
 export function finishedSteps(id: string, status?: ActivityItem['status']): string[] | null {
   const prefix = id.split('_')[0];

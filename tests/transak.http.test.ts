@@ -1,6 +1,6 @@
 /**
- * Envoltorio HTTP de Transak y proveedor real con `fetch` simulado (sin red): reintentos, token,
- * errores sin detalle de Transak y registro sin cuerpos.
+ * Transak HTTP wrapper and real provider with a mocked `fetch` (no network): retries, token,
+ * errors without Transak detail and logging without bodies.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 

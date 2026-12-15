@@ -2,7 +2,7 @@ import { fmt, quoteWithdrawal } from '@/server/mx-withdrawals/flow';
 import { mxWithdrawalDeps } from '@/server/mx-withdrawals/deps';
 import { handleError, quoteToPublic, requireMxUser } from '@/server/mx-withdrawals/http';
 
-/** Valida un monto y lo cotiza con Transak. Query: ?amountUsdc=20 */
+/** Validates an amount and quotes it with Transak. Query: ?amountUsdc=20 */
 export async function GET(request: Request) {
   try {
     const user = await requireMxUser(request);

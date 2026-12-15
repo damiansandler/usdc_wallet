@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Backup lógico de la base de Railway antes de una migración (spec 005, fase 0).
-# Lo corre el PM en su Mac:   bash scripts/db-backup.sh pre008
-# La URL de la base es una credencial: se pide oculta, vive solo en la memoria de este proceso y
-# nunca se escribe en archivos, en el historial ni en la salida.
+# Logical backup of the Railway database before a migration (spec 005, phase 0).
+# The PM runs it on their Mac:   bash scripts/db-backup.sh pre008
+# The database URL is a credential: it is prompted for with no echo, lives only in this process's memory and
+# is never written to files, shell history or output.
 #
-# Solo para tests (el PM no los necesita): BACKUP_DIR (carpeta destino), ALLOW_LOCAL_DB=1 (acepta
-# una base local), PG_BIN_FALLBACK (dónde buscar las herramientas si no están en el PATH).
-# Si la entrada no es una terminal, la URL se lee de stdin.
+# Tests only (the PM doesn't need them): BACKUP_DIR (destination folder), ALLOW_LOCAL_DB=1 (accepts
+# a local database), PG_BIN_FALLBACK (where to look for the tools if they are not on the PATH).
+# If stdin is not a terminal, the URL is read from stdin.
 set -euo pipefail
 
 LABEL="${1:-manual}"
@@ -17,7 +17,7 @@ fail() { echo "ERROR: $*" >&2; exit 1; }
 
 if [[ ! "$LABEL" =~ ^[A-Za-z0-9_-]+$ ]]; then fail "the label may only contain letters, numbers, - and _"; fi
 
-# 1. Herramientas: si faltan en el PATH se buscan en la instalación de Homebrew.
+# 1. Tools: if they are missing from the PATH, look in the Homebrew install.
 for tool in pg_dump psql; do
   if ! command -v "$tool" >/dev/null 2>&1; then
     if [[ -x "$PG_BIN_FALLBACK/$tool" ]]; then
@@ -28,7 +28,7 @@ for tool in pg_dump psql; do
   fi
 done
 
-# 2. URL, oculta. Nunca se imprime.
+# 2. URL, hidden. Never printed.
 DB_URL=""
 if [[ -t 0 ]]; then
   printf 'Paste the Railway database URL (it will not be shown), then press Enter: ' >&2
@@ -40,19 +40,19 @@ fi
 [[ -n "$DB_URL" ]] || fail "no database URL was given"
 [[ "$DB_URL" =~ ^postgres(ql)?:// ]] || fail "the URL must start with postgres:// or postgresql://"
 LOCAL_MSG="that URL points to this Mac, not to Railway"
-# Primer filtro por texto (sin conectar); el definitivo es preguntarle al servidor (paso 3).
+# First filter by text (no connection); the definitive check is asking the server (step 3).
 url_lower="$(printf '%s' "$DB_URL" | tr '[:upper:]' '[:lower:]')"
 if [[ "$url_lower" =~ ^postgres(ql)?:///|[@/](localhost|127\.[0-9.]+|0\.0\.0\.0|\[::1\])([:/?]|$)|host=/ ]]; then
   [[ "${ALLOW_LOCAL_DB:-}" == "1" ]] || fail "$LOCAL_MSG"
 fi
 
-# 3. Versiones: pg_dump no puede ser más viejo que el servidor.
+# 3. Versions: pg_dump cannot be older than the server.
 server_info="$(psql "$DB_URL" -XAt -F '|' -v ON_ERROR_STOP=1 \
   -c "SELECT current_setting('server_version_num'), coalesce(host(inet_server_addr()), 'socket')" 2>/dev/null)" \
   || fail "could not connect to the database (check the URL and that the public proxy is on)"
 server_num="${server_info%%|*}"
 server_addr="${server_info#*|}"
-# El servidor dice por dónde lo conectamos: socket local o loopback = esta Mac, se escriba como se escriba la URL.
+# The server tells us how we are connected: local socket or loopback = this Mac, however the URL is written.
 if [[ "$server_addr" == "socket" || "$server_addr" =~ ^127\. || "$server_addr" == "::1" ]]; then
   [[ "${ALLOW_LOCAL_DB:-}" == "1" ]] || fail "$LOCAL_MSG"
 fi
@@ -60,7 +60,7 @@ server_major=$((server_num / 10000))
 dump_major="$(pg_dump --version | sed -E 's/^[^0-9]*([0-9]+).*/\1/')"
 (( dump_major >= server_major )) || fail "pg_dump $dump_major is older than the server ($server_major): brew install postgresql@$server_major"
 
-# 4. Carpeta privada y archivos solo para el usuario.
+# 4. Private folder, files readable only by the user.
 umask 077
 mkdir -p "$BACKUP_DIR"
 chmod 700 "$BACKUP_DIR"
@@ -74,7 +74,7 @@ fi
 [[ -s "$OUT" ]] || { rm -f "$OUT"; fail "the dump file is empty"; }
 chmod 600 "$OUT"
 
-# 6. Conteo de filas por tabla, justo después del dump (para comparar al restaurar).
+# 6. Row count per table, right after the dump (to compare on restore).
 COUNT_SQL="SELECT table_name || '|' || (xpath('/row/c/text()', query_to_xml(format('SELECT count(*) AS c FROM %I.%I', table_schema, table_name), false, true, '')))[1]::text
 FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE' ORDER BY table_name"
 if ! psql "$DB_URL" -XAt -v ON_ERROR_STOP=1 -c "$COUNT_SQL" >"$OUT.counts"; then

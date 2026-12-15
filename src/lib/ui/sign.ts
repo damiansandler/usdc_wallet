@@ -1,7 +1,7 @@
 /**
- * Textos de la ventana de firma de Privy (probados en tests/ui.card-polish.test.ts).
- * Es el momento en que la plata se compromete: dice en palabras cuánto, a quién y por qué medio, y el botón
- * nombra el monto. Los datos técnicos que Privy muestra debajo no se pueden ocultar sin sacar su ventana.
+ * Texts of Privy's signing window (tested in tests/ui.card-polish.test.ts).
+ * It is the moment the money is committed: it says in words how much, to whom and by what means, and the button
+ * names the amount. The technical data Privy shows below can't be hidden without removing its window.
  */
 import { formatMoney } from '@/components/card/types';
 

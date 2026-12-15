@@ -9,15 +9,17 @@ import { Pill } from '../ui/button';
 import { DepositIcon, PlusIcon, ReceiveIcon, RefreshIcon, SendIcon, ShieldIcon } from '../ui/icons';
 
 /**
- * Saldo de la Home (dirección B): bloque azul con el saldo grande y las cuatro acciones.
- * Celular: ocupa la banda azul de arriba. Escritorio: tarjeta azul con el saldo a la izquierda
- * y las acciones a la derecha (estructura de producción).
+ * Home balance (direction B): blue block with the large balance and the four actions.
+ * Mobile: takes the blue band at the top. Desktop: blue card with the balance on the left
+ * and the actions on the right (production structure).
  */
 export function BalanceCard(props: {
   balance: string | null;
   error: string | null;
   syncing: boolean;
   isAdmin: boolean;
+  /** The account's role couldn't be read yet (it's retried on its own). */
+  accountError: boolean;
   canTransact: boolean;
   onSync: () => void;
   onDeposit: () => void;
@@ -25,8 +27,8 @@ export function BalanceCard(props: {
   onWithdraw: () => void;
   onReceive: () => void;
 }) {
-  // Delight: cuando entra plata (faucet, Add money, USDC recibido), el saldo sube del valor anterior al nuevo
-  // y aparece un momento "+$X received". Solo al subir: un envío propio ya tuvo su pantalla de éxito.
+  // Delight: when money comes in (faucet, Add money, USDC received), the balance counts up from the old value to the new
+  // and a "+$X received" moment appears. Only on increase: the user's own send already had its success screen.
   const [prev, setPrev] = useState(props.balance);
   const [arrival, setArrival] = useState<{ from: string; delta: string; key: number } | null>(null);
   if (props.balance !== prev) {
@@ -43,24 +45,28 @@ export function BalanceCard(props: {
   }, [arrival]);
   const shown = props.balance !== null && arrival ? tweenBalance(arrival.from, props.balance, rolling) : props.balance;
   const parts = shown === null ? null : balanceParts(shown);
-  const blocked = 'The treasury account cannot add money or send';
+  const blocked = props.isAdmin
+    ? 'The treasury account cannot add money or send'
+    : props.accountError
+      ? "We couldn't load your account. Trying again…"
+      : 'Loading your account…';
   return (
     <section
       aria-label="Balance"
       className="relative overflow-clip bg-hero text-white lg:rounded-[28px] lg:shadow-lift"
     >
       {/*
-        overflow-clip (no hidden): los anillos se salen del bloque y, con hidden, el navegador podía desplazar
-        el bloque por dentro al abrir un flujo; el saldo quedaba cortado ("…19.07"). clip no se desplaza nunca.
+        overflow-clip (not hidden): the rings spill out of the block and, with hidden, the browser could scroll
+        the block internally when a flow opened; the balance ended up cut off ("…19.07"). clip never scrolls.
       */}
       <Rings />
-      {/* Celular: saldo centrado (como el lienzo). Escritorio: saldo a la izquierda y acciones a la derecha. */}
-      {/* Tablet: el contenido del azul en una columna de 600 px (si no, las acciones quedaban muy separadas). */}
+      {/* Mobile: centered balance (as on the canvas). Desktop: balance on the left and actions on the right. */}
+      {/* Tablet: the blue's content in a 600 px column (otherwise the actions ended up too far apart). */}
       <div className="relative mx-auto flex w-full flex-col items-center gap-8 px-5 pb-8 pt-6 md:max-w-[600px] lg:max-w-none lg:flex-row lg:items-center lg:justify-between lg:gap-10 lg:px-9 lg:py-9">
         <div className="flex min-w-0 flex-col items-center lg:items-start">
           <div className="flex items-center gap-1">
             <span className="text-sm font-medium text-white/85 lg:text-copy">Total balance</span>
-            {/* El círculo se ve de 26 px; el área que se toca mide 44 px. */}
+            {/* The circle looks 26 px; the tappable area is 44 px. */}
             <button type="button" aria-label="Refresh balance" title="Refresh balance" onClick={props.onSync} disabled={props.syncing} className="-my-2.5 flex h-11 w-11 items-center justify-center disabled:opacity-60">
               <span className="flex h-[26px] w-[26px] items-center justify-center rounded-full bg-white/15 transition-colors hover:bg-white/20">
                 <RefreshIcon className={`w-3.5 h-3.5 ${props.syncing ? 'animate-spin' : ''}`} strokeWidth={2.4} />
@@ -75,7 +81,7 @@ export function BalanceCard(props: {
               </Link>
             )}
           </div>
-          {/* El "$" va del mismo tamaño y en la misma línea que los números (estaba más chico y desalineado). */}
+          {/* The "$" is the same size and on the same line as the digits (it was smaller and misaligned). */}
           <p className="mt-2 flex items-baseline text-amount-lg font-semibold leading-none tracking-[-0.045em] tabular-nums lg:text-amount-lg lg:tracking-[-0.05em]" aria-live="polite" aria-busy={rolling < 1}>
             {parts ? (
               <>
@@ -109,9 +115,9 @@ export function BalanceCard(props: {
           <Action label="Send" onClick={props.onSend} disabled={!props.canTransact} title={props.canTransact ? 'Send to a bank account or USDC' : blocked}>
             <SendIcon className="w-5 h-5" strokeWidth={2} />
           </Action>
-          {/* Retirar es solo para usuarios: la tesorería (admin) no lo ve. */}
+          {/* Withdrawing is for users only: the treasury (admin) doesn't see it. */}
           {!props.isAdmin && (
-            <Action label="Withdraw" onClick={props.onWithdraw} disabled={!props.canTransact} title="Withdraw to your own card">
+            <Action label="Withdraw" onClick={props.onWithdraw} disabled={!props.canTransact} title={props.canTransact ? 'Withdraw to your own card' : blocked}>
               <DepositIcon className="w-5 h-5" strokeWidth={2} />
             </Action>
           )}
@@ -139,7 +145,7 @@ function Action({ label, onClick, disabled, title, primary, children }: { label:
   );
 }
 
-/** Anillos finos de fondo: el único adorno del bloque azul. */
+/** Thin background rings: the only decoration of the blue block. */
 function Rings() {
   return (
     <svg aria-hidden className="pointer-events-none absolute -right-40 -top-56 lg:-right-24 lg:-top-64" width="620" height="620" viewBox="0 0 620 620" fill="none">

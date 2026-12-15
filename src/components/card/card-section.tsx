@@ -20,9 +20,9 @@ import { expiryLabel, formatMoney, type CardPayment, type CardState, type Secure
 const REVEAL_SECONDS = 60;
 
 /**
- * Card (spec 004, rediseño 006): una sola pantalla. Sin tarjeta, el alta; con tarjeta: la tarjeta con
- * Details / Freeze / PIN, el saldo para gastar, nombre, titular, dirección de facturación, billeteras,
- * movimientos y "Make a test purchase". Sin tabla "Your cards" ni panel lateral.
+ * Card (spec 004, redesign 006): a single screen. Without a card, sign-up; with a card: the card with
+ * Details / Freeze / PIN, spendable balance, name, cardholder, billing address, wallets,
+ * transactions and "Make a test purchase". No "Your cards" table or side panel.
  */
 export function CardSection({ onMovement }: { onMovement: () => void }) {
   const api = useApi();
@@ -43,7 +43,7 @@ export function CardSection({ onMovement }: { onMovement: () => void }) {
   }, [api]);
 
   useEffect(() => {
-    // Carga inicial: el estado llega de la API (efecto externo, no estado derivado).
+    // Initial load: the state comes from the API (external effect, not derived state).
     // eslint-disable-next-line react-hooks/set-state-in-effect
     void load();
   }, [load]);
@@ -112,12 +112,12 @@ function CardScreen({
   const api = useApi();
   const card = state.card!;
   const [details, setDetails] = useState<SecureDetails | null>(null);
-  // Hora límite (no un contador): aunque el navegador atrase los timers en segundo plano, se tapan a tiempo.
+  // Deadline (not a counter): even if the browser delays timers in the background, they get hidden on time.
   const [until, setUntil] = useState(0);
   const [now, setNow] = useState(() => Date.now());
   const left = secondsLeft(until, now);
   const [busy, setBusy] = useState<string | null>(null);
-  // Error propio de Details: la recarga de la tarjeta limpia el error general y este se perdía sin verse.
+  // Details' own error: reloading the card clears the general error and this one was lost before being seen.
   const [revealError, setRevealError] = useState<string | null>(null);
   const [address, setAddress] = useState<string | null | undefined>(undefined);
   const [editing, setEditing] = useState(false);
@@ -129,7 +129,7 @@ function CardScreen({
     return () => clearInterval(t);
   }, [details]);
   useEffect(() => {
-    // Se tapan solos al llegar a cero.
+    // They hide themselves on reaching zero.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     if (details && left === 0) setDetails(null);
   }, [left, details]);
@@ -151,7 +151,7 @@ function CardScreen({
     setRevealError(null);
     try {
       const { url } = await api<{ url: string }>('/api/card/details-token', { method: 'POST' });
-      // El navegador pide los datos directo a Immersve (enlace de un solo uso): nuestro servidor nunca los ve.
+      // The browser requests the data directly from Immersve (single-use link): our server never sees it.
       const res = await fetch(url, { cache: 'no-store' });
       if (!res.ok) throw new Error(`issuer ${res.status}`);
       const d = (await res.json()) as { pan: string; expiry: string; cvv2: string; embossedName?: string };
@@ -159,7 +159,7 @@ function CardScreen({
       setNow(Date.now());
       setUntil(Date.now() + REVEAL_SECONDS * 1000);
     } catch (e) {
-      // Ver los datos no mueve plata: alcanza con decir qué pasó y que se puede volver a intentar.
+      // Viewing the details doesn't move money: it's enough to say what happened and that it can be retried.
       setRevealError(revealErrorText(e instanceof ApiError ? e.message : null));
     } finally {
       setBusy(null);
@@ -194,17 +194,17 @@ function CardScreen({
   };
 
   return (
-    // Pedido del PM (referencia ether.fi): sin el bloque azul detrás. La tarjeta es el único azul de la pantalla;
-    // las acciones son botones con borde y los ajustes, filas. Una sola columna centrada, también en el escritorio
-    // (en dos columnas los bloques quedaban desparejos).
+    // PM's request (ether.fi reference): no blue block behind. The card is the only blue on the screen;
+    // actions are bordered buttons and settings are rows. A single centered column, on desktop too
+    // (in two columns the blocks ended up uneven).
     <div className="mx-auto flex w-full max-w-[520px] flex-col gap-5">
-      {/* "VIRTUAL" ya está en la tarjeta: en el encabezado quedaba repetido (pedido del PM). */}
+      {/* "VIRTUAL" is already on the card: it was repeated in the header (PM's request). */}
       <header>
         <h1 className="text-heading font-semibold tracking-[-0.03em] text-ink">Card</h1>
       </header>
 
       <section className="flex flex-col items-center gap-4">
-        {/* Pedido del PM: la tarjeta mantiene la proporción de una tarjeta real (centrada); el botón y los bloques de abajo ocupan todo el ancho, alineados entre sí. */}
+        {/* PM's request: the card keeps a real card's proportions (centered); the button and the blocks below span the full width, aligned with each other. */}
         <CardArt card={card} details={details} size="xl" />
         <Button variant="outline" size="md" className="w-full" busy={busy === 'reveal'} disabled={busy !== null && busy !== 'reveal'} onClick={details ? () => setDetails(null) : reveal}>
           {busy !== 'reveal' && <EyeIcon className="w-[18px] h-[18px]" />}
@@ -215,8 +215,8 @@ function CardScreen({
             <CardDetailsList details={details} />
           </div>
         )}
-        {/* Junto al botón: si Show card details falla, el aviso aparece acá y no lejos de lo que se tocó. */}
-        {/* Solo con algo para decir (en reposo el botón ya lo dice): así no queda un hueco. */}
+        {/* Next to the button: if Show card details fails, the notice appears here and not far from what was tapped. */}
+        {/* Only when there is something to say (at rest the button already says it): so no gap is left. */}
         {hint.text && (
           <p className={`flex items-center justify-center gap-1.5 text-center text-meta ${hint.error ? 'font-semibold text-danger' : card.frozen && !details ? 'font-semibold text-frozen' : 'text-muted'}`} role={hint.error ? 'alert' : 'status'}>
             {hint.error && <AlertIcon className="w-4 h-4 shrink-0" strokeWidth={2.2} />}
@@ -243,7 +243,7 @@ function CardScreen({
       <div className="flex flex-col gap-5">
         {error && <ErrorBox text={error} />}
 
-        {/* Billeteras: todavía no hay; el botón queda como en la referencia, deshabilitado y con "Soon". */}
+        {/* Wallets: none yet; the button stays as in the reference, disabled and with "Soon". */}
         <Button variant="outline" size="md" disabled className="w-full">
           <WalletIcon className="w-[18px] h-[18px]" />
           Add to Apple or Google Wallet
@@ -258,7 +258,7 @@ function CardScreen({
           <div className="flex min-h-14 flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2">
             <dt className="text-copy text-muted">Card name</dt>
             {editing ? (
-              // El campo en su propia línea y los botones debajo: en el celular, todo en una fila lo dejaba sin ancho.
+              // The field on its own line and the buttons below: on mobile, everything in one row left it without width.
               <dd className="flex basis-full flex-col gap-2 pb-1">
                 <input
                   aria-label="Card name"
@@ -306,7 +306,7 @@ function CardScreen({
               </dd>
             )}
           </div>
-          {/* El nombre inventado del emisor de prueba no le dice nada al usuario: sin titular real, no hay fila. */}
+          {/* The test issuer's invented name means nothing to the user: with no real holder, no row. */}
           {!isPlaceholderHolder(card.holderName) && (
             <div className="flex min-h-14 items-center justify-between gap-4">
               <dt className="text-copy text-muted">Cardholder</dt>
@@ -361,7 +361,7 @@ function CardScreen({
   );
 }
 
-/** Interruptor (Freeze card): se ve de 48×28 y el área que se toca mide 44 px de alto. */
+/** Switch (Freeze card): looks 48×28 and the tappable area is 44 px tall. */
 function Switch({ label, on, busy, disabled, onToggle }: { label: string; on: boolean; busy: boolean; disabled: boolean; onToggle: () => void }) {
   return (
     <button type="button" role="switch" aria-checked={on} aria-label={label} aria-busy={busy} disabled={disabled} onClick={onToggle} className="flex h-11 w-14 items-center justify-end disabled:cursor-not-allowed">
@@ -412,7 +412,7 @@ function CardTransactions({
     }
   };
   return (
-    // Celular: sin caja, como la actividad; escritorio: en su tarjeta blanca.
+    // Mobile: no box, like the activity list; desktop: in its white card.
     <section id="card-transactions" className="pt-2 lg:rounded-3xl lg:border lg:border-line lg:bg-white lg:px-6 lg:pb-3 lg:pt-4">
       <div className="flex items-center justify-between gap-3">
         <h2 className="text-lg font-semibold tracking-[-0.02em] text-ink">Card transactions</h2>
@@ -437,7 +437,7 @@ function CardTransactions({
               <span className="flex min-w-0 flex-1 flex-col">
                 <span className="truncate text-copy font-semibold text-ink">{p.merchant}</span>
                 <span className="truncate text-meta text-muted">
-                  {/* El estado primero: si la línea no entra, se corta la fecha y no el estado. */}
+                  {/* Status first: if the line doesn't fit, the date gets cut, not the status. */}
                   <span className={bad ? 'font-semibold text-danger' : refunded ? '' : 'font-semibold text-positive'}>{status}</span>
                   {p.declineReason ? ` · ${p.declineReason}` : ''} · {new Date(p.createdAt).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}
                 </span>
@@ -459,8 +459,8 @@ function CardTransactions({
 }
 
 /**
- * Compra de prueba: el usuario firma y el USDC sale de su wallet solo si el emisor aprueba (ADR 0013).
- * La revisión muestra lo que preparó el servidor (lo que se firma), no lo que se escribió.
+ * Test purchase: the user signs and the USDC leaves their wallet only if the issuer approves (ADR 0013).
+ * The review shows what the server prepared (what gets signed), not what was typed.
  */
 function TestPurchase({ card, available, onDone, onClose }: { card: NonNullable<CardState['card']>; available: string | null; onDone: () => Promise<void>; onClose: () => void }) {
   const api = useApi();
@@ -470,10 +470,10 @@ function TestPurchase({ card, available, onDone, onClose }: { card: NonNullable<
   const [confirm, setConfirm] = useState<{ payment: CardPayment; typedData: TypedData } | null>(null);
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null);
-  // Compra aprobada: se muestra con el comprobante en forma de ticket, como los demás movimientos.
+  // Approved purchase: shown with the receipt as a ticket, like the other transactions.
   const [approved, setApproved] = useState<CardPayment | null>(null);
   const [key, setKey] = useState(() => crypto.randomUUID());
-  // Ya firmó: ahora se espera a la red de la tarjeta (antes, a la ventana de firma).
+  // Already signed: now waiting for the card network (before, for the signing window).
   const [signed, setSigned] = useState(false);
   const amountOk = /^\d+(\.\d{1,2})?$/.test(amount) && Number(amount) > 0;
 
@@ -484,7 +484,7 @@ function TestPurchase({ card, available, onDone, onClose }: { card: NonNullable<
       const r = await api<{ payment: CardPayment; typedData: TypedData }>('/api/card/payments', { method: 'POST', body: JSON.stringify({ merchant, amountUsdc: amount, idempotencyKey: key }) });
       setConfirm({ payment: r.payment, typedData: r.typedData });
     } catch (e) {
-      // Antes de firmar no sale plata de la wallet.
+      // Before signing, no money leaves the wallet.
       setResult({ ok: false, text: `${sentence(e instanceof ApiError ? e.message : 'Could not start the payment')} Nothing was charged.` });
     } finally {
       setBusy(false);
@@ -495,7 +495,7 @@ function TestPurchase({ card, available, onDone, onClose }: { card: NonNullable<
     if (!confirm) return;
     setBusy(true);
     setSigned(false);
-    // Variable local (no el estado): el `catch` la necesita con su valor actual.
+    // Local variable (not state): the `catch` needs its current value.
     let didSign = false;
     try {
       const { signature } = await signTypedData(withDomainType(confirm.typedData), { uiOptions: cardPaymentPrompt(confirm.payment.amountUsdc, confirm.payment.merchant, card.last4) });
@@ -514,13 +514,13 @@ function TestPurchase({ card, available, onDone, onClose }: { card: NonNullable<
               : { ok: true, text: `$${formatMoney(p.amountUsdc)} at ${p.merchant}.` },
       );
       setConfirm(null);
-      // Pago terminado: el próximo es otro pedido.
+      // Payment finished: the next one is a different order.
       setKey(crypto.randomUUID());
       await onDone();
     } catch (e) {
-      // Solo antes de firmar puede ser "cancelaste la firma".
+      // Only before signing can it be "you canceled the signature".
       const cancelled = !didSign && e instanceof Error && !(e instanceof ApiError) && /reject|denied|cancel/i.test(e.message);
-      // Después de firmar, el resultado puede no conocerse: no se afirma nada y se manda a mirar los movimientos.
+      // After signing, the outcome may be unknown: nothing is asserted and the user is sent to check the transactions.
       const unsure = 'Check Card transactions before trying again.';
       setResult({
         ok: false,
@@ -530,9 +530,9 @@ function TestPurchase({ card, available, onDone, onClose }: { card: NonNullable<
             ? `${sentence(e.message)} Nothing was charged.`
             : `${sentence(e instanceof ApiError ? e.message : "We couldn't confirm the payment")} ${unsure}`,
       });
-      // Si ya firmó, se recargan los movimientos: el mensaje manda a mirarlos.
+      // If it was already signed, the transactions are reloaded: the message tells the user to look at them.
       if (didSign) void onDone().catch(() => undefined);
-      // Misma clave: volver a tocar Pay retoma el mismo pago (si no cambió el monto ni la tienda).
+      // Same key: tapping Pay again resumes the same payment (if the amount and the store didn't change).
       setConfirm(null);
     } finally {
       setBusy(false);

@@ -7,14 +7,14 @@ export type OffRampProviderName = 'simulated' | 'mural';
 
 export type CreateProviderOptions = {
   env?: Record<string, string | undefined>;
-  /** Almacenamiento del simulador. Por defecto, Postgres (tabla sim_mural_kv). */
+  /** Simulator storage. Defaults to Postgres (sim_mural_kv table). */
   simStore?: SimStore;
   now?: () => number;
 };
 
 /**
- * Crea el proveedor según OFFRAMP_PROVIDER (default: simulated).
- * Sin dependencias de Next: se puede usar desde tests.
+ * Creates the provider according to OFFRAMP_PROVIDER (default: simulated).
+ * No Next dependencies: usable from tests.
  */
 export async function createOffRampProvider(opts: CreateProviderOptions = {}): Promise<OffRampProvider> {
   const env = opts.env ?? process.env;
@@ -25,8 +25,8 @@ export async function createOffRampProvider(opts: CreateProviderOptions = {}): P
     return new SimulatedMuralProvider(store, readSimConfig(env), { now: opts.now });
   }
   if (name === 'mural') {
-    // Pendiente: cliente HTTP (MuralApi) cuando haya acceso al sandbox.
-    // Va a ser: new MuralOffRampProvider(new HttpMuralApi({...}), { accountId, blockchain })
+    // Pending: HTTP client (MuralApi) once there is sandbox access.
+    // It will be: new MuralOffRampProvider(new HttpMuralApi({...}), { accountId, blockchain })
     throw new Error('OFFRAMP_PROVIDER=mural is not implemented yet (waiting for Mural sandbox access)');
   }
   throw new Error(`Unknown OFFRAMP_PROVIDER: ${name}`);

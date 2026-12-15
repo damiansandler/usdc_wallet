@@ -3,7 +3,7 @@ import { mxWithdrawalDeps } from '@/server/mx-withdrawals/deps';
 import { handleError, requireMxUser } from '@/server/mx-withdrawals/http';
 import { buildMxReceiptPdf } from '@/server/mx-withdrawals/receipt';
 
-/** Comprobante PDF de un retiro a México completado (solo su dueño). */
+/** PDF receipt for a completed Mexico withdrawal (owner only). */
 export async function GET(request: Request, ctx: RouteContext<'/api/mx-withdrawals/[id]/receipt'>) {
   try {
     const user = await requireMxUser(request);

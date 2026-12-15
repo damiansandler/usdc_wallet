@@ -3,14 +3,14 @@ import { appendFile, mkdir } from 'node:fs/promises';
 import path from 'node:path';
 
 /**
- * Registro de llamadas a proveedores y webhooks (regla del template: todo queda en `logs/`).
- * Una línea JSON por evento, en `logs/<canal>.jsonl`. Quien llama es responsable de no pasar
- * secretos ni datos personales: acá no se filtra nada.
+ * Log of provider calls and webhooks (template rule: everything goes to `logs/`).
+ * One JSON line per event, in `logs/<channel>.jsonl`. The caller is responsible for not passing
+ * secrets or personal data: nothing is filtered here.
  *
- * En tests no escribe (para no ensuciar el disco). Un error de disco nunca rompe el flujo.
+ * It does not write in tests (to keep the disk clean). A disk error never breaks the flow.
  */
 export async function logEvent(
-  channel: 'coinflow' | 'coinflow-webhook' | 'purchases' | 'immersve' | 'cards' | 'transak' | 'mx-withdrawals',
+  channel: 'coinflow' | 'coinflow-webhook' | 'purchases' | 'immersve' | 'cards' | 'transak' | 'mx-withdrawals' | 'withdrawals',
   event: Record<string, unknown>,
 ) {
   if (process.env.VITEST) return;
@@ -20,7 +20,7 @@ export async function logEvent(
     await mkdir(dir, { recursive: true });
     await appendFile(path.join(dir, `${channel}.jsonl`), `${line}\n`);
   } catch {
-    // El disco puede ser de solo lectura (por ejemplo en algunos hosts): queda solo en la consola.
+    // The disk may be read-only (on some hosts, for example): then it only goes to the console.
   }
   console.log(`[${channel}]`, line);
 }

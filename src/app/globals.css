@@ -4,13 +4,13 @@
   --font-sans: var(--font-hanken), -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif;
   --font-mono: "SF Mono", ui-monospace, Menlo, monospace;
   --color-usdc: #2775ca;
-  /* Dirección B (spec 006, ADR 0014): azul para los "momentos de plata", flujos blancos. */
+  /* Direction B (spec 006, ADR 0014): blue for the "money moments", white flows. */
   --color-hero: #1b4e9b;
   --color-hero-deep: #0e2a57;
   --color-ink: #0c1220;
   --color-body: #3b4352;
   --color-muted: #5e6676;
-  /* faint (~3,2:1) solo para íconos y adornos: nunca para texto (tests/ui.contrast.test.ts). */
+  /* faint (~3.2:1) only for icons and decoration: never for text (tests/ui.contrast.test.ts). */
   --color-faint: #8a92a1;
   --color-surface: #f3f6fb;
   --color-canvas: #f7f9fc;
@@ -23,11 +23,11 @@
   --color-danger-tint: #fdecea;
   --color-amber: #8a5a00;
   --color-amber-tint: #fff5e0;
-  /* Tarjeta congelada: gris azulado (la píldora FROZEN va blanca con texto ink encima). */
+  /* Frozen card: blue-gray (the FROZEN pill is white with ink text on top). */
   --color-frozen: #5b6577;
   /*
-    Escala tipográfica de la dirección B (auditoría de diseño): 9 pasos con nombre en lugar de tamaños
-    sueltos por pantalla. 12 px (text-xs) es el mínimo para texto con significado.
+    Type scale for direction B (design audit): 9 named steps instead of ad hoc sizes
+    per screen. 12 px (text-xs) is the minimum for text that carries meaning.
   */
   --text-meta: 13px;
   --text-meta--line-height: 1.4;
@@ -61,8 +61,8 @@ body {
 }
 
 /*
- * Tailwind v4 deja los botones con la flecha del mouse: todo lo que se puede tocar muestra la manito
- * (las tarjetas Bank account / USDC de Send, filas, acciones). Lo deshabilitado no: no hace nada.
+ * Tailwind v4 leaves buttons with the arrow cursor: everything tappable shows the pointer
+ * (the Bank account / USDC cards in Send, rows, actions). Disabled things don't: they do nothing.
  */
 button:not(:disabled),
 [role='button']:not([aria-disabled='true']),
@@ -71,7 +71,7 @@ label[for] {
   cursor: pointer;
 }
 
-/* Lo que dibuja el navegador también lleva la marca: cursor de texto y foco del teclado en el azul. */
+/* What the browser draws also carries the brand: text cursor and keyboard focus in blue. */
 input,
 textarea {
   caret-color: var(--color-hero);
@@ -80,24 +80,24 @@ textarea {
   outline: 2px solid var(--color-hero);
   outline-offset: 2px;
 }
-/* Sobre los bloques azules el contorno azul no se ve: ahí va blanco. */
+/* On blue blocks a blue outline is invisible: it is white there. */
 .bg-hero :focus-visible,
 .bg-hero-deep :focus-visible,
 .bg-frozen :focus-visible {
   outline-color: #ffffff;
 }
-/* La pantalla de éxito es blanca aunque esté dentro del marco azul de los flujos: ahí el contorno es azul. */
+/* The success screen is white even inside the flows' blue frame: the outline there is blue. */
 .on-light :focus-visible {
   outline-color: var(--color-hero);
 }
-/* Los campos ya marcan el foco con su propio borde azul (TextField, casillas del código, buscador). */
+/* Fields already show focus with their own blue border (TextField, code boxes, search). */
 input:focus-visible,
 textarea:focus-visible,
 select:focus-visible {
   outline: none;
 }
 
-/* Animaciones del rediseño: momentos puntuales, nunca decoración permanente. */
+/* Redesign animations: one-off moments, never permanent decoration. */
 @keyframes b-pop { 0% { transform: scale(.7); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
 @keyframes b-ring { 0% { transform: scale(1); opacity: .5; } 100% { transform: scale(2.3); opacity: 0; } }
 @keyframes b-rise { from { transform: translateY(10px); opacity: 0; } to { transform: none; opacity: 1; } }
@@ -108,7 +108,7 @@ select:focus-visible {
 @keyframes b-float-b { 0%, 100% { transform: translateY(0) rotate(8deg); } 50% { transform: translateY(9px) rotate(6deg); } }
 @keyframes b-blink { 0%, 49% { opacity: 1; } 50%, 100% { opacity: 0; } }
 @keyframes b-shake { 0%, 100% { transform: translateX(0); } 20% { transform: translateX(-10px); } 40% { transform: translateX(9px); } 60% { transform: translateX(-6px); } 80% { transform: translateX(4px); } }
-/* Desaceleración suave (sin rebote): el check aparece y se asienta. */
+/* Gentle deceleration (no bounce): the check appears and settles. */
 .b-pop { animation: b-pop .45s cubic-bezier(.22, 1, .36, 1) both; }
 .b-ring { animation: b-ring 1.6s ease-out .2s infinite; }
 .b-rise { animation: b-rise .45s ease-out both; }
@@ -121,9 +121,9 @@ select:focus-visible {
 .b-shake { animation: b-shake .4s ease; }
 .b-press { transition: transform .15s ease; }
 .b-press:active { transform: scale(.97); }
-/* "Your card is ready" (lienzo CardReady): la tarjeta llega inclinada, un brillo la cruza y el texto sube después. */
+/* "Your card is ready" (CardReady canvas): the card arrives tilted, a shine sweeps across it and the text rises after. */
 @keyframes b-card-in { 0% { transform: perspective(900px) translateY(220px) rotateX(55deg) rotateZ(-8deg) scale(.85); opacity: 0; } 60% { opacity: 1; } 100% { transform: perspective(900px) translateY(0) rotateX(0) rotateZ(-4deg) scale(1); opacity: 1; } }
-/* El brillo cruza y queda como reflejo sobre el lado derecho de la tarjeta (pedido del PM). */
+/* The shine sweeps across and stays as a reflection on the card's right side (PM's request). */
 @keyframes b-sweep { 0% { transform: translateX(-160%) skewX(-18deg); } 100% { transform: translateX(245%) skewX(-18deg); } }
 @keyframes b-glow { 0%, 100% { opacity: .45; } 50% { opacity: .8; } }
 .b-card-in { animation: b-card-in 1.1s cubic-bezier(.16,.9,.25,1) .15s both; }
@@ -132,7 +132,7 @@ select:focus-visible {
 .b-rise-1 { animation: b-rise .6s ease-out 1s both; }
 .b-rise-2 { animation: b-rise .6s ease-out 1.15s both; }
 .b-rise-3 { animation: b-rise .6s ease-out 1.3s both; }
-/* El check que se dibuja en las pantallas de éxito. */
+/* The check that draws itself on the success screens. */
 .b-draw { stroke-dasharray: 30; stroke-dashoffset: 30; animation: draw .45s ease-out .3s forwards; }
 
 .glass-card {
@@ -153,7 +153,7 @@ select:focus-visible {
   100% { transform: translateX(300%); }
 }
 
-/* Animaciones de la pantalla de estado del envío */
+/* Animations for the transfer status screen */
 @keyframes pop-in {
   0% { transform: scale(0.4); opacity: 0; }
   100% { transform: scale(1); opacity: 1; }
@@ -171,7 +171,7 @@ select:focus-visible {
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
-  /* Las rueditas de carga siguen girando, más lento: congeladas, parecería que la app se colgó. */
+  /* Loading spinners keep turning, slower: frozen, the app would look hung. */
   .animate-spin { animation-duration: 2.4s !important; animation-iteration-count: infinite !important; }
 }
 .check-draw {
@@ -180,7 +180,7 @@ select:focus-visible {
   animation: draw 0.45s 0.25s ease-out forwards;
 }
 
-/* Pantalla de ingreso: tarjetas flotando suavemente */
+/* Sign-in screen: gently floating cards */
 @keyframes float-a {
   0%, 100% { transform: translateY(0) rotate(-14deg); }
   50% { transform: translateY(-14px) rotate(-12deg); }
@@ -191,9 +191,9 @@ select:focus-visible {
 }
 
 /*
- * Ventana de firma de Privy: la centra en toda la ventana del navegador, pero en el escritorio los flujos
- * empiezan después del menú lateral (16rem). Se corre la mitad del menú para que quede centrada sobre el flujo.
- * Con `left` y no con margen: Privy centra el panel con márgenes automáticos.
+ * Privy signing window: centers it on the whole browser window, but on desktop the flows
+ * start after the side menu (16rem). It is shifted by half the menu so it is centered over the flow.
+ * Uses `left`, not margin: Privy centers the panel with auto margins.
  */
 @media (min-width: 1024px) {
   #privy-dialog [id^="headlessui-dialog-panel"] {

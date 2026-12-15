@@ -2,7 +2,7 @@ import { activityFor } from '@/server/activity';
 import { requireUser } from '@/server/auth';
 import { handleError } from '@/server/http';
 
-/** Últimos movimientos de la wallet (deposits y transfers). Query: ?limit=3 */
+/** Latest wallet activity (deposits and transfers). Query: ?limit=3 */
 export async function GET(request: Request) {
   try {
     const user = await requireUser(request);

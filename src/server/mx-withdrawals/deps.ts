@@ -13,7 +13,7 @@ import {
 } from '@/server/treasury';
 import type { MxDeps } from './flow';
 
-/** Dependencias reales del retiro a México (Transak + Polygon Amoy). */
+/** Real dependencies of the Mexico withdrawal (Transak + Polygon Amoy). */
 export function mxWithdrawalDeps(): MxDeps {
   return {
     provider: transakProvider(),
@@ -30,9 +30,9 @@ export function mxWithdrawalDeps(): MxDeps {
     bridge: () => config.transakTestnetBridge(),
     limits: () => config.mxWithdrawals(),
     authorizationTtlSeconds: 15 * 60,
-    // Tiempo para registrarse, verificar identidad y cargar la tarjeta en Transak.
+    // Time to sign up, verify identity and load the card in Transak.
     createdTtlMs: 60 * 60 * 1000,
-    // Solo con el puente de testnet: Transak staging no detecta el TRNSK (PM: 30 segundos).
+    // Only with the testnet bridge: Transak staging does not detect the TRNSK (PM: 30 seconds).
     testnetAssumePaidMs: 30 * 1000,
     now: Date.now,
   };

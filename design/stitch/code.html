@@ -99,7 +99,7 @@
 <div class="hidden absolute right-0 mt-2 w-64 rounded-2xl bg-white border border-slate-200 shadow-popover p-2 transform origin-top-right transition-all duration-150 z-50" id="profile-dropdown" role="menu">
 <div class="px-3 py-2.5 border-b border-slate-100">
 <p class="text-[11px] font-medium text-slate-400 uppercase tracking-wider mb-1">Account</p>
-<p class="text-xs font-semibold text-slate-900 truncate" id="user-email-label">damian@sandler.com.uy</p>
+<p class="text-xs font-semibold text-slate-900 truncate" id="user-email-label">user@example.com</p>
 <div class="mt-2 flex items-center gap-1.5">
 <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-50 border border-slate-200 text-[10px] text-slate-600 font-mono">
 <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
@@ -225,7 +225,7 @@
     function confirmLogout() {
       const dropdown = document.getElementById('profile-dropdown');
       if (dropdown) dropdown.classList.add('hidden');
-      if (confirm('Do you want to sign out of damian@sandler.com.uy?')) {
+      if (confirm('Do you want to sign out of user@example.com?')) {
         showToast('Signed out successfully');
       }
     }

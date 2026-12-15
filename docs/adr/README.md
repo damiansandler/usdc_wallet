@@ -22,3 +22,4 @@ when a decision changes, a new ADR supersedes it. Minor decisions taken during a
 | [0013](0013-testnet-card-mirrors-wallet-balance.md) | On testnet, the card balance mirrors the wallet's USDC | accepted |
 | [0014](0014-visual-language-direction-b.md) | The app uses visual language “B · Blue hour” | accepted |
 | [0015](0015-product-analytics-amplitude.md) | Product analytics with Amplitude, following one tracking plan | accepted |
+| [0016](0016-demo-account-credentials-are-public.md) | The demo account's credentials are public | accepted |

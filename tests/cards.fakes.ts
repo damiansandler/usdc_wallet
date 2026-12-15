@@ -1,6 +1,6 @@
 /**
- * Immersve y la red falsos para los tests de la tarjeta. Imitan lo observado en el sandbox
- * (docs/providers/immersve.md): login con firma, KYC, tarjeta, fondeo simulado y pagos simulados.
+ * Fake Immersve and fake network for the card tests. They mimic what was observed in the sandbox
+ * (docs/providers/immersve.md): signed login, KYC, card, simulated funding and simulated payments.
  */
 import { randomUUID } from 'node:crypto';
 import { keccak256, toHex, type Address, type Hash, type Hex } from 'viem';
@@ -11,7 +11,7 @@ import type { TransferAuthorization } from '@/server/withdrawals/deposit';
 
 export const TREASURY: Address = '0x64Aa32E78CaAa86B6154dB5895C6465c38CFeDD5';
 
-/** Un JWT sin firmar con `exp` (solo para que el servidor lea el vencimiento). */
+/** An unsigned JWT with `exp` (only so the server can read the expiry). */
 export function jwt(expSeconds: number) {
   const b = (o: object) => Buffer.from(JSON.stringify(o)).toString('base64url');
   return `${b({ alg: 'none' })}.${b({ exp: expSeconds, jti: randomUUID() })}.sig`;
@@ -35,9 +35,9 @@ export function fakeProvider(clock: { now: () => number }) {
     usedRefresh: new Set<string>(),
     declineNext: null as string | null,
     loginRequests: new Map<string, string>(),
-    /** Error a lanzar en la próxima llamada a `charge` (simula un corte). */
+    /** Error to throw on the next call to `charge` (simulates an outage). */
     failNextCharge: false,
-    /** Métodos que fallan una vez (simula un corte en medio del login). */
+    /** Methods that fail once (simulates an outage in the middle of login). */
     failOnce: new Set<string>(),
     fundingSources: [] as string[],
   };
@@ -123,7 +123,7 @@ export function fakeProvider(clock: { now: () => number }) {
     async setPin(_t, _c, pin) {
       check();
       if (pin === '1963') throw new CardProviderError(400, 'INVALID_REQUEST_INPUT');
-      // Lo que responde el sandbox real a un PIN que rompe sus reglas (visto el 2026-11-15).
+      // What the real sandbox answers to a PIN that breaks its rules (seen on 2026-11-15).
       if (pin === '4826') throw new CardProviderError(403, 'INVALID_PIN_FORMAT');
       state.pins.push(pin);
     },
@@ -173,21 +173,21 @@ export function fakeProvider(clock: { now: () => number }) {
   return { provider, state };
 }
 
-/** Red falsa: saldos USDC on-chain, envíos de la tesorería y autorizaciones EIP-3009. */
+/** Fake network: on-chain USDC balances, treasury sends and EIP-3009 authorizations. */
 export function fakeChain() {
   const chain = {
     balances: new Map<string, bigint>(),
     txs: new Map<Hash, 'pending' | 'confirmed' | 'reverted' | 'not_found'>(),
-    /** Qué pasa con las próximas transacciones: se confirman solas o quedan pendientes. */
+    /** What happens to the next transactions: they confirm on their own or stay pending. */
     autoConfirm: true,
     gasOk: true,
     usedNonces: new Set<Hex>(),
     submitted: [] as TransferAuthorization[],
     sent: [] as { to: Address; amount: bigint }[],
     mode: 'broadcast' as 'broadcast' | 'prepare_rejected',
-    /** Intentos de transmitir (incluye los que fallan al preparar). */
+    /** Broadcast attempts (including those that fail while preparing). */
     attempts: 0,
-    /** Envíos de la tesorería: normales, o rechazados por el nodo al validarlos (con hash). */
+    /** Treasury sends: normal, or rejected by the node on validation (with a hash). */
     sendMode: 'ok' as 'ok' | 'rejected_deterministic',
     balanceOf(a: string) {
       return chain.balances.get(a.toLowerCase()) ?? 0n;

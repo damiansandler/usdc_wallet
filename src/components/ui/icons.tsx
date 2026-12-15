@@ -1,6 +1,6 @@
 /**
- * Íconos de la dirección B: trazo fino, redondeado, 24×24. Todos son decorativos (aria-hidden):
- * el texto del botón o un aria-label dice qué hacen.
+ * Direction B icons: thin, rounded stroke, 24×24. All are decorative (aria-hidden):
+ * the button's text or an aria-label says what they do.
  */
 type IconProps = { className?: string; strokeWidth?: number };
 
@@ -21,7 +21,6 @@ export const HomeIcon = (p: IconProps) => <Svg {...p}><path d="M4 10.5L12 4l8 6.
 export const CardIcon = (p: IconProps) => <Svg {...p}><rect x="3" y="5.5" width="18" height="13" rx="2.5" /><path d="M3 10h18" /></Svg>;
 export const ListIcon = (p: IconProps) => <Svg {...p}><path d="M4 7h16M4 12h16M4 17h10" /></Svg>;
 export const CheckIcon = (p: IconProps) => <Svg {...p}><path d="M5 12.5l4.5 4.5L19 7.5" /></Svg>;
-export const CheckCircleIcon = (p: IconProps) => <Svg {...p}><circle cx="12" cy="12" r="9" /><path d="M8.5 12.2l2.4 2.4 4.6-4.8" /></Svg>;
 export const CloseIcon =(p: IconProps) => <Svg {...p}><path d="M6 6l12 12M18 6L6 18" /></Svg>;
 export const BackIcon = (p: IconProps) => <Svg {...p}><path d="M15 6l-6 6 6 6" /></Svg>;
 export const ChevronRightIcon = (p: IconProps) => <Svg {...p}><path d="M9 6l6 6-6 6" /></Svg>;
@@ -33,10 +32,6 @@ export const ShareIcon = (p: IconProps) => <Svg {...p}><path d="M12 15V4M8 8l4-4
 export const DownloadIcon = (p: IconProps) => <Svg {...p}><path d="M12 4v11M7 10l5 5 5-5M5 20h14" /></Svg>;
 export const LockIcon = (p: IconProps) => <Svg {...p}><rect x="5" y="10.5" width="14" height="9.5" rx="2.5" /><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5" /></Svg>;
 export const EyeIcon = (p: IconProps) => <Svg {...p}><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z" /><circle cx="12" cy="12" r="3" /></Svg>;
-export const SnowflakeIcon = (p: IconProps) => <Svg {...p}><path d="M12 3v18M4.2 7.5l15.6 9M4.2 16.5l15.6-9" /></Svg>;
-export const CoinsIcon = (p: IconProps) => (
-  <Svg {...p}><ellipse cx="12" cy="6.5" rx="7" ry="2.8" /><path d="M5 6.5v5c0 1.5 3.1 2.8 7 2.8s7-1.3 7-2.8v-5M5 11.5v5c0 1.5 3.1 2.8 7 2.8s7-1.3 7-2.8v-5" /></Svg>
-);
 export const SearchIcon = (p: IconProps) => <Svg {...p}><circle cx="11" cy="11" r="6.5" /><path d="M20 20l-4-4" /></Svg>;
 export const PersonIcon = (p: IconProps) => <Svg {...p}><circle cx="12" cy="8.5" r="3.5" /><path d="M5 20c.8-3.6 3.6-5.5 7-5.5s6.2 1.9 7 5.5" /></Svg>;
 export const MailIcon = (p: IconProps) => <Svg {...p}><rect x="3.5" y="5.5" width="17" height="13" rx="2.5" /><path d="M4 7l8 6 8-6" /></Svg>;
@@ -58,10 +53,9 @@ export const PhoneIcon = (p: IconProps) => <Svg {...p}><rect x="7" y="2.5" width
 export const GlobeIcon = (p: IconProps) => (
   <Svg {...p}><circle cx="12" cy="12" r="8.5" /><path d="M3.5 12h17M12 3.5c2.4 2.4 3.5 5.2 3.5 8.5s-1.1 6.1-3.5 8.5M12 3.5C9.6 5.9 8.5 8.7 8.5 12s1.1 6.1 3.5 8.5" /></Svg>
 );
-export const BulbIcon = (p: IconProps) => <Svg {...p}><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9V15h7v-1.1A6 6 0 0 0 12 3z" /></Svg>;
 export const ExternalIcon = (p: IconProps) => <Svg {...p}><path d="M7 17L17 7M8 7h9v9" /></Svg>;
 
-/** Ruedita de espera (hereda el color del texto). */
+/** Spinner (inherits the text color). */
 export function Spinner({ className = 'w-4 h-4' }: { className?: string }) {
   return (
     <svg className={`${className} animate-spin`} viewBox="0 0 24 24" fill="none" aria-hidden>
@@ -71,7 +65,7 @@ export function Spinner({ className = 'w-4 h-4' }: { className?: string }) {
   );
 }
 
-/** Marca provisoria de la app (el nombre definitivo está pendiente). */
+/** Provisional app mark (the final name is pending). */
 export function Mark({ size = 32, tone = 'onHero' }: { size?: number; tone?: 'onHero' | 'onLight' }) {
   const ring = Math.round(size * 0.38);
   return (
@@ -88,7 +82,7 @@ export function Mark({ size = 32, tone = 'onHero' }: { size?: number; tone?: 'on
   );
 }
 
-/** Banderas simples en círculo (no emoji). */
+/** Simple flags in a circle (not emoji). */
 export function Flag({ country, size = 36, muted = false }: { country: 'CO' | 'MX'; size?: number; muted?: boolean }) {
   return (
     <svg

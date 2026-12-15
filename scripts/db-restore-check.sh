@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Comprueba que un backup de scripts/db-backup.sh se puede restaurar (spec 005, fase 0).
-# Lo corre el PM en su Mac:   bash scripts/db-restore-check.sh ~/Backups/offramp/<archivo>.dump
-# Restaura en una base local descartable (offramp_restore_check), compara los conteos de filas con
-# los del backup, corre el chequeo previo y borra la base al terminar, también si algo falla.
+# Checks that a backup from scripts/db-backup.sh can be restored (spec 005, phase 0).
+# The PM runs it on their Mac:   bash scripts/db-restore-check.sh ~/Backups/offramp/<file>.dump
+# Restores into a throwaway local database (offramp_restore_check), compares row counts with
+# the backup's, runs the pre-flight check and drops the database when done, even if something fails.
 #
-# Solo para tests: RESTORE_DB (solo offramp_restore_check u offramp_restore_check_<número>, para que
-# dos corridas de tests en paralelo no se pisen),
-# PG_BIN_FALLBACK (dónde buscar las herramientas si no están en el PATH).
+# Tests only: RESTORE_DB (only offramp_restore_check or offramp_restore_check_<number>, so that
+# two parallel test runs don't clobber each other),
+# PG_BIN_FALLBACK (where to look for the tools if they are not on the PATH).
 set -euo pipefail
 
 TARGET="${RESTORE_DB:-offramp_restore_check}"
@@ -15,14 +15,14 @@ PREFLIGHT="$(cd "$(dirname "$0")/.." && pwd)/specs/005-database-audit/preflight.
 
 fail() { echo "ERROR: $*" >&2; exit 1; }
 
-# La base de prueba tiene un nombre fijo: así este script nunca puede borrar otra.
+# The test database has a fixed name: this way the script can never drop another one.
 [[ "$TARGET" =~ ^offramp_restore_check(_[0-9]+)?$ ]] || fail "refusing to use database '$TARGET': only offramp_restore_check is allowed"
 
 DUMP="${1:-}"
 [[ -n "$DUMP" ]] || fail "usage: bash scripts/db-restore-check.sh <file.dump>"
 [[ -f "$DUMP" ]] || fail "file not found: $DUMP"
 [[ -f "$DUMP.counts" ]] || fail "row counts not found: $DUMP.counts (made by db-backup.sh)"
-# Un backup de esta app siempre tiene la tabla de migraciones: si no está, no es el backup correcto (o está vacío).
+# A backup of this app always has the migrations table: if it is missing, this is the wrong backup (or an empty one).
 grep -q '^schema_migrations|' "$DUMP.counts" || fail "$DUMP.counts has no schema_migrations table: this is not a backup of the app's database"
 [[ -f "$PREFLIGHT" ]] || fail "pre-flight check not found: $PREFLIGHT"
 
@@ -43,7 +43,7 @@ trap cleanup EXIT
 dropdb --if-exists --force "$TARGET"
 createdb "$TARGET"
 
-# 1. Restaurar: cualquier error corta (una sola transacción, salida al primer error).
+# 1. Restore: any error stops it (a single transaction, exit on first error).
 ERR="$(mktemp)"
 if ! pg_restore --exit-on-error --single-transaction --no-owner --no-privileges --dbname="$TARGET" "$DUMP" 2>"$ERR"; then
   echo "RESTORE FAILED. pg_restore said:" >&2
@@ -59,7 +59,7 @@ if [[ -s "$ERR" ]]; then
 fi
 rm -f "$ERR"
 
-# 2. Comparar conteos de filas con los del backup.
+# 2. Compare row counts with the backup's.
 COUNT_SQL="SELECT table_name || '|' || (xpath('/row/c/text()', query_to_xml(format('SELECT count(*) AS c FROM %I.%I', table_schema, table_name), false, true, '')))[1]::text
 FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE' ORDER BY table_name"
 RESTORED="$(psql -d "$TARGET" -XAt -v ON_ERROR_STOP=1 -c "$COUNT_SQL")"
@@ -87,7 +87,7 @@ if (( mismatch )); then
 fi
 echo "RESULT: restore OK, every table has the same number of rows as the backup."
 
-# 3. Chequeo previo sobre la copia (informativo; el que cuenta es el que se corre en Railway).
+# 3. Pre-flight check on the copy (informational; the one that counts is the one run on Railway).
 echo
 echo "Pre-flight on the restored copy:"
 psql -d "$TARGET" -X -q -v ON_ERROR_STOP=1 -f "$PREFLIGHT" || fail "the pre-flight check failed on the restored copy"

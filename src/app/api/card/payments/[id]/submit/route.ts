@@ -3,7 +3,7 @@ import { cardDeps } from '@/server/cards/deps';
 import { bad, handleError, jsonBody, requireCardUser, toPublicPayment } from '@/server/cards/http';
 import { submitPayment } from '@/server/cards/payments';
 
-/** Recibe la firma; Immersve autoriza el pago y, si aprueba, la tesorería cobra el USDC. Body: { signature } */
+/** Receives the signature; Immersve authorizes the payment and, if it approves, the treasury collects the USDC. Body: { signature } */
 export async function POST(request: Request, ctx: RouteContext<'/api/card/payments/[id]/submit'>) {
   try {
     const user = await requireCardUser(request);

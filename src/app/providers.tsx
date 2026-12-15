@@ -22,7 +22,7 @@ export default function Providers({ children }: { children: React.ReactNode }) {
         loginMethods: ['email'],
         defaultChain: polygonAmoy,
         supportedChains: [polygonAmoy],
-        // La ventana de firma es de Privy: al menos lleva el azul y la marca de la app (critique 2026-11-23, decisión del PM).
+        // The signing window belongs to Privy: at least give it the app's blue and brand (critique 2026-11-23, PM's decision).
         appearance: { theme: 'light', accentColor: '#1B4E9B', logo: <Mark size={40} tone="onLight" /> },
         embeddedWallets: {
           ethereum: { createOnLogin: 'users-without-wallets' },

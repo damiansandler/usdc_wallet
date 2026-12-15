@@ -1,9 +1,9 @@
 /**
- * Montos como string decimal o bigint. Nunca floats.
+ * Amounts as decimal strings or bigint. Never floats.
  *
- * Hay dos escalas de USDC que no se pueden mezclar:
- *  - Centavos (2 decimales): monto de los payouts del proveedor. 5.67 USDC = "567".
- *  - Unidades on-chain (6 decimales): balances de cuentas/wallets. 5.67 USDC = 5670000n.
+ * There are two USDC scales that must not be mixed:
+ *  - Cents (2 decimals): the provider's payout amount. 5.67 USDC = "567".
+ *  - On-chain units (6 decimals): account/wallet balances. 5.67 USDC = 5670000n.
  */
 
 export type Rounding = 'reject' | 'down' | 'half-up';
@@ -12,7 +12,7 @@ export class AmountError extends Error {}
 
 const DECIMAL_RE = /^(\d+)(?:\.(\d+))?$/;
 
-/** Convierte un decimal en string a entero escalado (bigint) con `decimals` decimales. */
+/** Converts a decimal string to a scaled integer (bigint) with `decimals` decimals. */
 export function toScaled(value: string, decimals: number, rounding: Rounding = 'reject'): bigint {
   const m = DECIMAL_RE.exec(value.trim());
   if (!m) throw new AmountError(`Invalid decimal amount: "${value}"`);
@@ -27,7 +27,7 @@ export function toScaled(value: string, decimals: number, rounding: Rounding = '
   return scaled;
 }
 
-/** Convierte un entero escalado a decimal en string, sin ceros finales innecesarios. */
+/** Converts a scaled integer to a decimal string, without unnecessary trailing zeros. */
 export function fromScaled(value: bigint, decimals: number): string {
   const negative = value < 0n;
   const abs = negative ? -value : value;
@@ -37,7 +37,7 @@ export function fromScaled(value: bigint, decimals: number): string {
   return `${negative ? '-' : ''}${int}${frac ? `.${frac}` : ''}`;
 }
 
-/** 5.67 → "567" (centavos de USDC, escala del payout de Mural). */
+/** 5.67 → "567" (USDC cents, the scale of Mural's payout). */
 export function usdcToCentsString(usdc: string, rounding: Rounding = 'reject'): string {
   return toScaled(usdc, 2, rounding).toString();
 }
@@ -48,7 +48,7 @@ export function centsStringToUsdc(cents: string): string {
   return fromScaled(BigInt(cents), 2);
 }
 
-/** 5.67 → 5670000n (unidades on-chain, 6 decimales). */
+/** 5.67 → 5670000n (on-chain units, 6 decimals). */
 export function usdcToOnchainUnits(usdc: string, rounding: Rounding = 'reject'): bigint {
   return toScaled(usdc, 6, rounding);
 }
@@ -59,7 +59,7 @@ export function onchainUnitsToUsdc(units: bigint | string): string {
   return fromScaled(v, 6);
 }
 
-/** Multiplica dos decimales en string y devuelve el resultado con `decimals` decimales (redondeo hacia abajo). */
+/** Multiplies two decimal strings and returns the result with `decimals` decimals (rounded down). */
 export function mulDecimal(a: string, b: string, decimals: number): string {
   const SCALE = 18;
   const product = toScaled(a, SCALE, 'down') * toScaled(b, SCALE, 'down');
@@ -68,16 +68,16 @@ export function mulDecimal(a: string, b: string, decimals: number): string {
 }
 
 /**
- * Solo para la frontera con APIs que usan `number` (ej. montos en cotizaciones del proveedor).
- * Convierte un number a decimal en string sin notación científica.
+ * Only for the boundary with APIs that use `number` (e.g. amounts in provider quotes).
+ * Converts a number to a decimal string without scientific notation.
  */
 export function numberToDecimalString(n: number): string {
   if (!Number.isFinite(n)) throw new AmountError(`Invalid number: ${n}`);
   return n.toLocaleString('en-US', { useGrouping: false, maximumFractionDigits: 20 });
 }
 
-/** Solo para la frontera con APIs que exigen `number`. */
+/** Only for the boundary with APIs that require `number`. */
 export function decimalStringToNumber(s: string): number {
-  toScaled(s, 18, 'down'); // valida el formato
+  toScaled(s, 18, 'down'); // validates the format
   return Number(s);
 }

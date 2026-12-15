@@ -1,6 +1,7 @@
 import 'server-only';
 import { randomUUID } from 'node:crypto';
-import { withAdvisoryLock } from '@/server/db';
+import { withAdvisoryLock, withAdvisoryTryLock } from '@/server/db';
+import { logEvent } from '@/server/logs';
 import type { Address, Hash, Hex } from 'viem';
 import { AmountError, onchainUnitsToUsdc, toScaled, usdcToOnchainUnits, fromScaled } from '@/server/offramp/amounts';
 import {
@@ -9,17 +10,21 @@ import {
   InsufficientFundsError,
   InvalidPayoutStateError,
   OffRampError,
+  ProviderUnavailableError,
   SupportingDetailsRequiredError,
 } from '@/server/offramp/errors';
 import type { OffRampProvider, Recipient, SimulatedOffRampProvider } from '@/server/offramp/types';
 import type { SendResult } from '@/server/treasury';
+import { isCertainRejection } from '@/server/tx-rejection';
 import { isValidAuthorizationSignature, newAuthorization, typedDataFor, type TransferAuthorization } from './deposit';
 import { outcomeFromPayout, TERMINAL } from './status';
-import { getWithdrawal, insertWithdrawal, listWithdrawals, updateWithdrawal, type Withdrawal } from './store';
+import { findByClientKey, getWithdrawal, insertWithdrawal, listWithdrawals, updateWithdrawal, type Withdrawal } from './store';
 
 export class WithdrawalError extends Error {
   constructor(
     public readonly code:
+      | 'invalid_request'
+      | 'idempotency_conflict'
       | 'invalid_amount'
       | 'invalid_key'
       | 'quote_unavailable'
@@ -44,34 +49,65 @@ export type WithdrawalDeps = {
     usdcBalanceOf(address: Address): Promise<bigint>;
     submitAuthorization(auth: TransferAuthorization, signature: Hex, onSigned: (hash: Hash) => void | Promise<void>): Promise<SendResult>;
     txStatus(hash: Hash): Promise<'confirmed' | 'reverted' | 'pending' | 'not_found'>;
+    /** true if the contract already consumed that authorization (or it was canceled). */
+    authorizationUsed(authorizer: Address, nonce: Hex): Promise<boolean>;
   };
-  /** Solo testnet: el sandbox nunca completa el fiat, así que "pending" se muestra como enviado. */
+  /** Testnet only: the sandbox never completes the fiat, so "pending" is shown as sent. */
   pendingIsSuccess: boolean;
-  /** Validez de la firma del depósito. */
+  /** Validity of the deposit signature. */
   authorizationTtlSeconds: number;
   now: () => number;
 };
 
 export type SessionUser = { id: string; email: string | null; walletAddress: Address };
 
-const DEPOSIT_DROP_AFTER_MS = 10 * 60 * 1000;
+// A deposit that does not show up on chain is only written off once its authorization expired (plus a
+// margin for clocks and blocks) and the contract confirms it was not used: before that it can still be mined, and
+// saying "nothing moved" invites the user to send the money twice (ADR 0009).
+const DROP_MARGIN_MS = 2 * 60 * 1000;
+// An authorization about to expire isn't broadcast: it would revert and the treasury would pay the gas.
+const MIN_VALIDITY_MS = 60 * 1000;
 
-// --------------------------------------------------------------------------- inicio
+// --------------------------------------------------------------------------- start
 
 /**
- * Valida destinatario y monto, cotiza y crea el payout en el proveedor (sin ejecutar).
- * Devuelve la autorización EIP-3009 que el usuario debe firmar para depositar.
+ * Validates recipient and amount, quotes and creates the payout at the provider (without executing).
+ * Returns the EIP-3009 authorization the user must sign to deposit.
+ * The same `idempotencyKey` returns the same cash-out (double tap, lost response): without it, pressing
+ * Confirm again would send the money twice.
  */
 export async function startWithdrawal(
   user: SessionUser,
-  input: { amountUsdc: string; keyValue: string },
+  input: { amountUsdc: string; keyValue: string; idempotencyKey: string },
   deps: WithdrawalDeps,
 ) {
   const amountUsdc = normalizeAmount(input.amountUsdc);
+  const keyValue = input.keyValue.trim();
+  const clientKey = input.idempotencyKey.trim();
+  if (!clientKey || clientKey.length > 100) throw new WithdrawalError('invalid_request', 'idempotencyKey is required');
 
-  const key = await deps.provider.validateRecipientKey(input.keyValue.trim());
+  return withAdvisoryLock(`withdrawal-start:${user.id}:${clientKey}`, async () => {
+    const previous = await findByClientKey(user.id, clientKey);
+    if (!previous) return authorizeDeposit(await quoteWithdrawal(user, { amountUsdc, keyValue, clientKey }, deps), deps);
+    if (previous.amountUsdc !== amountUsdc || previous.keyValue !== keyValue) {
+      throw new WithdrawalError('idempotency_conflict', 'This transfer was already started with different details', 409);
+    }
+    const w = await advanceWithdrawal(previous.id, deps);
+    if (w.authorization) return { withdrawal: w, typedData: typedDataFor(w.authorization) };
+    if (w.status === 'failed') throw new WithdrawalError('provider_rejected', w.failureReason ?? 'The transfer could not be started.', 422);
+    return authorizeDeposit(w, deps); // the first attempt was cut off before the payout was saved
+  });
+}
+
+/** Validates the recipient, the amount and the balance, and stores the quoted cash-out. */
+async function quoteWithdrawal(
+  user: SessionUser,
+  { amountUsdc, keyValue, clientKey }: { amountUsdc: string; keyValue: string; clientKey: string },
+  deps: WithdrawalDeps,
+): Promise<Withdrawal> {
+  const key = await deps.provider.validateRecipientKey(keyValue);
   if (!key.valid) throw new WithdrawalError('invalid_key', 'The Bre-B key was not found');
-  // Bre-B no le pide datos al usuario: el destinatario es el titular registrado de la llave.
+  // Bre-B asks the user for no details: the recipient is the key's registered holder.
   const recipient = recipientFromHolder(key.holderName);
 
   const quote = await deps.provider.getQuote({ amountUsdc, rail: 'bre-b' });
@@ -94,13 +130,14 @@ export async function startWithdrawal(
     walletAddress: user.walletAddress,
     amountUsdc,
     rail: 'bre-b',
-    keyValue: input.keyValue.trim(),
+    keyValue,
     holderName: key.holderName,
     recipient,
     quote,
     status: 'quoted',
     providerPayoutId: null,
     idempotencyKey: randomUUID(),
+    clientKey,
     depositAddress: account.walletAddress,
     authorization: null,
     depositTxHash: null,
@@ -117,14 +154,18 @@ export async function startWithdrawal(
     updatedAt: now,
   };
   await insertWithdrawal(withdrawal);
+  return withdrawal;
+}
 
-  // El payout se crea antes del depósito: si el proveedor lo rechaza, el usuario no movió fondos.
+/** Creates the payout at the provider and the authorization the user has to sign. */
+async function authorizeDeposit(withdrawal: Withdrawal, deps: WithdrawalDeps) {
+  // The payout is created before the deposit: if the provider rejects it, the user has not moved funds.
   let payout;
   try {
     payout = await deps.provider.createPayout({
       idempotencyKey: withdrawal.idempotencyKey,
-      amountUsdc,
-      recipient,
+      amountUsdc: withdrawal.amountUsdc,
+      recipient: withdrawal.recipient,
       destination: { rail: 'bre-b', keyValue: withdrawal.keyValue },
       reference: withdrawal.id,
     });
@@ -135,11 +176,11 @@ export async function startWithdrawal(
   }
 
   const authorization = newAuthorization({
-    from: user.walletAddress,
-    to: account.walletAddress as Address,
-    valueUnits: usdcToOnchainUnits(amountUsdc),
+    from: withdrawal.walletAddress as Address,
+    to: withdrawal.depositAddress as Address,
+    valueUnits: usdcToOnchainUnits(withdrawal.amountUsdc),
     ttlSeconds: deps.authorizationTtlSeconds,
-    nowMs: now,
+    nowMs: deps.now(),
   });
   const updated = await updateWithdrawal(withdrawal.id, {
     status: 'payout_created',
@@ -151,16 +192,16 @@ export async function startWithdrawal(
   return { withdrawal: updated, typedData: typedDataFor(authorization) };
 }
 
-// --------------------------------------------------------------------------- depósito
+// --------------------------------------------------------------------------- deposit
 
-/** Recibe la firma del usuario, la verifica y la envía a la red desde la tesorería. */
+/** Receives the user's signature, verifies it and sends it to the network from the treasury. */
 export async function submitDeposit(user: SessionUser, id: string, signature: Hex, deps: WithdrawalDeps) {
   return withLock(id, async () => {
     const w = await getOwned(user, id);
     if (w.status !== 'payout_created' || !w.authorization) {
       throw new WithdrawalError('invalid_state', `This withdrawal is ${w.status.replace(/_/g, ' ')}`, 409);
     }
-    if (Number(w.authorization.validBefore) * 1000 <= deps.now()) {
+    if (Number(w.authorization.validBefore) * 1000 - MIN_VALIDITY_MS <= deps.now()) {
       await updateWithdrawal(id, { status: 'failed', failureReason: 'The deposit authorization expired before it was signed' });
       throw new WithdrawalError('authorization_expired', 'The authorization expired. Start a new withdrawal.', 410);
     }
@@ -172,20 +213,23 @@ export async function submitDeposit(user: SessionUser, id: string, signature: He
     await updateWithdrawal(id, { providerBalanceBefore: before.balanceUsdc });
 
     const result = await deps.chain.submitAuthorization(w.authorization, signature, async (hash) => {
-      // Igual que el faucet: el hash se guarda antes de transmitir.
+      // Same as the faucet: the hash is saved before broadcasting.
       await updateWithdrawal(id, { status: 'awaiting_deposit', depositTxHash: hash, depositSubmittedAt: deps.now() });
     });
-    if (result.state === 'rejected') {
-      await updateWithdrawal(id, { status: 'failed', depositTxHash: null, failureReason: `Deposit rejected: ${result.error}` });
+    await logEvent('withdrawals', { event: 'deposit', withdrawalId: id, state: result.state, hash: result.hash, error: 'error' in result ? result.error : undefined });
+    if (result.state === 'rejected' && (!result.hash || isCertainRejection(result.error))) {
+      // Certain nothing went out. The reason goes to the screen: the node's text stays in the log.
+      await updateWithdrawal(id, { status: 'failed', depositTxHash: null, failureReason: 'The deposit could not be sent.' });
       throw new WithdrawalError('deposit_rejected', 'The deposit could not be sent. No funds were moved.', 502);
     }
+    // Broadcast, or not certain it did not go out: it keeps waiting and the chain decides.
     return advanceLocked(id, deps);
   });
 }
 
-// --------------------------------------------------------------------------- avance
+// --------------------------------------------------------------------------- progress
 
-/** Avanza un retiro todo lo posible según el estado de la red y del proveedor. Idempotente. */
+/** Advances a withdrawal as far as possible based on the chain and provider state. Idempotent. */
 export function advanceWithdrawal(id: string, deps: WithdrawalDeps): Promise<Withdrawal> {
   return withLock(id, () => advanceLocked(id, deps));
 }
@@ -202,27 +246,44 @@ async function advanceLocked(id: string, deps: WithdrawalDeps): Promise<Withdraw
 
 async function step(w: Withdrawal, deps: WithdrawalDeps): Promise<Withdrawal> {
   switch (w.status) {
+    case 'quoted':
+    case 'payout_created': {
+      // Never signed, so nothing was broadcast (the status changes before that). Closing it keeps abandoned
+      // cash-outs from being checked on every read forever.
+      const expiresAt = w.authorization ? Number(w.authorization.validBefore) * 1000 : w.createdAt + deps.authorizationTtlSeconds * 1000;
+      if (deps.now() < expiresAt) return w;
+      return updateWithdrawal(w.id, { status: 'failed', failureReason: 'The deposit authorization expired before it was signed' });
+    }
+
     case 'awaiting_deposit': {
       if (!w.depositTxHash) return w;
       let tx;
       try {
         tx = await deps.chain.txStatus(w.depositTxHash as Hash);
       } catch {
-        return w; // RPC caído: se reintenta en la próxima consulta
+        return w; // RPC down: retried on the next request
       }
       if (tx === 'reverted') return updateWithdrawal(w.id, { status: 'failed', failureReason: 'The deposit transaction reverted. No funds were moved.' });
-      if (tx === 'not_found' && deps.now() - (w.depositSubmittedAt ?? w.createdAt) > DEPOSIT_DROP_AFTER_MS) {
-        return updateWithdrawal(w.id, { status: 'failed', failureReason: 'The deposit transaction was dropped by the network. No funds were moved.' });
+      const auth = w.authorization!;
+      if (tx === 'not_found' && deps.now() > Number(auth.validBefore) * 1000 + DROP_MARGIN_MS) {
+        let used: boolean;
+        try {
+          used = await deps.chain.authorizationUsed(auth.from, auth.nonce);
+        } catch {
+          return w; // unable to confirm it, keeps waiting
+        }
+        if (!used) return updateWithdrawal(w.id, { status: 'failed', failureReason: 'The deposit transaction was dropped by the network. No funds were moved.' });
+        tx = 'confirmed'; // authorization used: the dollars left, even if this node does not see the transaction
       }
       if (tx !== 'confirmed') return w;
 
-      // En el simulador, el depósito on-chain se "acredita" en la cuenta simulada.
+      // In the simulator, the on-chain deposit is "credited" to the simulated account.
       if (isSimulated(deps.provider) && !w.depositCredited) {
         await deps.provider.simulateDeposit(w.amountUsdc);
         w = await updateWithdrawal(w.id, { depositCredited: true });
       }
-      // El proveedor tiene que reflejar el depósito: se compara contra el saldo de ANTES del envío,
-      // no "saldo ≥ monto" (el sandbox regala 100 USDC y daría un falso positivo).
+      // The provider must reflect the deposit: compare against the balance from BEFORE the send,
+      // not "balance ≥ amount" (the sandbox gives away 100 USDC and that would be a false positive).
       const after = await deps.provider.getAccount();
       const credited =
         usdcToOnchainUnits(after.balanceUsdc) - usdcToOnchainUnits(w.providerBalanceBefore ?? '0') >= usdcToOnchainUnits(w.amountUsdc);
@@ -236,11 +297,17 @@ async function step(w: Withdrawal, deps: WithdrawalDeps): Promise<Withdrawal> {
         return applyPayout(w, executed, deps);
       } catch (e) {
         if (e instanceof InvalidPayoutStateError) {
-          // Ya estaba ejecutado (ej. dos consultas simultáneas): seguimos desde el estado real.
+          // Already executed (e.g. two simultaneous requests): continue from the real state.
           return applyPayout(w, await deps.provider.getPayout(w.providerPayoutId!), deps);
         }
         if (e instanceof InsufficientFundsError) {
           return updateWithdrawal(w.id, { notice: 'Waiting for the provider balance to cover the payout' });
+        }
+        if (!(e instanceof OffRampError) || e instanceof ProviderUnavailableError) {
+          // Timeout, 5xx or a failure of ours: the payout may have gone out. Calling it failed would ask for a
+          // manual refund and pay twice (ADR 0009). The next read asks again: a payout runs only once.
+          await logEvent('withdrawals', { event: 'payout_unclear', withdrawalId: w.id, error: e instanceof Error ? e.message : String(e) });
+          return updateWithdrawal(w.id, { notice: 'Waiting for the provider to confirm the payout' });
         }
         return updateWithdrawal(w.id, {
           status: 'failed',
@@ -276,7 +343,7 @@ function applyPayout(w: Withdrawal, payout: Awaited<ReturnType<OffRampProvider['
   });
 }
 
-// --------------------------------------------------------------------------- consultas
+// --------------------------------------------------------------------------- queries
 
 export async function getUserWithdrawal(user: SessionUser, id: string, deps: WithdrawalDeps) {
   await getOwned(user, id);
@@ -285,7 +352,19 @@ export async function getUserWithdrawal(user: SessionUser, id: string, deps: Wit
 
 export async function listUserWithdrawals(user: SessionUser, deps: WithdrawalDeps) {
   const list = await listWithdrawals(user.id);
-  return Promise.all(list.map((w) => (TERMINAL.includes(w.status) ? w : advanceWithdrawal(w.id, deps))));
+  const updated: Withdrawal[] = [];
+  // One at a time: each update holds one database connection for the lock and asks for another, so doing
+  // them all at once could use up the pool. If someone else is updating one, or it fails, it's shown as stored.
+  for (const w of list) {
+    const next = TERMINAL.includes(w.status)
+      ? w
+      : await withAdvisoryTryLock(lockKey(w.id), () => advanceLocked(w.id, deps)).catch(async (e: unknown) => {
+          await logEvent('withdrawals', { event: 'advance_error', withdrawalId: w.id, error: e instanceof Error ? e.message : String(e) });
+          return null;
+        });
+    updated.push(next ?? w);
+  }
+  return updated;
 }
 
 // --------------------------------------------------------------------------- helpers
@@ -297,15 +376,15 @@ async function getOwned(user: SessionUser, id: string): Promise<Withdrawal> {
 }
 
 /**
- * Nombre y apellido a partir del titular que devuelve la validación Bre-B.
- * El proveedor exige ambos por separado; si el titular viene en una sola palabra, se repite.
- * UNVERIFIED: cómo separa Mural nombres compuestos y si acepta este formato.
+ * First and last name from the holder returned by the Bre-B validation.
+ * The provider requires both separately; if the holder is a single word, it is repeated.
+ * UNVERIFIED: how Mural splits compound names and whether it accepts this format.
  */
 export function recipientFromHolder(holderName: string): Recipient {
   const parts = holderName.trim().split(/\s+/).filter(Boolean);
   if (parts.length === 0) return { firstName: 'Bre-B', lastName: 'Holder' };
   if (parts.length === 1) return { firstName: parts[0], lastName: parts[0] };
-  // Colombia: suele ser "Nombre(s) Apellido Apellido". Tomamos la primera palabra como nombre.
+  // Colombia: usually "Given name(s) Surname Surname". We take the first word as the first name.
   return { firstName: parts[0], lastName: parts.slice(1).join(' ') };
 }
 
@@ -325,7 +404,7 @@ function providerErrorMessage(e: unknown): string {
   if (e instanceof SupportingDetailsRequiredError) return 'The payout provider requires supporting documents for this payout.';
   if (e instanceof InsufficientFundsError) return 'The payout provider account has insufficient funds.';
   if (e instanceof OffRampError) return e.message;
-  // Error inesperado (bug o respuesta rara): el usuario ve un mensaje genérico, pero queda en el log.
+  // Unexpected error (bug or odd response): the user sees a generic message, but it is logged.
   console.error('Unexpected offramp provider error', e);
   return 'The payout provider returned an unexpected error.';
 }
@@ -335,9 +414,11 @@ function isSimulated(p: OffRampProvider): p is SimulatedOffRampProvider {
 }
 
 /**
- * Evita que dos consultas simultáneas avancen el mismo retiro a la vez (ej. ejecutar dos veces),
- * incluso entre procesos o instancias distintas: lock de Postgres por retiro.
+ * Prevents two simultaneous requests from advancing the same withdrawal at once (e.g. executing twice),
+ * even across different processes or instances: a Postgres lock per withdrawal.
  */
 function withLock<T>(id: string, fn: () => Promise<T>): Promise<T> {
-  return withAdvisoryLock(`withdrawal:${id}`, fn);
+  return withAdvisoryLock(lockKey(id), fn);
 }
+
+const lockKey = (id: string) => `withdrawal:${id}`;

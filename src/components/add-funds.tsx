@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ApiError, useApi } from '@/lib/api';
 import { addNotice } from '@/lib/ui/add';
+import { message } from '@/lib/ui/flow';
 import { addPattern, addSteps } from '@/lib/ui/steps';
 import { SheetFrame } from './sheet';
 import { Button } from './ui/button';
@@ -41,6 +42,8 @@ type Purchase = {
   forwardTxHash: string | null;
   failure: { category: string; message: string } | null;
   notice: string | null;
+  /** The server stopped it for review: it won't move on its own. */
+  held: boolean;
   createdAt: number;
   depositedAt: number | null;
 };
@@ -51,16 +54,17 @@ const TERMINAL: PurchaseStatus[] = ['deposited', 'failed', 'refunded', 'charged_
 
 type Step = 'amount' | 'pay' | 'status';
 
-/** Add funds: monto (con fees al instante) → pantalla de pago de Coinflow → estado → recibo. */
+/** Add funds: amount (with instant fees) → Coinflow payment screen → status → receipt. */
 export function AddFundsSheet({ onClose }: { onClose: () => void }) {
   const api = useApi();
   const [step, setStep] = useState<Step>('amount');
   const [amount, setAmount] = useState('');
   const [remaining, setRemaining] = useState<string | null>(null);
-  /** Máximo por compra (lo informa el servidor; Coinflow sandbox no acepta más de 100). */
+  /** Maximum per purchase (reported by the server; Coinflow sandbox accepts no more than 100). */
   const [maxPer, setMaxPer] = useState<string | null>(null);
   const [quote, setQuote] = useState<Quote | null>(null);
-  /** Error de la última cotización, con el monto al que corresponde. */
+  const [quoteTry, setQuoteTry] = useState(0);
+  /** Error from the last quote, with the amount it belongs to. */
   const [quoteError, setQuoteError] = useState<{ amount: string; message: string } | null>(null);
   const [purchase, setPurchase] = useState<Purchase | null>(null);
   const [checkoutUrl, setCheckoutUrl] = useState<string | null>(null);
@@ -83,12 +87,12 @@ export function AddFundsSheet({ onClose }: { onClose: () => void }) {
           : overLimit
           ? `You can add up to $${formatPlain(remaining!)} more today`
           : null;
-  // La cotización vale solo si es del monto que se ve ahora.
+  // The quote only counts if it is for the amount shown now.
   const quoteReady = !!quote && amountValid && Number(quote.amountUsdc) === Number(value);
   const currentQuoteError = quoteError && quoteError.amount === value ? quoteError.message : null;
   const quoting = amountValid && !overLimit && !overMax && !quoteReady && !currentQuoteError;
 
-  // Cupo restante del día (la cotización mínima lo informa).
+  // Remaining allowance for the day (the minimum quote reports it).
   useEffect(() => {
     api<Quote>('/api/purchases/quote', { method: 'POST', body: JSON.stringify({ amountUsdc: String(MIN) }) })
       .then((q) => {
@@ -100,7 +104,7 @@ export function AddFundsSheet({ onClose }: { onClose: () => void }) {
       });
   }, [api]);
 
-  // Fees al instante: se cotiza un momento después de que el usuario deja de escribir.
+  // Instant fees: quote a moment after the user stops typing.
   useEffect(() => {
     if (step !== 'amount' || !amountValid || overLimit || overMax) return;
     let cancelled = false;
@@ -109,6 +113,7 @@ export function AddFundsSheet({ onClose }: { onClose: () => void }) {
         const q = await api<Quote>('/api/purchases/quote', { method: 'POST', body: JSON.stringify({ amountUsdc: value }) });
         if (cancelled) return;
         setQuote(q);
+        setQuoteError(null);
         setRemaining(q.remainingTodayUsdc);
       } catch (e) {
         if (!cancelled) setQuoteError({ amount: value, message: message(e) });
@@ -118,7 +123,12 @@ export function AddFundsSheet({ onClose }: { onClose: () => void }) {
       cancelled = true;
       clearTimeout(id);
     };
-  }, [api, step, value, amountValid, overLimit, overMax]);
+  }, [api, step, value, amountValid, overLimit, overMax, quoteTry]);
+
+  function retryQuote() {
+    setQuoteError(null);
+    setQuoteTry((n) => n + 1);
+  }
 
   async function startPayment() {
     setBusy('Opening secure checkout');
@@ -138,7 +148,7 @@ export function AddFundsSheet({ onClose }: { onClose: () => void }) {
     }
   }
 
-  // Aviso de la pantalla de Coinflow: el pago terminó (trae el paymentId).
+  // Notice from Coinflow's screen: the payment finished (it carries the paymentId).
   const reported = useRef(false);
   useEffect(() => {
     if (step !== 'pay' || !checkoutUrl || !purchase) return;
@@ -152,14 +162,14 @@ export function AddFundsSheet({ onClose }: { onClose: () => void }) {
         reported.current = true;
         api<{ purchase: Purchase }>(`/api/purchases/${purchase.id}/payment`, { method: 'POST', body: JSON.stringify({ paymentId }) })
           .then((r) => setPurchase(r.purchase))
-          .catch(() => undefined); // el webhook o la consulta a Coinflow lo resuelven igual
+          .catch(() => undefined); // the webhook or the Coinflow query will resolve it anyway
       }
     };
     window.addEventListener('message', onMessage);
     return () => window.removeEventListener('message', onMessage);
   }, [api, step, checkoutUrl, purchase]);
 
-  // Seguimiento: mientras paga (por si Coinflow no avisa) y después, hasta un estado final.
+  // Tracking: while paying (in case Coinflow doesn't notify) and afterwards, until a final status.
   useEffect(() => {
     if ((step !== 'pay' && step !== 'status') || !purchase || TERMINAL.includes(purchase.status)) return;
     const every = step === 'pay' ? 4000 : purchase.status === 'delayed' || purchase.status === 'in_review' ? 8000 : 2500;
@@ -169,7 +179,7 @@ export function AddFundsSheet({ onClose }: { onClose: () => void }) {
         setPurchase(r.purchase);
         if (step === 'pay' && r.purchase.status !== 'created') setStep('status');
       } catch {
-        setPurchase((p) => (p ? { ...p } : p)); // reintenta en el próximo ciclo
+        setPurchase((p) => (p ? { ...p } : p)); // retries on the next cycle
       }
     }, every);
     return () => clearTimeout(id);
@@ -184,7 +194,7 @@ export function AddFundsSheet({ onClose }: { onClose: () => void }) {
 
   const back = () => (step === 'pay' ? setStep('amount') : onClose());
 
-  // ------------------------------------------------------------------ estado de la compra
+  // ------------------------------------------------------------------ purchase state
   if (step === 'status' && purchase) {
     const p = purchase;
     const steps = addSteps(p.status);
@@ -204,9 +214,9 @@ export function AddFundsSheet({ onClose }: { onClose: () => void }) {
       </Button>
     );
 
-    const notice = addNotice(p.notice);
-    // Un problema que no avanza solo (montos que no coinciden) usa el patrón de demora aunque la compra siga
-    // "en curso": la pantalla de espera diría "It keeps going".
+    const notice = addNotice(p.notice, p.held);
+    // A problem that doesn't advance on its own (mismatched amounts) uses the delay pattern even if the purchase is still
+    // "in progress": the waiting screen would say "It keeps going".
     const basePattern = addPattern(p.status);
     const pattern = basePattern === 'waiting' && notice && !notice.progressing ? 'delayed' : basePattern;
 
@@ -245,7 +255,7 @@ export function AddFundsSheet({ onClose }: { onClose: () => void }) {
             kind="failed"
             title={p.failure ? (ERROR_TITLES[p.failure.category] ?? 'Card declined') : 'Payment failed'}
             body={p.failure?.message ?? 'The payment did not go through. You were not charged.'}
-            // Una compra queda failed antes de cobrarse (specs/001-add-funds): no se movió plata.
+            // A purchase becomes failed before being charged (specs/001-add-funds): no money moved.
             moneyMoved={false}
             actions={tryAgainActions}
           />
@@ -253,8 +263,8 @@ export function AddFundsSheet({ onClose }: { onClose: () => void }) {
       );
     }
 
-    // Datos técnicos (id de Coinflow y el aviso del servidor, que puede traer jerga): plegados (regla 7).
-    // Ya reembolsada o revertida, el aviso no se muestra: puede prometer un reintento que no va a pasar.
+    // Technical data (Coinflow id and the server notice, which may contain jargon): collapsed (rule 7).
+    // Once refunded or reversed, the notice is hidden: it could promise a retry that won't happen.
     const showNote = pattern !== 'cancelled' && !!p.notice;
     const technical =
       p.coinflowPaymentId || showNote ? (
@@ -303,7 +313,7 @@ export function AddFundsSheet({ onClose }: { onClose: () => void }) {
               review ? (
                 "Coinflow is reviewing the payment. We'll let you know when it's done. You can close this; it keeps going and shows in Activity."
               ) : notice && !notice.progressing ? (
-                // Un problema que no avanza solo: no se promete que "sigue".
+                // A problem that doesn't advance on its own: don't promise that it "keeps going".
                 notice.line
               ) : (
                 <>
@@ -327,7 +337,7 @@ export function AddFundsSheet({ onClose }: { onClose: () => void }) {
       <SheetFrame title="Add money" onClose={onClose} hero>
         <WaitingScreen
           title={`Adding $${usd(p.amountUsdc)}`}
-          // Un aviso del servidor mientras sigue en curso ("Retrying…") se dice en palabras simples.
+          // A server notice while still in progress ("Retrying…") is put in plain words.
           subtitle={notice?.line ?? "Your payment is processing. Please don't pay again."}
           steps={steps}
           onClose={onClose}
@@ -364,7 +374,7 @@ export function AddFundsSheet({ onClose }: { onClose: () => void }) {
             </span>
           </div>
         )}
-        {/* La pantalla de pago es de Coinflow (iframe): su contenido no se puede rediseñar desde acá. */}
+        {/* The payment screen belongs to Coinflow (iframe): its content can't be redesigned from here. */}
         <iframe
           src={checkoutUrl}
           title="Coinflow secure checkout"
@@ -375,7 +385,7 @@ export function AddFundsSheet({ onClose }: { onClose: () => void }) {
     );
   }
 
-  // ------------------------------------------------------------------ monto
+  // ------------------------------------------------------------------ amount
   return (
     <SheetFrame
       title="Add money"
@@ -404,7 +414,7 @@ export function AddFundsSheet({ onClose }: { onClose: () => void }) {
           }}
           maxDecimals={2}
           invalid={!!amountError}
-          // Mientras se abre el pago, el monto ya está decidido.
+          // While the payment opens, the amount is already decided.
           disabled={!!busy}
           autoFocus
         />
@@ -435,7 +445,7 @@ export function AddFundsSheet({ onClose }: { onClose: () => void }) {
 
       <div className="mt-7">
         {amountValid && !overLimit && !overMax ? (
-          <FeesSummary quote={quoteReady ? quote : null} loading={quoting} error={currentQuoteError} />
+          <FeesSummary quote={quoteReady ? quote : null} loading={quoting} error={currentQuoteError} onRetry={retryQuote} />
         ) : (
           <p className="rounded-[22px] bg-surface px-5 py-5 text-center text-sm text-muted">Enter an amount to see the fees</p>
         )}
@@ -450,14 +460,17 @@ export function AddFundsSheet({ onClose }: { onClose: () => void }) {
   );
 }
 
-/** You get · Fees (desplegable) · You pay, calculado con la cotización de Coinflow. */
-function FeesSummary({ quote, loading, error }: { quote: Quote | null; loading: boolean; error: string | null }) {
+/** You get · Fees (collapsible) · You pay, computed from the Coinflow quote. */
+function FeesSummary({ quote, loading, error, onRetry }: { quote: Quote | null; loading: boolean; error: string | null; onRetry: () => void }) {
   const [open, setOpen] = useState(false);
   if (error) {
     return (
       <p role="alert" className="flex gap-2 rounded-[22px] bg-danger-tint px-4 py-3.5 text-sm font-medium text-danger">
         <AlertIcon className="mt-0.5 w-4 h-4 shrink-0" strokeWidth={2.2} />
-        {error}
+        <span className="flex-1">{error}</span>
+        <button type="button" onClick={onRetry} className="-my-3.5 min-h-11 shrink-0 font-semibold underline">
+          Try again
+        </button>
       </p>
     );
   }
@@ -504,12 +517,12 @@ function FeesSummary({ quote, loading, error }: { quote: Quote | null; loading: 
   );
 }
 
-/** "150.00" a "150"; "150.50" a "150.5". */
+/** "150.00" to "150"; "150.50" to "150.5". */
 function formatPlain(v: string) {
   return String(Number(v));
 }
 
-/** Títulos de los 4 mensajes de error (specs/001-add-funds/spec.md, Errores). */
+/** Titles of the 4 error messages (specs/001-add-funds/spec.md, Errors). */
 const ERROR_TITLES: Record<string, string> = {
   incorrect_card_details: 'Incorrect card details',
   insufficient_funds: 'Insufficient funds',
@@ -517,7 +530,7 @@ const ERROR_TITLES: Record<string, string> = {
   card_declined: 'Card declined',
 };
 
-/** Lee el aviso de la pantalla de pago de Coinflow (puede llegar como texto JSON u objeto). */
+/** Reads the notice from Coinflow's payment screen (it may arrive as JSON text or an object). */
 function readCoinflowMessage(raw: unknown): { success: boolean; paymentId: string | null } {
   let data: unknown = raw;
   if (typeof raw === 'string') {
@@ -532,9 +545,4 @@ function readCoinflowMessage(raw: unknown): { success: boolean; paymentId: strin
   const info = (d.info && typeof d.info === 'object' ? d.info : {}) as Record<string, unknown>;
   const paymentId = [info.paymentId, d.paymentId].find((v): v is string => typeof v === 'string' && v.length > 0) ?? null;
   return { success: d.data === 'success' || d.method === 'success' || !!paymentId, paymentId };
-}
-
-function message(e: unknown) {
-  if (e instanceof Error) return e.message;
-  return 'Something went wrong';
 }

@@ -5,13 +5,13 @@ export default defineConfig({
   resolve: {
     alias: {
       '@': path.resolve(import.meta.dirname, 'src'),
-      // 'server-only' lanza error fuera de Next; en tests lo reemplazamos por un módulo vacío.
+      // 'server-only' throws outside Next; in tests we replace it with an empty module.
       'server-only': path.resolve(import.meta.dirname, 'tests/server-only-stub.ts'),
     },
   },
   test: {
     environment: 'node',
-    include: ['tests/**/*.test.ts'],
+    include: ['tests/**/*.test.{ts,tsx}'],
     setupFiles: ['tests/setup.ts'],
     globalSetup: ['tests/global-setup.ts'],
   },

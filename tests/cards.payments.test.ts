@@ -1,6 +1,6 @@
 /**
- * Tarjeta virtual (specs/004-virtual-card-immersve): espejo de saldo, pagos de prueba y devoluciones
- * (ADR 0013). Immersve y la red son falsos; la base y las firmas EIP-3009 son reales.
+ * Virtual card (specs/004-virtual-card-immersve): balance mirror, test payments and refunds
+ * (ADR 0013). Immersve and the network are fake; the database and EIP-3009 signatures are real.
  */
 import { describe, expect, it, vi } from 'vitest';
 import type { Hex } from 'viem';
@@ -48,12 +48,12 @@ describe('mirror: the card balance is the wallet balance (criteria 5, 6)', () =>
     expect(state).toMatchObject({ stage: 'active', availableUsdc: '42.5', mirror: 'synced' });
     expect(s.state.balance).toBe(USDC(42.5));
 
-    s.chain.set(s.user.walletAddress, USDC(62.5)); // le llegó una transferencia
+    s.chain.set(s.user.walletAddress, USDC(62.5)); // a transfer arrived
     state = await getCardState(s.user, s.deps);
     expect(s.state.balance).toBe(USDC(62.5));
     expect(state.availableUsdc).toBe('62.5');
 
-    s.chain.set(s.user.walletAddress, USDC(52.5)); // envió USDC
+    s.chain.set(s.user.walletAddress, USDC(52.5)); // sent USDC
     await getCardState(s.user, s.deps);
     expect(s.state.balance).toBe(USDC(52.5));
     expect(s.state.withdrawals).toEqual([USDC(10)]);
@@ -93,7 +93,7 @@ describe('test payment (criterion 10)', () => {
     s.chain.autoConfirm = false;
     const { payment, signature } = await pay(s, '2.00');
     expect((await submitPayment(s.user, payment.id, signature, s.deps)).status).toBe('collecting');
-    // La red todavía muestra 42.50 en la wallet, pero el pago ya salió de la tarjeta.
+    // The network still shows 42.50 in the wallet, but the payment has already left the card.
     const state = await getCardState(s.user, s.deps);
     expect(s.state.balance).toBe(USDC(40.5));
     expect(state.availableUsdc).toBe('40.5');
@@ -114,10 +114,10 @@ describe('test payment (criterion 10)', () => {
     const b = await startPayment(s.user, { merchant: 'Test Store', amountUsdc: '2', idempotencyKey: 'same' }, s.deps);
     expect(b.payment.id).toBe(a.payment.id);
     await expect(startPayment(s.user, { merchant: 'Test Store', amountUsdc: '3', idempotencyKey: 'same' }, s.deps)).rejects.toMatchObject({ code: 'idempotency_conflict' });
-    // Otro pago reemplaza al que nunca se firmó (no movió nada)…
+    // Another payment replaces the one that was never signed (it moved nothing)…
     const other = await startPayment(s.user, { merchant: 'Other', amountUsdc: '1', idempotencyKey: 'other' }, s.deps);
     expect((await getPayment(a.payment.id))?.status).toBe('expired');
-    // …pero mientras uno ya firmado sigue en curso, el siguiente espera.
+    // …but while an already-signed one is still in progress, the next one waits.
     await query(`UPDATE card_payments SET status = 'signed' WHERE id = $1`, [other.payment.id]);
     await expect(startPayment(s.user, { merchant: 'Third', amountUsdc: '1', idempotencyKey: 'third' }, s.deps)).rejects.toMatchObject({ code: 'payment_in_progress', httpStatus: 409 });
   });
@@ -147,7 +147,7 @@ describe('payments that move no USDC (criterion 11)', () => {
     expect(done).toMatchObject({ status: 'declined', declineReason: 'Card frozen' });
     expect(s.chain.submitted).toHaveLength(0);
     expect(s.chain.balanceOf(s.user.walletAddress)).toBe(USDC(42.5));
-    // Al descongelar, el pago siguiente pasa.
+    // On unfreezing, the next payment goes through.
     await setFrozen(s.user, false, s.deps);
     const next = await pay(s, '1.00');
     expect((await submitPayment(s.user, next.payment.id, next.signature, s.deps)).status).toBe('collected');
@@ -188,7 +188,7 @@ describe('payments that move no USDC (criterion 11)', () => {
     const { payment, signature } = await pay(s, '2.00');
     await expect(submitPayment(s.user, payment.id, signature, s.deps)).rejects.toMatchObject({ code: 'card_unavailable' });
     expect((await getPayment(payment.id))?.status).toBe('signed');
-    // Un reintento no vuelve a cobrar a ciegas.
+    // A retry does not charge again blindly.
     await submitPayment(s.user, payment.id, signature, s.deps);
     expect(s.state.charges).toHaveLength(0);
     s.clock.advance(20 * 60 * 1000);
@@ -213,11 +213,11 @@ describe('payments that move no USDC (criterion 11)', () => {
     const sent = await submitPayment(s.user, payment.id, signature, s.deps);
     s.chain.txs.set(sent.txHash as Hex, 'not_found');
     await getCardState(s.user, s.deps);
-    expect((await getPayment(payment.id))?.status).toBe('collecting'); // todavía no venció: nunca por demora
+    expect((await getPayment(payment.id))?.status).toBe('collecting'); // not expired yet: never because of delay
     s.clock.advance(20 * 60 * 1000);
     await getCardState(s.user, s.deps);
     expect((await getPayment(payment.id))?.status).toBe('not_collected');
-    // El USDC nunca salió: la tarjeta vuelve a mostrar el saldo real.
+    // The USDC never left: the card shows the real balance again.
     expect(s.state.balance).toBe(USDC(42.5));
   });
 });
@@ -283,7 +283,7 @@ describe('refund (criteria 12, 13)', () => {
 describe('review fixes (T3)', () => {
   it('approved but the USDC transfer cannot even be prepared: one attempt per read, then not collected', async () => {
     const s = await setup();
-    s.chain.mode = 'prepare_rejected'; // p. ej. el usuario movió su USDC antes del cobro
+    s.chain.mode = 'prepare_rejected'; // e.g. the user moved their USDC before the charge
     const { payment, signature } = await pay(s, '2.00');
     const done = await submitPayment(s.user, payment.id, signature, s.deps);
     expect(done.status).toBe('approved');
@@ -327,7 +327,7 @@ describe('review fixes (T3)', () => {
     s.chain.autoConfirm = false;
     const first = await pay(s, '2.00');
     const sent = await submitPayment(s.user, first.payment.id, first.signature, s.deps);
-    // La red lo confirma, pero la base todavía dice `collecting`.
+    // The network confirms it, but the database still says `collecting`.
     s.chain.txs.set(sent.txHash as Hex, 'confirmed');
     s.chain.move(s.user.walletAddress, TREASURY, USDC(2));
     s.chain.autoConfirm = true;
@@ -355,7 +355,7 @@ describe('review fixes (T3)', () => {
     const s = await setup();
     const { payment, signature } = await pay(s, '2.00');
     await submitPayment(s.user, payment.id, signature, s.deps);
-    // activityFor arma también los otros movimientos; con una clave de tesorería de prueba no toca la red (no hay nada pendiente).
+    // activityFor also builds the other movements; with a test treasury key it does not touch the network (nothing is pending).
     vi.stubEnv('TREASURY_PRIVATE_KEY', '0x' + '1'.repeat(64));
     const items = await activityFor({ ...s.user, isAdmin: false }, 10);
     expect(items).toContainEqual(expect.objectContaining({ description: 'Test Store', amountUsdc: '2', type: 'transfer' }));

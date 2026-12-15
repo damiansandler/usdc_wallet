@@ -20,7 +20,8 @@ type Transfer = {
   id: string;
   status: TransferStatus;
   amountUsdc: string;
-  recipientEmail: string;
+  /** null on the demo account: all visitors share it. */
+  recipientEmail: string | null;
   txHash: string | null;
   failureReason: string | null;
   submittedAt: number | null;
@@ -33,7 +34,7 @@ type LookupState = { state: 'idle' | 'checking' | 'found' | 'not_found' | 'self'
 type Step = 'recipient' | 'amount' | 'review' | 'status';
 
 const WAITING_CONFIRMATION = 'waiting_confirmation';
-// Pasado este tiempo sin confirmación se avisa que va a llegar (nunca se muestra como fallido por demora).
+// After this long without confirmation, tell the user it will arrive (never shown as failed because of a delay).
 const SLOW_AFTER_MS = 2 * 60 * 1000;
 
 const normalize = (v: string) => v.replace(/\s+/g, '').toLowerCase();
@@ -41,7 +42,7 @@ const isEmail = (v: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalize(v));
 const isWalletAddress = (v: string) => /^0x[0-9a-f]{40}$/i.test(v.trim());
 const newKey = () => crypto.randomUUID();
 
-/** Send → USDC: email del destinatario → monto → revisión → firma (Privy) → estado. */
+/** Send → USDC: recipient email → amount → review → signature (Privy) → status. */
 export function SendUsdcSheet({
   balance,
   initialEmail,
@@ -51,7 +52,7 @@ export function SendUsdcSheet({
 }: {
   balance: string | null;
   initialEmail?: string;
-  /** Desde un destinatario reciente: si la búsqueda lo encuentra, se salta al monto. */
+  /** From a recent recipient: if the lookup finds them, skip to the amount. */
   skipToAmount?: boolean;
   onBack: () => void;
   onClose: () => void;
@@ -72,11 +73,11 @@ export function SendUsdcSheet({
   const [error, setError] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const receipt = useReceiptDownload();
-  // Cada búsqueda tiene un número: si llega la respuesta de una vieja, se descarta (no cambia el destinatario).
+  // Each search has a number: if the response of an old one arrives, it is discarded (it doesn't change the recipient).
   const lookupSeq = useRef(0);
   const [recents, setRecents] = useState<string[]>([]);
 
-  // Límites vigentes y cupo restante en 24 h.
+  // Current limits and remaining allowance in 24 h.
   useEffect(() => {
     let cancelled = false;
     api<Limits>('/api/transfers/limits')
@@ -87,7 +88,7 @@ export function SendUsdcSheet({
     };
   }, [api]);
 
-  // Destinatarios recientes de USDC, para elegir con un toque en el primer paso.
+  // Recent USDC recipients, to pick with one tap on the first step.
   useEffect(() => {
     let cancelled = false;
     api<{ recipients: { kind: string; email?: string }[] }>('/api/send/recents')
@@ -98,7 +99,7 @@ export function SendUsdcSheet({
     };
   }, [api]);
 
-  // Email precargado (buscador o reciente): se busca apenas abre la pantalla.
+  // Pre-filled email (search box or recent): looked up as soon as the screen opens.
   useEffect(() => {
     if (!initialEmail || !isEmail(initialEmail)) return;
     let cancelled = false;
@@ -133,7 +134,7 @@ export function SendUsdcSheet({
     }
   }
 
-  // Seguimiento del envío hasta un estado final; el reloj alimenta el contador y el aviso de demora.
+  // Track the transfer until a final status; the clock drives the counter and the delay notice.
   useEffect(() => {
     if (step !== 'status' || !transfer || transfer.status !== 'pending') return;
     const tick = setInterval(() => setNow(Date.now()), 1000);
@@ -142,7 +143,7 @@ export function SendUsdcSheet({
         const r = await api<{ transfer: Transfer }>(`/api/transfers/${transfer.id}`);
         setTransfer(r.transfer);
       } catch {
-        setTransfer((t) => (t ? { ...t } : t)); // se reintenta en el próximo ciclo
+        setTransfer((t) => (t ? { ...t } : t)); // retried on the next cycle
       }
     }, 2000);
     return () => {
@@ -157,13 +158,13 @@ export function SendUsdcSheet({
   const belowMin = amountOk && limits !== null && Number(amount) < Number(limits.minUsdc);
   const overDaily = amountOk && limits !== null && Number(amount) > Number(limits.remainingUsdc);
   const amountReady = amountOk && !overBalance && !belowMin && !overDaily;
-  // Se elige el menor de los dos strings (sin pasar el resultado por number, que podría dar notación científica).
+  // Pick the smaller of the two strings (without passing the result through number, which could give scientific notation).
   const maxAmount =
     balance === null ? null : floor2(limits && Number(limits.remainingUsdc) < Number(balance) ? limits.remainingUsdc : balance);
 
   function toReview() {
     setError(null);
-    setIdempotencyKey(newKey()); // una clave por intento: un doble toque en Confirm reusa la misma
+    setIdempotencyKey(newKey()); // one key per attempt: a double tap on Confirm reuses the same one
     setStep('review');
   }
 
@@ -179,12 +180,12 @@ export function SendUsdcSheet({
       setTransfer(created.transfer);
       createdId = created.transfer.id;
       if (created.transfer.status !== 'created') {
-        // Ya se había enviado con esta clave (reintento): se muestra su estado.
+        // Already sent with this key (retry): show its status.
         setStep('status');
         return;
       }
 
-      // Mientras Privy muestra su ventana de confirmación no se tapa la pantalla.
+      // While Privy shows its confirmation window, the screen is not covered.
       setBusy(WAITING_CONFIRMATION);
       const { signature } = await signTypedData(withDomainType(created.typedData), {
         uiOptions: usdcPrompt(amount, recipientEmail),
@@ -199,7 +200,7 @@ export function SendUsdcSheet({
       setNow(Date.now());
       setStep('status');
     } catch (e) {
-      // La autorización venció mientras firmaba: el envío quedó fallido; se muestra la pantalla de falla.
+      // The authorization expired while signing: the transfer failed; show the failure screen.
       if (e instanceof ApiError && e.body.code === 'authorization_expired' && createdId) {
         const id = createdId;
         const r = await api<{ transfer: Transfer }>(`/api/transfers/${id}`).catch(() => null);
@@ -210,7 +211,7 @@ export function SendUsdcSheet({
         }
       }
       setError(errorText(e));
-      // Un rechazo del límite actualiza el cupo mostrado.
+      // A limit rejection updates the allowance shown.
       if (e instanceof ApiError && e.body.code === 'daily_limit') api<Limits>('/api/transfers/limits').then(setLimits).catch(() => undefined);
     } finally {
       setBusy(null);
@@ -222,7 +223,7 @@ export function SendUsdcSheet({
     toReview();
   }
 
-  // ------------------------------------------------------------------ pantallas
+  // ------------------------------------------------------------------ screens
 
   const back =
     step === 'recipient' ? onBack : step === 'amount' ? () => setStep('recipient') : step === 'review' ? () => setStep('amount') : undefined;
@@ -232,20 +233,21 @@ export function SendUsdcSheet({
     const pendingFor = now - (transfer.submittedAt ?? transfer.createdAt);
     const slow = transfer.status === 'pending' && pendingFor > SLOW_AFTER_MS;
     const amountText = money(transfer.amountUsdc);
+    const to = transfer.recipientEmail ?? recipientEmail; // on the demo, the one just typed here
 
     if (transfer.status === 'confirmed') {
       return (
         <SheetFrame title="USDC sent" onClose={onClose} hero>
           <DoneScreen
             title="USDC sent"
-            subtitle={`to ${transfer.recipientEmail}`}
+            subtitle={`to ${to}`}
             via="person"
             ticket={{
               label: 'They got',
               amount: amountText,
               unit: 'USDC',
               rows: [
-                { label: 'To', value: transfer.recipientEmail },
+                { label: 'To', value: to },
                 { label: 'Fee', value: '$0.00 · network covered' },
                 ...(transfer.txHash
                   ? [{ label: 'Transaction', value: `${transfer.txHash.slice(0, 6)}…${transfer.txHash.slice(-6)}`, href: `${EXPLORER}/tx/${transfer.txHash}`, copy: transfer.txHash }]
@@ -269,7 +271,7 @@ export function SendUsdcSheet({
             kind="failed"
             title="Transfer failed"
             body={transfer.failureReason ?? 'The transfer could not be sent.'}
-            // Un envío de USDC queda failed solo si no salió (revirtió o la autorización no se usó).
+            // A USDC send becomes failed only if it never went out (it reverted or the authorization wasn't used).
             moneyMoved={false}
             actions={
               <>
@@ -292,7 +294,7 @@ export function SendUsdcSheet({
           <NoticeScreen
             kind="delayed"
             title="Taking longer than usual"
-            body={`Your ${amountText} USDC to ${transfer.recipientEmail} will arrive. You can close this; it keeps going and shows in Activity.`}
+            body={`Your ${amountText} USDC to ${to} will arrive. You can close this; it keeps going and shows in Activity.`}
             details={transfer.txHash ? <TechnicalHash hash={transfer.txHash} /> : undefined}
             actions={
               <Button onClick={onClose} className="w-full">
@@ -308,7 +310,7 @@ export function SendUsdcSheet({
       <SheetFrame title="Send USDC" onClose={onClose} hero>
         <WaitingScreen
           title={`Sending $${amountText}`}
-          subtitle={`To ${transfer.recipientEmail}. This only takes a few seconds.`}
+          subtitle={`To ${to}. This only takes a few seconds.`}
           steps={[
             { label: 'Approved by you', state: 'done' },
             { label: 'Sending', state: 'active', detail: `${Math.max(0, Math.round(pendingFor / 1000))}s` },
@@ -321,7 +323,7 @@ export function SendUsdcSheet({
   }
 
   if (step === 'review') {
-    // Mientras Privy muestra su ventana de firma no se cambia el botón.
+    // While Privy shows its signing window the button isn't changed.
     const working = busy && busy !== WAITING_CONFIRMATION ? busy : null;
     return (
       <SheetFrame
@@ -406,7 +408,7 @@ export function SendUsdcSheet({
           </p>
           {balance !== null && (
             <div className="mt-2 flex items-center gap-2 text-sm text-muted tabular-nums">
-              {/* En el escritorio el saldo ya está en el encabezado ("$X available"): acá queda solo Max. */}
+              {/* On desktop the balance is already in the header ("$X available"): here only Max remains. */}
               <span className="lg:hidden">Balance ${money(balance)}</span>
               {maxAmount !== null && Number(maxAmount) > 0 && (
                 <button type="button" onClick={() => setAmount(maxAmount)} className="-my-2 inline-flex min-h-11 items-center">
@@ -420,7 +422,7 @@ export function SendUsdcSheet({
     );
   }
 
-  // Paso 1: email del destinatario.
+  // Step 1: recipient email.
   const typedEmail = normalize(emailInput);
   const result = lookup.email === typedEmail || lookup.state === 'error' ? lookup : { state: 'idle' as const, email: '' };
   const pickRecent = (email: string) => {
@@ -457,8 +459,8 @@ export function SendUsdcSheet({
           <MailIcon className="w-[18px] h-[18px] shrink-0 text-faint" />
           <input
             id="recipient-email"
-            // type="text": con type="email" el navegador bloquea el envío de una dirección 0x… y el
-            // usuario no ve nuestro aviso de que las wallets no se aceptan.
+            // type="text": with type="email" the browser blocks submitting a 0x… address and the
+            // user never sees our notice that wallets are not accepted.
             type="text"
             inputMode="email"
             autoCapitalize="none"
@@ -568,7 +570,7 @@ function Notice({ tone, title, body }: { tone: 'amber' | 'danger'; title: string
   );
 }
 
-/** Hash del envío dentro de "Technical details" (regla 7 del spec). */
+/** Send hash inside "Technical details" (spec rule 7). */
 function TechnicalHash({ hash }: { hash: string }) {
   return (
     <details className="rounded-3xl border border-line bg-white px-5 text-left">

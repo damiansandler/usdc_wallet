@@ -1,6 +1,6 @@
 import WalletApp from "@/components/wallet-app";
 
-// Toda la UI depende de la sesión de Privy en el cliente; no hay nada que prerenderizar.
+// The whole UI depends on the Privy session in the client; there is nothing to prerender.
 export const instant = false;
 
 export default function Page() {

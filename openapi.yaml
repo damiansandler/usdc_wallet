@@ -68,7 +68,7 @@ components:
       enum: [incorrect_card_details, insufficient_funds, contact_bank, card_declined]
     Purchase:
       type: object
-      required: [id, status, amountUsdc, totalUsd, fees, createdAt, updatedAt]
+      required: [id, status, amountUsdc, totalUsd, fees, held, createdAt, updatedAt]
       properties:
         id: { type: string, format: uuid }
         status: { $ref: '#/components/schemas/PurchaseStatus' }
@@ -83,6 +83,7 @@ components:
             category: { $ref: '#/components/schemas/ErrorCategory' }
             message: { type: string }
         notice: { type: [string, 'null'] }
+        held: { type: boolean, description: 'true = what arrived doesn''t match the purchase: it isn''t forwarded and won''t move until a person reviews it' }
         createdAt: { type: integer, description: ms }
         updatedAt: { type: integer, description: ms }
         depositedAt: { type: [integer, 'null'] }
@@ -100,7 +101,7 @@ components:
         id: { type: string, format: uuid }
         status: { $ref: '#/components/schemas/TransferStatus' }
         amountUsdc: { type: string, example: '10' }
-        recipientEmail: { type: string, format: email }
+        recipientEmail: { type: [string, 'null'], format: email, description: 'null for the shared demo account: the next visitor would see it (ADR 0016)' }
         txHash: { type: [string, 'null'] }
         failureReason: { type: [string, 'null'], example: Not enough balance }
         submittedAt: { type: [integer, 'null'], description: ms }
@@ -366,7 +367,7 @@ components:
         status: { $ref: '#/components/schemas/WithdrawalStatus' }
         amountUsdc: { type: string, example: '10.00' }
         rail: { type: string, enum: [bre-b] }
-        keyValue: { type: string, description: The Bre-B key }
+        keyValue: { type: [string, 'null'], description: 'The Bre-B key; null for the shared demo account (ADR 0016)' }
         holderName: { type: [string, 'null'] }
         quote:
           type: object
@@ -398,7 +399,7 @@ components:
         code:
           type: string
           enum:
-            [invalid_amount, invalid_key, quote_unavailable, below_minimum, insufficient_balance, provider_rejected,
+            [invalid_request, idempotency_conflict, invalid_amount, invalid_key, quote_unavailable, below_minimum, insufficient_balance, provider_rejected,
              not_found, invalid_state, authorization_expired, invalid_signature, deposit_rejected]
 
     CardState:
@@ -634,6 +635,7 @@ paths:
   /api/send/recents:
     get:
       summary: The user's latest recipients (USDC and Bre-B), without repeats
+      description: Always empty for the shared demo account, whose recipients belong to other visitors (ADR 0016).
       responses:
         '200':
           description: List (at most 5), newest first
@@ -823,13 +825,14 @@ paths:
           application/json:
             schema:
               type: object
-              required: [amountUsdc, keyValue]
+              required: [amountUsdc, keyValue, idempotencyKey]
               properties:
                 amountUsdc: { type: string, example: '10' }
                 keyValue: { type: string, example: '3001234567' }
+                idempotencyKey: { type: string, maxLength: 100, description: 'One per attempt. The same key returns the same cash-out in its current state, so a lost response never becomes a second one.' }
       responses:
         '201':
-          description: Cash-out created, waiting for the signature
+          description: 'Cash-out waiting for the signature (`payout_created`), or the one already started with this key, in its current state. Sign only if it is `payout_created`.'
           content:
             application/json:
               schema:
@@ -840,7 +843,7 @@ paths:
                   typedData: { $ref: '#/components/schemas/TypedData' }
         '400': { description: 'Incomplete body; invalid_amount, invalid_key, below_minimum or insufficient_balance', content: { application/json: { schema: { $ref: '#/components/schemas/WithdrawalError' } } } }
         '403': { description: Admin account }
-        '409': { description: 'The Privy wallet isn''t ready (invalid_state)', content: { application/json: { schema: { $ref: '#/components/schemas/WithdrawalError' } } } }
+        '409': { description: 'The Privy wallet isn''t ready (invalid_state), or the key was used with other details (idempotency_conflict)', content: { application/json: { schema: { $ref: '#/components/schemas/WithdrawalError' } } } }
         '422': { description: 'The provider rejected the payout (provider_rejected); the cash-out is failed and nothing moved', content: { application/json: { schema: { $ref: '#/components/schemas/WithdrawalError' } } } }
         '503': { description: 'No quote available (quote_unavailable); nothing created', content: { application/json: { schema: { $ref: '#/components/schemas/WithdrawalError' } } } }
 

@@ -1,16 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { addNotice } from '@/lib/ui/add';
 
-// Spec 006, regla 7: los avisos técnicos del servidor se dicen en palabras simples y sin prometer de más.
+// Spec 006, rule 7: the server's technical notices are put in plain words and without over-promising.
 describe('add money: server notices in plain words', () => {
   it('a mismatch does not promise progress', () => {
-    const n = addNotice('Mismatch: the treasury received 9 USDC instead of 10');
+    const n = addNotice('We are checking this purchase. Your funds are safe.', true);
     expect(n?.progressing).toBe(false);
-    expect(n?.line).not.toMatch(/treasury|USDC instead/);
+    expect(n?.line).toMatch(/Contact support/);
   });
 
   it('a retry says so without the raw network error', () => {
-    const n = addNotice('The transfer to your wallet could not be sent yet (nonce too low). Retrying.');
+    const n = addNotice('The transfer to your wallet could not be sent yet. Retrying.');
     expect(n).toEqual({ line: "We're retrying the transfer to your wallet.", progressing: true });
   });
 

@@ -3,7 +3,7 @@ import { config } from '@/server/config';
 import { coinflowRequest, CoinflowHttpError } from './http';
 import { normalizePayment, type CoinflowPayment } from './mapping';
 
-/** Fees y total de una compra, en centavos de USD. */
+/** Fees and total of a purchase, in USD cents. */
 export type CoinflowTotals = {
   subtotalCents: number;
   cardCents: number;
@@ -16,19 +16,19 @@ export type CoinflowTotals = {
 
 export type CheckoutLinkInput = {
   purchaseId: string;
-  /** Id del usuario en la app (Privy). Coinflow lo usa como cliente. */
+  /** User id in the app (Privy). Coinflow uses it as the customer. */
   userId: string;
   email: string | null;
   wallet: string;
   subtotalCents: number;
 };
 
-/** Lo que la app necesita de Coinflow. En tests se reemplaza por un falso. */
+/** What the app needs from Coinflow. Replaced by a fake in tests. */
 export interface CoinflowApi {
   getTotals(input: { subtotalCents: number; wallet: string }): Promise<CoinflowTotals>;
   createCheckoutLink(input: CheckoutLinkInput): Promise<string>;
   getPayment(paymentId: string): Promise<CoinflowPayment | null>;
-  /** Pagos de las últimas `sinceMs` (para recuperar webhooks perdidos). */
+  /** Payments from the last `sinceMs` (to recover lost webhooks). */
   listRecentPayments(sinceMs: number): Promise<CoinflowPayment[]>;
 }
 
@@ -36,8 +36,8 @@ type Cents = { cents?: number } | undefined;
 const cents = (v: Cents) => (typeof v?.cents === 'number' ? v.cents : 0);
 
 /**
- * Implementación HTTP. Sin `destinationAuthKey`: la cuenta sandbox lo tiene deshabilitado, así
- * que Coinflow liquida en la dirección de la cuenta (la tesorería) y la app reenvía al usuario.
+ * HTTP implementation. No `destinationAuthKey`: the sandbox account has it disabled, so
+ * Coinflow settles to the account's address (the treasury) and the app forwards to the user.
  */
 export class HttpCoinflowApi implements CoinflowApi {
   async getTotals({ subtotalCents, wallet }: { subtotalCents: number; wallet: string }): Promise<CoinflowTotals> {
@@ -79,9 +79,9 @@ export class HttpCoinflowApi implements CoinflowApi {
         blockchain: 'polygon',
         settlementType: 'USDC',
         allowedPaymentMethods: ['card'],
-        // Coinflow lo exige para pagar con tarjeta aunque el panel muestre la protección contra
-        // contracargos como "not enabled". El partnerId de sandbox es "test" (el de producción lo da
-        // Coinflow al completar su formulario de protección).
+        // Coinflow requires it for card payments even though the dashboard shows chargeback
+        // protection as "not enabled". The sandbox partnerId is "test" (the production one is given by
+        // Coinflow after completing its protection form).
         chargebackProtectionData: [
           {
             productName: 'USDC',
@@ -94,7 +94,7 @@ export class HttpCoinflowApi implements CoinflowApi {
         idempotencyKey: input.purchaseId,
         expiresIn: { minutes: 30 },
       },
-      // Con clave de idempotencia es seguro reintentar.
+      // With an idempotency key it is safe to retry.
       retry: true,
     });
     if (!res.link) throw new CoinflowHttpError(502, 'Checkout link response without link');

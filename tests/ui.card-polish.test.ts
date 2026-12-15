@@ -1,4 +1,4 @@
-/** Arreglos de la critique de impeccable (2026-11-23): tarjeta y ventana de firma (src/lib/ui/card.ts, sign.ts). */
+/** Fixes from the impeccable critique (2026-11-23): card and signing window (src/lib/ui/card.ts, sign.ts). */
 import { describe, expect, it } from 'vitest';
 import type { CardPayment } from '@/components/card/types';
 import { cardHint, embossedLabel, isPlaceholderHolder, purchaseDone, revealErrorText } from '@/lib/ui/card';
@@ -15,7 +15,7 @@ describe('card identity', () => {
   });
 
   it('never prints the placeholder embossed name on the card', () => {
-    // El emisor de prueba devuelve el nombre inventado en mayúsculas y sin "_" ("TESTRXHLJZWCJJ SIZCTHPWCQ").
+    // The test issuer returns the made-up name in uppercase and without "_" ("TESTRXHLJZWCJJ SIZCTHPWCQ").
     expect(embossedLabel('TESTRXHLJZWCJJ SIZCTHPWCQ', SANDBOX_HOLDER)).toBeNull();
     expect(embossedLabel('test_abc def', null)).toBeNull();
     expect(embossedLabel('JUAN PEREZ', 'JUAN PEREZ')).toBe('JUAN PEREZ');
@@ -29,7 +29,7 @@ describe('card hint under the actions', () => {
     expect(cardHint({ ...base, revealError: "Couldn't load your card details. Try again." })).toEqual({ text: "Couldn't load your card details. Try again.", error: true });
   });
   it('keeps the other states', () => {
-    // Mientras carga y en reposo, el botón ya lo dice: la línea queda vacía.
+    // While loading and at rest, the button already says it: the line stays empty.
     expect(cardHint({ ...base, loading: true }).text).toBe('');
     expect(cardHint({ ...base, shown: true }).text).toMatch(/hide on their own/);
     expect(cardHint({ ...base, frozen: true }).text).toMatch(/^Frozen/);

@@ -8,14 +8,14 @@ import { Button, IconButton } from './ui/button';
 import { AlertIcon, BackIcon, LockIcon, MailIcon, Mark } from './ui/icons';
 import { CodeInput, TextField } from './ui/inputs';
 
-/** Espera antes de poder pedir otro código (evita mandar varios mails seguidos). */
+/** Wait before another code can be requested (avoids sending several emails in a row). */
 const RESEND_AFTER_S = 30;
 
 /**
- * Ingreso y registro con email (código de un solo uso de Privy, flujo "headless": no se abre su ventana).
- * Dirección B (spec 006):
- * - Celular: pantalla azul con la marca y el mensaje; el formulario queda abajo en blanco, con borde recto.
- * - Escritorio: pantalla dividida, panel azul a la izquierda y el formulario centrado a la derecha.
+ * Email sign-in and sign-up (Privy one-time code, "headless" flow: its window doesn't open).
+ * Direction B (spec 006):
+ * - Mobile: blue screen with the brand and the message; the form stays below on white, with a straight edge.
+ * - Desktop: split screen, blue panel on the left and the form centered on the right.
  */
 export function SignInScreen({ notice = null }: { notice?: string | null } = {}) {
   const flow = useEmailSignIn(notice);
@@ -29,14 +29,14 @@ export function SignInScreen({ notice = null }: { notice?: string | null } = {})
 
 type Flow = ReturnType<typeof useEmailSignIn>;
 
-/** `notice`: aviso inicial, por ejemplo cuando el demo no pudo entrar solo (spec 007). */
+/** `notice`: initial notice, for example when the demo couldn't sign in on its own (spec 007). */
 function useEmailSignIn(notice: string | null) {
   const { sendCode, loginWithCode, state } = useLoginWithEmail();
   const [email, setEmail] = useState('');
   const [code, setCode] = useState('');
   const [step, setStep] = useState<'email' | 'code'>('email');
   const [error, setError] = useState<string | null>(notice);
-  // Solo un código equivocado pone las casillas en rojo; un problema al reenviar no.
+  // Only a wrong code turns the boxes red; a problem on resend doesn't.
   const [codeRejected, setCodeRejected] = useState(false);
   const [resent, setResent] = useState(false);
   const [resendAt, setResendAt] = useState(0);
@@ -47,7 +47,7 @@ function useEmailSignIn(notice: string | null) {
   const emailOk = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email.trim());
   const waitS = secondsLeft(resendAt, now);
 
-  // Cuenta regresiva para "Resend code": se detiene sola al llegar a 0.
+  // Countdown for "Resend code": stops by itself at 0.
   useEffect(() => {
     if (step !== 'code' || resendAt <= Date.now()) return;
     const id = setInterval(() => {
@@ -124,7 +124,7 @@ function Rings({ className }: { className: string }) {
   );
 }
 
-/** Dos tarjetas flotando: la blanca (la app) y la azul oscura (la tarjeta virtual). */
+/** Two floating cards: the white one (the app) and the dark blue one (the virtual card). */
 function FloatingCards() {
   return (
     <div aria-hidden className="relative h-[200px] w-[300px] lg:h-[290px] lg:w-[440px]">
@@ -146,14 +146,14 @@ function HeroSide({ flow }: { flow: Flow }) {
     <section className="relative flex flex-1 flex-col overflow-clip bg-hero px-6 pb-8 pt-safe lg:min-h-dvh lg:items-center lg:justify-center lg:gap-11 lg:px-16 lg:py-24 lg:text-center">
       <Rings className="-top-[220px] lg:top-[42%] lg:-translate-y-1/2" />
 
-      {/* Celular: marca (y volver en el paso del código). Escritorio: marca arriba a la izquierda. */}
+      {/* Mobile: brand (and back on the code step). Desktop: brand at the top left. */}
       <header className="relative flex items-center justify-between pt-4 lg:absolute lg:left-12 lg:top-10 lg:pt-0">
         {codeStep ? (
           <IconButton label="Use a different email" tone="onHero" onClick={flow.changeEmail} className="lg:hidden">
             <BackIcon className="w-[18px] h-[18px]" strokeWidth={2} />
           </IconButton>
         ) : null}
-        {/* 36 px en el celular, 40 px en escritorio (en los dos pasos). */}
+        {/* 36 px on mobile, 40 px on desktop (on both steps). */}
         <span className="lg:hidden">
           <Mark size={36} tone="onHero" />
         </span>
@@ -166,7 +166,7 @@ function HeroSide({ flow }: { flow: Flow }) {
 
       {codeStep ? (
         <>
-          {/* Celular: el aviso del mail va en el azul. */}
+          {/* Mobile: the email notice goes on the blue. */}
           <div className="relative flex flex-1 flex-col items-center justify-center pt-10 text-center lg:hidden" aria-live="polite">
             <span aria-hidden className="flex h-[72px] w-[72px] items-center justify-center rounded-3xl bg-white/15">
               <MailIcon className="w-[34px] h-[34px]" strokeWidth={1.8} />
@@ -196,7 +196,7 @@ function Tagline({ className }: { className: string }) {
   );
 }
 
-/* ----------------------------- Lado del formulario ----------------------------- */
+/* ----------------------------- Form side ----------------------------- */
 
 function FormSide({ flow }: { flow: Flow }) {
   return (
@@ -262,8 +262,8 @@ function CodeStep({ flow }: { flow: Flow }) {
         label="6-digit code"
         autoFocus
         value={flow.code}
-        // Sin `disabled` mientras se verifica: el campo conserva el foco (y el teclado del teléfono)
-        // para escribir otro código si este era incorrecto, como antes del rediseño.
+        // No `disabled` while verifying: the field keeps focus (and the phone's keyboard)
+        // so another code can be typed if this one was wrong, as before the redesign.
         invalid={flow.codeRejected}
         onChange={(v) => {
           if (flow.verifying) return;

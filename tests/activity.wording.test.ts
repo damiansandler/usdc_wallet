@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { mxActivityDescription } from '@/server/activity';
 
-// Spec 006 (regla 2): la actividad no muestra avisos de testnet; el resto del texto se mantiene.
+// Spec 006 (rule 2): activity shows no testnet notices; the rest of the text is kept.
 describe('activity wording', () => {
   it('a Mexico withdrawal never says "testnet", even when staging was assumed paid', () => {
     const text = mxActivityDescription({ cardLast4: '0359', status: 'completed', providerStatus: 'assumed_paid_testnet' });

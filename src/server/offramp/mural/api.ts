@@ -12,8 +12,8 @@ import type {
 } from './wire';
 
 /**
- * Endpoints de Mural que usa el offramp, con sus formatos tal cual.
- * Implementaciones: SimulatedMuralApi (ahora) y un cliente HTTP (cuando haya sandbox).
+ * Mural endpoints used by the offramp, with their formats as-is.
+ * Implementations: SimulatedMuralApi (now) and an HTTP client (once there is a sandbox).
  */
 export interface MuralApi {
   /** GET /api/utilities/validations/bre-b?keyValue= */
@@ -32,7 +32,7 @@ export interface MuralApi {
   getPayoutRequest(id: string): Promise<MuralPayoutRequest>;
 }
 
-/** Error HTTP de Mural con su cuerpo `{ errorInstanceId, name, message, params }`. */
+/** Mural HTTP error with its body `{ errorInstanceId, name, message, params }`. */
 export class MuralApiError extends Error {
   constructor(public readonly httpStatus: number, public readonly body: MuralErrorBody) {
     super(`${body.name}: ${body.message}`);
@@ -41,8 +41,8 @@ export class MuralApiError extends Error {
 }
 
 /**
- * Nombres de error documentados en el OpenAPI de Mural.
- * Los marcados UNVERIFIED los inventa el simulador: el nombre real puede ser otro.
+ * Error names documented in Mural's OpenAPI.
+ * Those marked UNVERIFIED are invented by the simulator: the real name may differ.
  */
 export const MURAL_ERRORS = {
   quoteExpired: 'PayoutQuoteExpiredException',

@@ -2,7 +2,7 @@ import { cancelWithdrawal } from '@/server/mx-withdrawals/flow';
 import { mxWithdrawalDeps } from '@/server/mx-withdrawals/deps';
 import { handleError, jsonBody, requireMxUser, toPublic } from '@/server/mx-withdrawals/http';
 
-/** Cancela antes de mover plata. Body: { reason: 'closed' | 'not_signed' } */
+/** Cancels before any money moves. Body: { reason: 'closed' | 'not_signed' } */
 export async function POST(request: Request, ctx: RouteContext<'/api/mx-withdrawals/[id]/cancel'>) {
   try {
     const user = await requireMxUser(request);

@@ -1,8 +1,8 @@
 import { PDFDocument, rgb, StandardFonts, type PDFFont, type PDFPage } from 'pdf-lib';
 
 /**
- * Dibujo común de los recibos PDF (retiros y compras). Solo usa fuentes estándar (Helvetica,
- * WinAnsi), así que el texto se limpia de caracteres que esa codificación no soporta.
+ * Shared drawing for PDF receipts (withdrawals and purchases). It only uses standard fonts (Helvetica,
+ * WinAnsi), so text is stripped of characters that encoding does not support.
  */
 
 const EXPLORER = 'https://amoy.polygonscan.com/tx/';
@@ -26,7 +26,7 @@ export type ReceiptRow = { label: string; value: string; style?: 'bold' | 'mono'
 export type ReceiptSpec = {
   title: string;
   subject: string;
-  /** Texto del encabezado a la derecha (ej. "TRANSFER RECEIPT"). */
+  /** Header text on the right (e.g. "TRANSFER RECEIPT"). */
   kind: string;
   reference: string;
   headline: string;
@@ -61,14 +61,14 @@ export async function renderReceiptPdf(s: ReceiptSpec): Promise<Uint8Array> {
   const center = (t: string, y: number, size: number, f: PDFFont = font, color = C.body) =>
     text(t, (width - f.widthOfTextAtSize(clean(t), size)) / 2, y, size, f, color);
 
-  // ---- Encabezado
+  // ---- Header
   page.drawRectangle({ x: 0, y: height - 72, width, height: 72, color: C.ink });
   text('USDC Wallet', M, height - 44, 16, bold, rgb(1, 1, 1));
   text('USDC on Polygon', M, height - 60, 9, font, rgb(0.75, 0.8, 0.88));
   right(s.kind, width - M, height - 44, 11, bold, rgb(1, 1, 1));
   right(`Ref. ${s.reference.slice(0, 8).toUpperCase()}`, width - M, height - 60, 9, font, rgb(0.75, 0.8, 0.88));
 
-  // ---- Estado
+  // ---- Status
   let y = height - 140;
   drawCheck(page, width / 2, y, 24);
   y -= 46;
@@ -85,7 +85,7 @@ export async function renderReceiptPdf(s: ReceiptSpec): Promise<Uint8Array> {
     center(s.note, y, 9, font, C.amberText);
   }
 
-  // ---- Detalle
+  // ---- Details
   y -= 44;
   text(s.detailsTitle, M, y, 9, bold, C.muted);
   y -= 12;
@@ -101,7 +101,7 @@ export async function renderReceiptPdf(s: ReceiptSpec): Promise<Uint8Array> {
   }
   y -= s.rows.length * rowH;
 
-  // ---- Transacción on-chain
+  // ---- On-chain transaction
   if (s.txHash) {
     y -= 30;
     text(s.txTitle ?? 'ON-CHAIN TRANSACTION', M, y, 9, bold, C.muted);
@@ -111,10 +111,10 @@ export async function renderReceiptPdf(s: ReceiptSpec): Promise<Uint8Array> {
     text(`${EXPLORER}${s.txHash}`, M, y, 7.5, font, C.usdc);
   }
 
-  // ---- Pie
+  // ---- Footer
   page.drawLine({ start: { x: M, y: 70 }, end: { x: width - M, y: 70 }, thickness: 0.5, color: C.line });
   text(`Generated ${formatDate((s.now ?? new Date()).getTime())}`, M, 52, 8, font, C.muted);
-  // Se mantiene la aclaración (el comprobante no vale como documento financiero), sin avisos de testnet (spec 006).
+  // The disclaimer is kept (the receipt is not a financial document), without testnet notices (spec 006).
   right('Not a financial document', width - M, 52, 8, font, C.muted);
 
   return pdf.save();
@@ -127,7 +127,7 @@ function drawCheck(page: PDFPage, cx: number, cy: number, r: number) {
   page.drawLine({ start: { x: cx - r * 0.12, y: cy - r * 0.32 }, end: { x: cx + r * 0.45, y: cy + r * 0.3 }, thickness: 3.2, color: rgb(1, 1, 1) });
 }
 
-/** Deja solo caracteres representables en WinAnsi (Helvetica estándar). */
+/** Keeps only characters representable in WinAnsi (standard Helvetica). */
 export function clean(s: string): string {
   return s
     .replace(/≈/g, '~')
@@ -135,7 +135,7 @@ export function clean(s: string): string {
     .replace(/[^\x20-\x7E\xA0-\xFF]/gu, (ch) => ch.normalize('NFKD').replace(/[^\x20-\x7E]/g, '') || '?');
 }
 
-/** Recorta con "..." si el texto no entra en el ancho. */
+/** Truncates with "..." if the text does not fit the width. */
 function fit(s: string, f: PDFFont, size: number, maxWidth: number) {
   let t = clean(s);
   if (f.widthOfTextAtSize(t, size) <= maxWidth) return t;

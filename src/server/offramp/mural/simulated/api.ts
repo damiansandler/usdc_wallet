@@ -25,11 +25,11 @@ import { MAGIC_KEYS, outcomeForKey, type FiatOutcome } from './scenarios';
 import type { SimStore } from './store';
 
 /**
- * Imita la API de payouts de Mural (sandbox) para COP. Es fiel al sandbox: no "mejora" su
- * comportamiento. Por defecto el payout fiat queda en `pending` para siempre y no entrega fondos.
+ * Mimics Mural's payouts API (sandbox) for COP. It is faithful to the sandbox: it does not "improve" its
+ * behavior. By default the fiat payout stays `pending` forever and delivers no funds.
  *
- * Los estados avanzan por evaluación perezosa: se calculan a partir de timestamps cada vez que
- * se consultan, sin timers. Así funciona aunque el proceso se reinicie.
+ * Statuses advance by lazy evaluation: they are computed from timestamps every time they
+ * are queried, without timers. That way it works even if the process restarts.
  */
 
 type SimPayoutItem = {
@@ -59,7 +59,7 @@ type SimAccountState = { balanceUnits: string };
 const ACCOUNT_ID = '00000000-0000-4000-8000-00000000a11c';
 const ORGANIZATION_ID = '00000000-0000-4000-8000-0000000000e9';
 const SIM_COP_BANKS = ['Bancolombia', 'Banco de Bogotá', 'Davivienda', 'BBVA Colombia', 'Banco de Occidente'];
-const RATE_DRIFT = '1.015'; // cuánto "se mueve" la tasa cuando vence una cotización (simulado)
+const RATE_DRIFT = '1.015'; // how much the rate "moves" when a quote expires (simulated)
 const PAYOUT_PURPOSES = [
   'VENDOR_PAYMENT', 'PAYROLL', 'TAX_PAYMENT', 'RENT_LEASE_PAYMENT', 'SUPPLIER_PAYMENT', 'PERSONAL_GIFT',
   'FAMILY_SUPPORT', 'CHARITABLE_DONATION', 'EXPENSE_REIMBURSEMENT', 'BILL_UTILITY_PAYMENT', 'TRAVEL_EXPENSES',
@@ -91,7 +91,7 @@ export class SimulatedMuralApi implements MuralApi {
   }
 
   async getBankDetails(rail: MuralFiatAndRailCode): Promise<MuralBanksInfo> {
-    // Bre-B identifica al destinatario por la llave: no requiere banco.
+    // Bre-B identifies the recipient by the key: no bank required.
     return { bankDetails: { [rail]: { bankNames: rail === 'cop' ? SIM_COP_BANKS : [] } } };
   }
 
@@ -127,7 +127,7 @@ export class SimulatedMuralApi implements MuralApi {
 
   async getAccount(accountId: string): Promise<MuralAccount> {
     if (accountId !== ACCOUNT_ID) this.fail(404, MURAL_ERRORS.notFound, `Account ${accountId} not found`);
-    for (const p of await this.listPayouts()) await this.advance(p); // aplica reembolsos pendientes
+    for (const p of await this.listPayouts()) await this.advance(p); // applies pending refunds
     const { balanceUnits } = await this.account();
     return {
       id: ACCOUNT_ID,
@@ -143,13 +143,13 @@ export class SimulatedMuralApi implements MuralApi {
   }
 
   async createPayoutRequest(body: MuralNewPayoutRequest, idempotencyKey?: string): Promise<MuralPayoutRequest> {
-    // Idempotencia (header `idempotency-key`): misma clave + mismo cuerpo = misma respuesta original.
+    // Idempotency (`idempotency-key` header): same key + same body = same original response.
     const bodyHash = createHash('sha256').update(JSON.stringify(body)).digest('hex');
     if (idempotencyKey) {
       const cached = await this.read<{ bodyHash: string; response: MuralPayoutRequest }>(`idem:${idempotencyKey}`);
       if (cached) {
         if (cached.bodyHash !== bodyHash) {
-          // UNVERIFIED: Mural no documenta qué pasa si se reusa la clave con otro cuerpo.
+          // UNVERIFIED: Mural does not document what happens if the key is reused with another body.
           this.fail(422, MURAL_ERRORS.idempotencyConflict, 'Idempotency key was already used with a different request body');
         }
         return cached.response;
@@ -176,7 +176,7 @@ export class SimulatedMuralApi implements MuralApi {
         this.fail(400, 'BadRequestException', 'Only USDC stablecoin source is supported by the simulator');
       }
       if (BigInt(v.value) < minCents) {
-        // UNVERIFIED: forma y nombre del error de monto mínimo.
+        // UNVERIFIED: shape and name of the minimum-amount error.
         this.fail(400, MURAL_ERRORS.belowMinimum, `Minimum payout is ${this.config.minAmountUsdc} USDC`, {
           minAmountCents: minCents.toString(),
         });
@@ -217,7 +217,7 @@ export class SimulatedMuralApi implements MuralApi {
       this.fail(409, MURAL_ERRORS.invalidState, `Payout request ${id} cannot be executed (status: ${this.render(record).statusV2.type})`);
     }
 
-    // La cotización es una estimación. Si "venció" (TTL simulado), la tasa se movió.
+    // The quote is an estimate. If it "expired" (simulated TTL), the rate moved.
     const quoteExpired =
       this.config.scenario === 'quote_expired' || this.now() - record.createdAt > this.config.quoteTtlSeconds * 1000;
     if (quoteExpired) {
@@ -234,13 +234,13 @@ export class SimulatedMuralApi implements MuralApi {
           })),
         });
       }
-      changed.forEach(({ it, newRate }) => (it.exchangeRate = newRate)); // FLEXIBLE: ejecuta con la tasa nueva
+      changed.forEach(({ it, newRate }) => (it.exchangeRate = newRate)); // FLEXIBLE: executes with the new rate
     }
 
     const totalUnits = record.items.reduce((sum, it) => sum + usdcToOnchainUnits(centsStringToUsdc(it.amountCents)), 0n);
     const account = await this.account();
     if (BigInt(account.balanceUnits) < totalUnits) {
-      // UNVERIFIED: forma y nombre del error de fondos insuficientes.
+      // UNVERIFIED: shape and name of the insufficient-funds error.
       this.fail(400, MURAL_ERRORS.insufficientFunds, 'Insufficient balance in source account', {
         requiredAmount: fromScaled(totalUnits, 6),
         availableAmount: fromScaled(BigInt(account.balanceUnits), 6),
@@ -261,18 +261,18 @@ export class SimulatedMuralApi implements MuralApi {
     return this.render(record);
   }
 
-  // ------------------------------------------------------------------ solo simulador
+  // ------------------------------------------------------------------ simulator only
 
-  /** Equivalente a `POST /api/sandbox/simulate/payin`: suma USDC a la cuenta. */
+  /** Equivalent to `POST /api/sandbox/simulate/payin`: adds USDC to the account. */
   async simulateDeposit(amountUsdc: string): Promise<void> {
     const units = usdcToOnchainUnits(amountUsdc);
     const { balanceUnits } = await this.account();
     await this.saveAccount({ balanceUnits: (BigInt(balanceUnits) + units).toString() });
   }
 
-  // ------------------------------------------------------------------ internos
+  // ------------------------------------------------------------------ internals
 
-  /** Fase temporal de un payout ya ejecutado. */
+  /** Time phase of an already executed payout. */
   private elapsed(record: SimPayoutRecord) {
     return record.executedAt === undefined ? null : this.now() - record.executedAt;
   }
@@ -293,16 +293,16 @@ export class SimulatedMuralApi implements MuralApi {
           ? { type: 'refundInProgress', initiatedAt, errorCode: 'ACCOUNT_CLOSED', failureReason: 'Account closed (simulated)' }
           : { type: 'refunded', initiatedAt, errorCode: 'ACCOUNT_CLOSED', failureReason: 'Account closed (simulated)' };
       case 'complete':
-        // NO real: el sandbox nunca completa. Solo para probar la UI.
+        // NOT real: the sandbox never completes. Only for testing the UI.
         return t < 2 * delay
           ? { type: 'pending', initiatedAt }
           : { type: 'completed', initiatedAt, completedAt: new Date(record.executedAt! + 2 * delay).toISOString() };
       default:
-        return { type: 'pending', initiatedAt }; // el sandbox real se queda acá para siempre
+        return { type: 'pending', initiatedAt }; // the real sandbox stays here forever
     }
   }
 
-  /** Efectos que dependen del tiempo (ej. devolver fondos de un reembolso), aplicados una sola vez. */
+  /** Time-dependent effects (e.g. returning funds from a refund), applied only once. */
   private async advance(record: SimPayoutRecord) {
     if (record.refundApplied) return;
     const refunded = record.items.filter((it) => this.fiatStatus(record, it).type === 'refunded');
@@ -316,7 +316,7 @@ export class SimulatedMuralApi implements MuralApi {
 
   private render(record: SimPayoutRecord): MuralPayoutRequest {
     const t = this.elapsed(record);
-    // UNVERIFIED: cuándo pasa el pedido de PENDING a EXECUTED (parte blockchain). Usamos el mismo delay.
+    // UNVERIFIED: when the request goes from PENDING to EXECUTED (blockchain part). We use the same delay.
     const statusV2: MuralPayoutRequest['statusV2'] =
       record.status === 'canceled'
         ? { type: 'canceled' }
@@ -357,11 +357,11 @@ export class SimulatedMuralApi implements MuralApi {
     };
   }
 
-  /** feeTotal = monto × %comisión + comisión fija; COP = (monto − feeTotal) × tasa. Todo en decimales exactos. */
+  /** feeTotal = amount × fee% + flat fee; COP = (amount − feeTotal) × rate. All in exact decimals. */
   private fees(amountUsdc: string, rate: string, item?: Pick<SimPayoutItem, 'exchangeFeePercent' | 'transactionFeeUsdc'>) {
     const pct = item?.exchangeFeePercent ?? this.config.exchangeFeePercent;
     const fixed = item?.transactionFeeUsdc ?? this.config.transactionFeeUsdc;
-    // monto × pct con 8 decimales; dividir por 100 (porcentaje) y por 100 (8 → 6 decimales).
+    // amount × pct with 8 decimals; divide by 100 (percent) and by 100 (8 → 6 decimals).
     const variable = toScaled(mulDecimal(amountUsdc, pct, 8), 8, 'down') / 10_000n;
     const feeUnits = variable + toScaled(fixed, 6, 'down');
     const netUnits = toScaled(amountUsdc, 6, 'down') - feeUnits;
@@ -374,7 +374,7 @@ export class SimulatedMuralApi implements MuralApi {
     const docOk = !!d?.supportingDocument && /^data:[\w/+.-]+;base64,[A-Za-z0-9+/=]+$/.test(d.supportingDocument);
     const purposeOk = !!d?.payoutPurpose && PAYOUT_PURPOSES.includes(d.payoutPurpose);
     if (!docOk || !purposeOk) {
-      // UNVERIFIED: umbral real de monto y nombre del error.
+      // UNVERIFIED: real amount threshold and error name.
       this.fail(400, MURAL_ERRORS.supportingDetailsRequired, 'This payout requires supportingDetails (payoutPurpose and supportingDocument)', {
         missing: [...(purposeOk ? [] : ['payoutPurpose']), ...(docOk ? [] : ['supportingDocument'])],
       });
@@ -385,7 +385,7 @@ export class SimulatedMuralApi implements MuralApi {
     throw new MuralApiError(httpStatus, { errorInstanceId: randomUUID(), name, message, ...(params ? { params } : {}) });
   }
 
-  // ---- persistencia ----
+  // ---- persistence ----
   private async read<T>(key: string): Promise<T | undefined> {
     const raw = await this.store.get(key);
     return raw === undefined ? undefined : (JSON.parse(raw) as T);

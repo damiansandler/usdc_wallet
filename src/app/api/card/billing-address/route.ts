@@ -2,7 +2,7 @@ import { cardDeps } from '@/server/cards/deps';
 import { billingAddress } from '@/server/cards/flow';
 import { handleError, requireCardUser } from '@/server/cards/http';
 
-/** Dirección de facturación (la del documento verificado). */
+/** Billing address (the one on the verified document). */
 export async function GET(request: Request) {
   try {
     const user = await requireCardUser(request);

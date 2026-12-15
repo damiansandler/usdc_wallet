@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { DEMO_TIMEOUT_MS, DEMO_UNAVAILABLE, demoCredentials, demoIsAdmin, demoStatus, isDemoAccount, runDemoLogin, shouldStartDemo, stripDemoParam, wantsDemo } from '@/lib/demo';
 
-// Spec 007: el enlace "Launch demo" entra solo con la cuenta de prueba de Privy.
+// Spec 007: the "Launch demo" link signs in on its own with the Privy test account.
 
 const env = (over: Record<string, string | undefined> = {}) => ({
   NEXT_PUBLIC_DEMO_EMAIL: 'test-1234@privy.io',
@@ -87,7 +87,7 @@ describe('demo: the address bar (criterion 6)', () => {
     expect(stripDemoParam('https://app.example/?demo')).toBe('https://app.example/');
     expect(stripDemoParam('https://app.example/?demo=1')).toBe('https://app.example/');
     expect(stripDemoParam('https://app.example/card?a=1&demo&b=2#x')).toBe('https://app.example/card?a=1&b=2#x');
-    // Los demás parámetros quedan escritos igual que antes.
+    // The other parameters stay written as before.
     expect(stripDemoParam('https://app.example/?q=a%20b&flag&demo')).toBe('https://app.example/?q=a%20b&flag');
 
   });

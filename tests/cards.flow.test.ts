@@ -1,6 +1,6 @@
 /**
- * Tarjeta virtual (specs/004-virtual-card-immersve): alta y administración, con Immersve falso
- * (tests/cards.fakes.ts) y la base de tests real. Las firmas de login son reales (claves locales).
+ * Virtual card (specs/004-virtual-card-immersve): sign-up and management, with a fake Immersve
+ * (tests/cards.fakes.ts) and the real test database. Login signatures are real (local keys).
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { query } from '@/server/db';
@@ -87,7 +87,7 @@ describe('interrupted login (criteria 2, 4)', () => {
   });
 
   it('adopts the funding source created before a crash instead of creating another', async () => {
-    s.state.fundingSources.push('fs_1'); // creado en Immersve, pero el servidor se cayó antes de guardarlo
+    s.state.fundingSources.push('fs_1'); // created in Immersve, but the server went down before saving it
     await login(s);
     expect(s.state.fundingSources).toEqual(['fs_1']);
     const [row] = await query<{ funding_source_id: string }>(`SELECT funding_source_id FROM card_accounts WHERE user_id = $1`, [s.user.id]);
@@ -170,7 +170,7 @@ describe('create the card (criteria 2, 4, 13, 17)', () => {
   it('resumes where the user left off (criterion 4)', async () => {
     await login(s);
     expect((await getCardState(s.user, s.deps)).stage).toBe('kyc_required');
-    // Volver a firmar el login no crea otra cuenta ni pierde la tarjeta.
+    // Signing the login again neither creates another account nor loses the card.
     s.state.kyc = 'approved';
     await createCard(s.user, { phone: '+64211234567', nickname: '' }, s.deps);
     await login(s);
@@ -196,7 +196,7 @@ describe('session renewal', () => {
     s.clock.advance(25 * 60 * 1000);
     s.state.usedRefresh = { has: () => true, add: () => undefined } as unknown as Set<string>;
     expect(await getCardState(s.user, s.deps)).toMatchObject({ stage: 'login_required', card: { last4: '3768' } });
-    // Al firmar de nuevo, la misma tarjeta vuelve a estar activa.
+    // Signing again makes the same card active again.
     s.state.usedRefresh = new Set();
     expect((await login(s)).stage).toBe('active');
   });
@@ -218,7 +218,7 @@ describe('manage the card (criteria 7, 8, 9, 17)', () => {
     const refused = (await setPin(s.user, '1963', s.deps).catch((e: unknown) => e)) as CardError;
     expect(refused.code).toBe('invalid_pin');
     expect(refused.message).toMatch(/birth|phone/i);
-    // El sandbox real rechaza con 403 INVALID_PIN_FORMAT: es un PIN no permitido, no un servicio caído.
+    // The real sandbox rejects with 403 INVALID_PIN_FORMAT: it is a disallowed PIN, not a service outage.
     const formatRefused = (await setPin(s.user, '4826', s.deps).catch((e: unknown) => e)) as CardError;
     expect(formatRefused.code).toBe('invalid_pin');
     expect(formatRefused.httpStatus).toBe(400);

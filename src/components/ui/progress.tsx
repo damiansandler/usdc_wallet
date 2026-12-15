@@ -1,6 +1,6 @@
 import { CheckIcon } from './icons';
 
-/** Barra de pasos de un flujo: segmentos llenos hasta el paso actual. */
+/** Flow step bar: segments filled up to the current step. */
 export function ProgressBar({ current, total, className = '' }: { current: number; total: number; className?: string }) {
   return (
     <div aria-hidden className={`flex gap-1.5 ${className}`}>
@@ -15,10 +15,10 @@ export type StepState = 'done' | 'active' | 'todo' | 'failed';
 export type Step = { label: string; state: StepState; detail?: string };
 
 /**
- * Lista de pasos de una operación en curso. `onHero`: sobre el azul (pantallas de espera);
- * `light`: sobre blanco (comprobantes).
+ * List of steps of an operation in progress. `onHero`: on blue (waiting screens);
+ * `light`: on white (receipts).
  */
-/** `onHero`: sobre azul (pantallas de espera). `light`: sobre blanco. */
+/** `onHero`: on blue (waiting screens). `light`: on white. */
 type Tone = 'onHero' | 'light';
 
 function pick(tone: Tone, onHero: string, light: string) {

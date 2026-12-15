@@ -9,7 +9,7 @@ export class ApiError extends Error {
   }
 }
 
-/** fetch autenticado con el access token de Privy. */
+/** fetch authenticated with the Privy access token. */
 export function useApi() {
   const { getAccessToken } = usePrivy();
   return useCallback(

@@ -1,4 +1,4 @@
-/** Tipos del cliente para la tarjeta virtual (contrato en openapi.yaml, specs/004-virtual-card-immersve). */
+/** Client types for the virtual card (contract in openapi.yaml, specs/004-virtual-card-immersve). */
 
 export type CardStage = 'not_started' | 'login_required' | 'kyc_required' | 'kyc_pending' | 'kyc_rejected' | 'ready' | 'active';
 
@@ -32,12 +32,12 @@ export type CardPayment = {
   createdAt: number;
 };
 
-/** Datos completos de la tarjeta, leídos por el navegador directo de Immersve (nunca pasan por nuestro servidor). */
+/** Full card details, read by the browser directly from Immersve (they never pass through our server). */
 export type SecureDetails = { pan: string; expiry: string; cvv: string; name: string | null };
 
 /**
- * "1234.5" → "1,234.50". Trabaja con el texto (sin números de punto flotante) y trunca a 2 decimales:
- * nunca muestra más saldo del que hay.
+ * "1234.5" → "1,234.50". Works on the text (no floating-point numbers) and truncates to 2 decimals:
+ * never shows more balance than there is.
  */
 export function formatMoney(value: string | null) {
   if (value === null) return '—';
@@ -48,9 +48,9 @@ export function formatMoney(value: string | null) {
 }
 
 /**
- * Nombre del titular para mostrar. En su entorno de prueba, Immersve reemplaza los datos del documento por
- * un perfil inventado ("test_…"): ese nombre no significa nada, así que se muestra "Cardholder"
- * (spec 006: sin avisos de prueba en pantalla).
+ * Cardholder name to display. In its test environment, Immersve replaces the document's data with
+ * an invented profile ("test_…"): that name means nothing, so "Cardholder" is shown
+ * (spec 006: no test notices on screen).
  */
 export function holderLabel(name: string | null | undefined): string {
   if (!name?.trim()) return '—';

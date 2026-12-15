@@ -2,16 +2,16 @@ import { recoverTypedDataAddress, toHex, type Address, type Hex } from 'viem';
 import { USDC_AMOY } from '@/lib/usdc';
 
 /**
- * Depósito sin gas para el usuario: USDC (FiatTokenV2) implementa EIP-3009
- * `transferWithAuthorization`. El usuario firma la autorización y la tesorería la
- * envía a la red pagando el gas. El contrato verifica la firma: nadie puede cambiar
- * destino ni monto.
+ * Gasless deposit for the user: USDC (FiatTokenV2) implements EIP-3009
+ * `transferWithAuthorization`. The user signs the authorization and the treasury
+ * sends it to the network, paying the gas. The contract verifies the signature: nobody can change
+ * the destination or the amount.
  */
 
 export type TransferAuthorization = {
   from: Address;
   to: Address;
-  /** Unidades on-chain (6 decimales), como string. */
+  /** On-chain units (6 decimals), as a string. */
   value: string;
   validAfter: string;
   validBefore: string;
@@ -19,7 +19,7 @@ export type TransferAuthorization = {
 };
 
 export const USDC_DOMAIN = {
-  name: 'USDC', // verificado on-chain: name() = "USDC", version() = "2"
+  name: 'USDC', // verified on chain: name() = "USDC", version() = "2"
   version: '2',
   chainId: 80002,
   verifyingContract: USDC_AMOY,
@@ -48,7 +48,7 @@ export function newAuthorization(params: { from: Address; to: Address; valueUnit
   };
 }
 
-/** Datos EIP-712 que firma el usuario (formato JSON-serializable para el cliente). */
+/** EIP-712 data the user signs (JSON-serializable format for the client). */
 export function typedDataFor(auth: TransferAuthorization) {
   return {
     domain: USDC_DOMAIN,
@@ -69,7 +69,7 @@ function message(auth: TransferAuthorization) {
   };
 }
 
-/** true si `signature` es la firma de `auth.from` sobre la autorización. */
+/** true if `signature` is `auth.from`'s signature over the authorization. */
 export async function isValidAuthorizationSignature(auth: TransferAuthorization, signature: Hex): Promise<boolean> {
   try {
     const signer = await recoverTypedDataAddress({

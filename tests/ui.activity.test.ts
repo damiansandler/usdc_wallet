@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { activityStatus, activityTitle, filterActivity, groupByDay, moneyNote, receiptFor, shortReference, type ActivityItem } from '@/lib/ui/activity';
 import { balanceParts, clock, groupAddress, secondsLeft, sentence } from '@/lib/ui/format';
 
-// Spec 006 (Activity): filtros, agrupado por día, estados sin jerga y comprobante cuando existe.
+// Spec 006 (Activity): filters, grouped by day, statuses without jargon and a receipt when there is one.
 const at = (iso: string) => Date.parse(iso);
 const item = (over: Partial<ActivityItem>): ActivityItem => ({
   id: 'buy_1', type: 'deposit', amountUsdc: '10', status: 'confirmed', description: '', txHash: null, createdAt: at('2026-11-23T15:00:00Z'), ...over,
@@ -50,25 +50,25 @@ describe('activity view helpers', () => {
     expect(receiptFor(item({ id: 'wd_abc', type: 'transfer', status: 'sent_sandbox' }))?.url).toBe('/api/withdrawals/abc/receipt');
     expect(receiptFor(item({ id: 'mx_abc', type: 'transfer', status: 'delivered' }))?.url).toBe('/api/mx-withdrawals/abc/receipt');
     expect(receiptFor(item({ id: 'tr_abc', type: 'transfer', status: 'confirmed' }))?.url).toBe('/api/transfers/abc/receipt');
-    // Un envío recibido (tr_ de tipo deposit) no es del usuario: la ruta solo sirve a quien lo envió.
+    // A received send (tr_ of type deposit) is not the user's: the route only serves whoever sent it.
     expect(receiptFor(item({ id: 'tr_abc', type: 'deposit', status: 'confirmed' }))).toBeNull();
     expect(receiptFor(item({ id: 'buy_abc', status: 'processing' }))).toBeNull();
     expect(receiptFor(item({ id: 'drip_1', status: 'confirmed' }))).toBeNull();
-    // El admin ve los depósitos de cash-out a la tesorería con id wd_: no son su retiro, no hay comprobante.
+    // The admin sees the cash-out deposits to the treasury with id wd_: they are not their cash-out, so no receipt.
     expect(receiptFor(item({ id: 'wd_abc', type: 'deposit', status: 'confirmed' }))).toBeNull();
   });
 
   it('says whether money moved when something failed (criterion 7)', () => {
-    // Un envío de USDC solo queda failed si el contrato confirma que la autorización no se usó, o si revirtió.
+    // A USDC send is only failed if the contract confirms the authorization was not used, or if it reverted.
     expect(moneyNote(item({ id: 'tr_1', type: 'transfer', status: 'failed', txHash: '0xabc' }))).toEqual({ moved: false, text: 'No money left your wallet.' });
     expect(moneyNote(item({ id: 'card_1', type: 'transfer', status: 'failed', txHash: null }))).toEqual({ moved: false, text: 'No money left your wallet.' });
-    // Con hash pero sin certeza (el depósito pudo revertir): no se afirma nada.
+    // With a hash but no certainty (the deposit may have reverted): nothing is claimed.
     expect(moneyNote(item({ id: 'wd_1', type: 'transfer', status: 'failed', txHash: '0xabc' }))).toBeNull();
     expect(moneyNote(item({ id: 'mx_1', type: 'transfer', status: 'failed', txHash: '0xabc' }))).toBeNull();
     expect(moneyNote(item({ id: 'card_1', type: 'transfer', status: 'failed', txHash: '0xabc' }))).toBeNull();
     expect(moneyNote(item({ id: 'buy_1', type: 'deposit', status: 'failed', txHash: null }))).toEqual({ moved: false, text: 'No USDC was added to your wallet.' });
     expect(moneyNote(item({ id: 'buy_1', status: 'confirmed' }))).toBeNull();
-    // Reembolso o contracargo: el reenvío pudo haber salido, no se afirma nada.
+    // Refund or chargeback: the forward may have gone out, so nothing is claimed.
     expect(moneyNote(item({ id: 'buy_2', type: 'deposit', status: 'failed', txHash: null, description: 'Bought with card · refunded' }))).toBeNull();
     expect(moneyNote(item({ id: 'buy_3', type: 'deposit', status: 'failed', txHash: null, description: 'Bought with card · charged back' }))).toBeNull();
   });
@@ -111,7 +111,7 @@ describe('format helpers', () => {
 });
 
 describe('activity row subtitle (polish)', () => {
-  // La fila no repite lo que ya dice el título: queda solo lo nuevo, y la hora.
+  // The row does not repeat what the title already says: only what is new remains, and the time.
   const base = { type: 'transfer' as const, amountUsdc: '1', status: 'delivered' as const, txHash: null, createdAt: 0 };
   it('drops the parts the title already says', async () => {
     const { activitySubtitle } = await import('@/lib/ui/activity');
@@ -141,7 +141,7 @@ describe('activity detail shows what the recipient got (critique 2026-11-24)', (
     expect(finishedSteps('wd_1')).toEqual(['Dollars sent', 'Converted to pesos', 'Delivered via Bre-B']);
     expect(finishedSteps('mx_1')).toEqual(['Dollars sent to Transak', 'Transak processed it', 'Pesos sent to your card']);
     expect(finishedSteps('tr_1')).toBeNull();
-    // Sin entrega confirmada no se afirma "Delivered".
+    // Without confirmed delivery, "Delivered" is not claimed.
     expect(finishedSteps('wd_1', 'sent_sandbox')).toEqual(['Dollars sent', 'Converted to pesos', 'Sent via Bre-B']);
   });
 });

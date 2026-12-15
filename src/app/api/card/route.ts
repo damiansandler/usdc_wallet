@@ -2,7 +2,7 @@ import { cardDeps } from '@/server/cards/deps';
 import { getCardState, setNickname } from '@/server/cards/flow';
 import { bad, handleError, jsonBody, requireCardUser } from '@/server/cards/http';
 
-/** Estado de la tarjeta. Abrirlo también iguala el saldo de la tarjeta al USDC de la wallet (espejo de testnet). */
+/** Card state. Opening it also syncs the card balance to the wallet's USDC (testnet mirror). */
 export async function GET(request: Request) {
   try {
     const user = await requireCardUser(request);
@@ -12,7 +12,7 @@ export async function GET(request: Request) {
   }
 }
 
-/** Cambia el apodo de la tarjeta. Body: { nickname } */
+/** Changes the card nickname. Body: { nickname } */
 export async function PATCH(request: Request) {
   try {
     const user = await requireCardUser(request);

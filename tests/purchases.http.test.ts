@@ -5,7 +5,7 @@ import type { Address } from 'viem';
 import type { CheckoutLinkInput, CoinflowApi } from '@/server/onramp/coinflow/api';
 import type { PurchaseDeps } from '@/server/purchases/flow';
 
-// ---- Dobles: sesión de Privy, dependencias del flujo y `after` de Next.
+// ---- Doubles: Privy session, flow dependencies and Next's `after`.
 const session = vi.hoisted(() => ({
   user: { id: '', email: 'ana@example.com', walletAddress: '0x1111111111111111111111111111111111111111' as Address | null, isAdmin: false },
 }));
@@ -57,14 +57,14 @@ beforeEach(() => {
   afterQueue.length = 0;
 });
 
-describe('API de compras', () => {
+describe('purchases API', () => {
   it('la cuenta admin recibe 403 (criterio 11)', async () => {
     session.user.isAdmin = true;
     expect((await createPurchase(json({ amountUsdc: '10' }))).status).toBe(403);
     expect((await quote(json({ amountUsdc: '10' }))).status).toBe(403);
   });
 
-  it('ignora una wallet enviada por el navegador (criterio 12)', async () => {
+  it('ignores a wallet sent by the browser (criterion 12)', async () => {
     const res = await createPurchase(json({ amountUsdc: '10', walletAddress: '0x000000000000000000000000000000000000dEaD' }));
     expect(res.status).toBe(201);
     const body = await res.json();
@@ -72,12 +72,12 @@ describe('API de compras', () => {
     expect((await getPurchase(body.purchase.id))?.walletAddress).toBe('0x1111111111111111111111111111111111111111');
   });
 
-  it('rechaza montos inválidos con 400', async () => {
+  it('rejects invalid amounts with 400', async () => {
     expect((await createPurchase(json({ amountUsdc: '4' }))).status).toBe(400);
     expect((await quote(json({ amountUsdc: '5.123' }))).status).toBe(400);
   });
 
-  it('el recibo solo existe para compras depositadas (criterio 9)', async () => {
+  it('the receipt exists only for deposited purchases (criterion 9)', async () => {
     const created = await (await createPurchase(json({ amountUsdc: '10' }))).json();
     const res = await receipt(new Request('http://localhost/api'), { params: Promise.resolve({ id: created.purchase.id }) });
     expect(res.status).toBe(409);
@@ -90,7 +90,7 @@ describe('API de compras', () => {
   });
 });
 
-describe('Webhook de Coinflow (criterio 13)', () => {
+describe('Coinflow webhook (criterion 13)', () => {
   it('sin clave configurada responde 503', async () => {
     delete process.env.COINFLOW_WEBHOOK_KEY;
     expect((await webhook(json({ eventType: 'Settled', data: { id: 'x' } }, { authorization: 'k' }))).status).toBe(503);
@@ -104,7 +104,7 @@ describe('Webhook de Coinflow (criterio 13)', () => {
     expect(afterQueue).toHaveLength(0);
   });
 
-  it('con la clave correcta responde 200 y procesa después de responder', async () => {
+  it('with the right key it answers 200 and processes after responding', async () => {
     process.env.COINFLOW_WEBHOOK_KEY = 'test-webhook-key';
     const created = await (await createPurchase(json({ amountUsdc: '10' }))).json();
     const res = await webhook(

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { cashFailureMoney, cashNoticeKind, cleanProviderText, exactUsd } from '@/lib/ui/cash';
 
-// Spec 006, criterio 7: un envío a Colombia fallido dice qué pasó con la plata solo cuando se sabe.
+// Spec 006, criterion 7: a failed send to Colombia says what happened to the money only when it is known.
 describe('cash to Colombia: money after a failure', () => {
   it('without a deposit, no money left the wallet', () => {
     expect(cashFailureMoney({ amountUsdc: '10', depositTxHash: null, failedStep: 'payout' })).toEqual({ moved: false, text: 'No money was moved.' });

@@ -1,10 +1,10 @@
-/** Almacenamiento clave-valor del simulador (JSON en string). */
+/** Simulator key-value storage (JSON as a string). */
 export interface SimStore {
   get(key: string): Promise<string | undefined>;
   set(key: string, value: string): Promise<void>;
 }
 
-/** Para tests: se pierde al terminar el proceso. */
+/** For tests: lost when the process ends. */
 export class MemorySimStore implements SimStore {
   private map = new Map<string, string>();
   async get(key: string) {

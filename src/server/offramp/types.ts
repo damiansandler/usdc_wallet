@@ -1,7 +1,7 @@
 /**
- * Tipos de dominio del offramp. No contienen nombres ni formatos de Mural:
- * el adaptador traduce entre esto y la API del proveedor.
- * Todos los montos son strings decimales ("5.67").
+ * Offramp domain types. They contain no Mural names or formats:
+ * the adapter translates between these and the provider's API.
+ * All amounts are decimal strings ("5.67").
  */
 
 export type CopRail = 'bre-b' | 'ach';
@@ -17,21 +17,21 @@ export type Quote =
       ok: true;
       rail: CopRail;
       amountUsdc: string;
-      /** COP por USDC. Es una estimación: la tasa se fija al ejecutar. */
+      /** COP per USDC. It is an estimate: the rate is locked at execution. */
       exchangeRate: string;
       exchangeFeePercent: string;
       transactionFeeUsdc: string;
       feeTotalUsdc: string;
       estimatedCop: string;
       minAmountUsdc: string | null;
-      /** Vencimiento estimado de la cotización (ms). null si el proveedor no lo informa. */
+      /** Estimated quote expiry (ms). null if the provider does not report it. */
       expiresAt: number | null;
     }
   | { ok: false; rail: CopRail; amountUsdc: string; reason: 'unsupported_rail' | 'temporarily_unavailable'; message: string };
 
 export type ProviderAccount = {
   id: string;
-  /** Dirección on-chain donde se depositan los USDC a vender. */
+  /** On-chain address where the USDC to sell is deposited. */
   walletAddress: string;
   balanceUsdc: string;
 };
@@ -45,8 +45,8 @@ export type Recipient = {
   /** YYYY-MM-DD */
   dateOfBirth?: string;
   /**
-   * Opcional: Bre-B identifica al destinatario por la llave, así que la app no la pide.
-   * Si el proveedor la exige, el adaptador completa una genérica.
+   * Optional: Bre-B identifies the recipient by the key, so the app does not ask for it.
+   * If the provider requires it, the adapter fills in a generic one.
    */
   address?: { line1: string; line2?: string; city: string; state: string; country: string; zip: string };
 };
@@ -81,26 +81,26 @@ export type PayoutPurpose =
   | 'other';
 
 export type CreatePayoutInput = {
-  /** UUID para reintentar sin duplicar. */
+  /** UUID to retry without duplicating. */
   idempotencyKey: string;
   amountUsdc: string;
   recipient: Recipient;
   destination: CopDestination;
-  /** Id de la transferencia en nuestra app; se guarda en el memo del proveedor. */
+  /** Transfer id in our app; stored in the provider's memo. */
   reference: string;
   supportingDetails?: { purpose: PayoutPurpose; documentDataUri: string };
 };
 
-/** Estado del pedido completo. `executed` = salió la parte blockchain; NO garantiza que el fiat llegó. */
+/** Status of the whole request. `executed` = the blockchain part went out; it does NOT guarantee the fiat arrived. */
 export type PayoutRequestStatus = 'awaiting_execution' | 'pending' | 'executed' | 'failed' | 'canceled';
 
-/** Estado del pago fiat individual al destinatario. */
+/** Status of the individual fiat payment to the recipient. */
 export type FiatPayoutStatus =
   | 'created'
   | 'pending'
   | 'on_hold'
   | 'completed'
-  | 'failed' // deprecado por el proveedor; reemplazado por el flujo de reembolso
+  | 'failed' // deprecated by the provider; replaced by the refund flow
   | 'canceled'
   | 'refund_in_progress'
   | 'refunded';
@@ -110,7 +110,7 @@ export type FiatPayout = {
   amountUsdc: string;
   rail: CopRail;
   status: FiatPayoutStatus;
-  /** Motivo, si falló o se reembolsó. */
+  /** Reason, if it failed or was refunded. */
   failureReason: string | null;
   copAmount: string | null;
   exchangeRate: string | null;
@@ -126,14 +126,14 @@ export type PayoutRequest = {
 };
 
 export type ExecuteOptions = {
-  /** strict: falla si la tasa cambió desde la cotización. flexible (default): ejecuta igual. */
+  /** strict: fails if the rate changed since the quote. flexible (default): executes anyway. */
   rateTolerance?: 'flexible' | 'strict';
 };
 
 export interface OffRampProvider {
-  /** Valida una llave Bre-B y devuelve el titular. Usar antes de cotizar. */
+  /** Validates a Bre-B key and returns the holder. Use before quoting. */
   validateRecipientKey(keyValue: string): Promise<RecipientKeyValidation>;
-  /** Bancos para el rail ACH ('cop'). Lista vacía = el banco no es obligatorio. */
+  /** Banks for the ACH rail ('cop'). Empty list = the bank is not required. */
   listBanks(): Promise<Bank[]>;
   getQuote(input: { amountUsdc: string; rail: CopRail }): Promise<Quote>;
   getAccount(): Promise<ProviderAccount>;
@@ -142,7 +142,7 @@ export interface OffRampProvider {
   getPayout(id: string): Promise<PayoutRequest>;
 }
 
-/** Solo disponible en el simulador. */
+/** Only available in the simulator. */
 export interface SimulatedOffRampProvider extends OffRampProvider {
   simulateDeposit(amountUsdc: string): Promise<void>;
 }

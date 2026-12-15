@@ -140,6 +140,8 @@ spacing:
   space-xl: 2.5rem
 ---
 
+> Superseded by [ADR 0014](../../docs/adr/0014-visual-language-direction-b.md). Kept as history: the app no longer looks like this.
+
 ## Brand & Style
 This design system defines a high-precision, light-mode Web3 and crypto experience tailored for a modern San Francisco fintech startup. It marries the institutional trustworthiness of Stripe with the playful, fluid clarity of consumer interfaces like Rainbow and Cash App.
 

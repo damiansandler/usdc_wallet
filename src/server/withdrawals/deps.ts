@@ -1,13 +1,13 @@
 import 'server-only';
 import { getOffRampProvider } from '@/server/offramp';
-import { submitTransferWithAuthorization, txStatus, usdcBalanceOf } from '@/server/treasury';
+import { authorizationUsed, submitTransferWithAuthorization, txStatus, usdcBalanceOf } from '@/server/treasury';
 import type { WithdrawalDeps } from './flow';
 
-/** Dependencias reales del flujo de retiro. */
+/** Real dependencies of the withdrawal flow. */
 export async function withdrawalDeps(): Promise<WithdrawalDeps> {
   return {
     provider: await getOffRampProvider(),
-    chain: { usdcBalanceOf, submitAuthorization: submitTransferWithAuthorization, txStatus },
+    chain: { usdcBalanceOf, submitAuthorization: submitTransferWithAuthorization, txStatus, authorizationUsed },
     pendingIsSuccess: (process.env.PENDING_IS_SUCCESS ?? 'true') === 'true',
     authorizationTtlSeconds: 15 * 60,
     now: Date.now,

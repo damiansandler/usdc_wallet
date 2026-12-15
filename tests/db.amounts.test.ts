@@ -3,8 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { query } from '@/server/db';
 import { usdcToOnchainUnits } from '@/server/offramp/amounts';
 
-// Spec 005, fase 1: el monto de un retiro a Colombia se guarda como texto en el JSON y la base lo convierte
-// a unidades USDC (6 decimales) sin redondear nunca, sin aceptar formatos raros y sin desbordar.
+// Spec 005, phase 1: the amount of a Colombia cash-out is stored as text in the JSON and the database converts it
+// to USDC units (6 decimals) without ever rounding, without accepting odd formats and without overflowing.
 
 const NOW = new Date('2026-11-23T12:00:00Z');
 

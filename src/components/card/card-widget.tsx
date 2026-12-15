@@ -9,8 +9,8 @@ import { MastercardMark } from './card-art';
 import type { CardState } from './types';
 
 /**
- * Tarjeta en la Home (dirección B): la tarjeta azul con sus últimos 4 números si ya la tiene,
- * o el aviso "Get your virtual card" del diseño si todavía no.
+ * Card on Home (direction B): the blue card with its last 4 digits if the user already has one,
+ * or the design's "Get your virtual card" prompt if not yet.
  */
 export function CardWidget({ refreshKey }: { refreshKey: number }) {
   const api = useApi();
@@ -49,8 +49,8 @@ export function CardWidget({ refreshKey }: { refreshKey: number }) {
       <Link
         href="/card"
         aria-label={`Open your card ending in ${card.last4}`}
-        // Pedido del PM (referencia ether.fi): mismo ancho y alto que Borrow, en el celular y en el escritorio.
-        // Azul oscuro (gris si está congelada).
+        // PM's request (ether.fi reference): same width and height as Borrow, on mobile and desktop.
+        // Dark blue (gray if frozen).
         className={`b-press group relative flex min-h-[206px] w-full flex-col justify-between overflow-clip rounded-[20px] px-[22px] py-5 text-white shadow-[0_24px_40px_-22px_rgba(3,10,28,0.6)] transition-transform hover:-translate-y-0.5 lg:h-full ${
           card.frozen ? 'bg-frozen' : 'bg-hero-deep'
         }`}
@@ -63,7 +63,7 @@ export function CardWidget({ refreshKey }: { refreshKey: number }) {
           </g>
         </svg>
         <div className="relative flex items-center justify-between">
-          {/* Igual que la tarjeta de la pantalla Card: solo la marca, sin el nombre de la tarjeta. */}
+          {/* Same as the card on the Card screen: only the brand, without the card's name. */}
           <span aria-hidden className="flex h-[26px] w-[26px] items-center justify-center rounded-lg bg-white/20">
             <span className="h-2.5 w-2.5 rounded-full border-[2.2px] border-white" />
           </span>
@@ -74,7 +74,7 @@ export function CardWidget({ refreshKey }: { refreshKey: number }) {
           )}
         </div>
         <div className="relative flex items-end justify-between gap-3">
-          {/* El saldo ya está arriba (la tarjeta gasta del mismo saldo): acá va lo que identifica a la tarjeta. */}
+          {/* The balance is already above (the card spends from the same balance): here goes what identifies the card. */}
           <span className="flex flex-col gap-1">
             <span className="text-xs text-white/85">{card.frozen ? 'Frozen · tap to unfreeze' : 'Spends from your balance'}</span>
             <span className="text-title font-semibold leading-tight tracking-[0.08em] tabular-nums">•••• {card.last4}</span>
@@ -87,8 +87,8 @@ export function CardWidget({ refreshKey }: { refreshKey: number }) {
 
   const approved = state.stage === 'ready';
   const relogin = state.stage === 'login_required';
-  // Aviso "Get your virtual card" tal como quedó en el lienzo (HomeEmpty): panel gris azulado, etiqueta,
-  // botón azul y dos tarjetitas apiladas. Toda la pieza es el enlace; el "botón" es solo la señal visual.
+  // "Get your virtual card" prompt as it ended up on the canvas (HomeEmpty): blue-gray panel, label,
+  // blue button and two stacked mini cards. The whole piece is the link; the "button" is only a visual cue.
   return (
     <Link
       href="/card"
@@ -108,7 +108,7 @@ export function CardWidget({ refreshKey }: { refreshKey: number }) {
   );
 }
 
-/** Dos tarjetitas apiladas (la de atrás clara, la de adelante azul oscuro), como en el diseño. Solo adorno. */
+/** Two stacked mini cards (the back one light, the front one dark blue), as in the design. Decoration only. */
 function CardStack() {
   return (
     <span aria-hidden className="relative h-[104px] w-24 shrink-0 lg:scale-110">

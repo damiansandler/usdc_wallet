@@ -1,7 +1,7 @@
 # Mural Pay (offramp, simulated)
 
 ## What we use it for
-**Cash-out to COP (Send → Cash → Colombia):** Mural sells the user's USDC and pays Colombian
+**Cash-out to COP (Send → Bank account → Colombia):** Mural sells the user's USDC and pays Colombian
 pesos via **Bre-B** (a key) or **ACH** (a bank account). Only Bre-B is in the UI.
 Flow in `src/server/withdrawals/`, adapter in `src/server/offramp/`.
 

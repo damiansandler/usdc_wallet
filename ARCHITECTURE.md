@@ -79,8 +79,9 @@ All treasury transactions go through one function (`sendTreasuryTx` in `treasury
   with the `pending` nonce read from the chain.
 - **Hash before broadcast:** the transaction is signed, its hash computed and handed to an
   `onSigned` callback that **stores it in the database first**; only then is it broadcast.
-- **Three outcomes:** `broadcast`, `unknown` (the RPC didn't answer clearly: it may have gone
-  out) and `rejected` (certain it didn't go out).
+- **Three outcomes:** `broadcast`, `unknown` (at least one RPC left it in doubt: it may have gone
+  out) and `rejected` (certain it didn't go out: it failed before signing, or every RPC that was
+  asked refused it when validating it).
 - **Never failed because of a timeout:** a send stays `pending` and is reconciled against the
   chain later. It becomes `failed` only on certainty (reverted, rejected by validation, or —
   for EIP-3009 — not found after its authorization expired and the contract confirms the nonce
@@ -106,7 +107,8 @@ See [docs/providers/privy.md](docs/providers/privy.md) and
 6. **Demo link** ([spec](specs/007-demo-login/spec.md), [ADR 0016](docs/adr/0016-demo-account-credentials-are-public.md)):
    `/?demo` signs in automatically with a Privy test account whose credentials are public
    (`NEXT_PUBLIC_DEMO_EMAIL`, `NEXT_PUBLIC_DEMO_CODE`). Off when they are unset or the demo email is
-   an admin; an open session is never replaced. All visitors share that account.
+   an admin; an open session is never replaced. All visitors share that account,
+   so the API never tells it who the other party of a transfer is (`src/server/shared-account.ts`).
 7. **Looking up other users:** USDC transfers find the recipient with Privy's
    `getByEmailAddress` on the server (`findUserByEmail`). The wallet found is used as the
    destination and is never returned by the lookup endpoint.
@@ -127,9 +129,11 @@ against the chain on every faucet/admin read.
 5. Treasury forwards the USDC to the user's Privy wallet. A conditional `UPDATE` guarantees a
    single forward. → `deposited`.
 
-### Cash-out to COP (Send → Cash → Colombia) — [ADR 0006](docs/adr/0006-mural-simulated-until-sandbox-access.md)
-1. Validate the Bre-B key (holder name), quote, check balance, **create the payout first**.
+### Cash-out to COP (Send → Bank account → Colombia) — [ADR 0006](docs/adr/0006-mural-simulated-until-sandbox-access.md)
+1. Validate the Bre-B key (holder name), quote, check balance, **create the payout first**. The
+   client's idempotency key (unique per user) returns the same cash-out if the request is repeated.
 2. User signs an EIP-3009 authorization to the provider's deposit address; treasury broadcasts it.
+   The app says *no funds were moved* only on certainty (see *Sending transactions safely*).
 3. When the provider balance went up by the amount (vs. `providerBalanceBefore`), execute the
    payout. States advance every time the cash-out is queried, under a per-cash-out lock.
 

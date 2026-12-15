@@ -8,6 +8,7 @@ import {
   applyWebhook,
   bindPayment,
   DELAY_AFTER_MS,
+  listUserPurchases,
   LINK_COUNTS_MS,
   parseAmount,
   PurchaseError,
@@ -19,6 +20,8 @@ import {
   type TransferCheck,
 } from '@/server/purchases/flow';
 import { getPurchase } from '@/server/purchases/store';
+import type { SendResult } from '@/server/treasury';
+import { toPublic } from '@/server/purchases/http';
 import { fakeClock } from './helpers';
 
 const TREASURY = '0x64Aa32E78CaAa86B6154dB5895C6465c38CFeDD5' as Address;
@@ -40,7 +43,7 @@ class FakeCoinflow implements CoinflowApi {
   async listRecentPayments() {
     return [...this.payments.values()];
   }
-  /** Simula que el usuario pagó en la pantalla de Coinflow. */
+  /** Simulates the user having paid on the Coinflow screen. */
   pay(purchaseId: string, cents: number, status = 'SETTLED', signature: string | null = `0x${randomUUID().replace(/-/g, '').repeat(2)}`) {
     const p: CoinflowPayment = { paymentId: `pay_${randomUUID()}`, status, signature, subtotalCents: cents, purchaseId };
     this.payments.set(p.paymentId, p);
@@ -53,19 +56,22 @@ class FakeChain {
   statuses = new Map<string, 'confirmed' | 'reverted' | 'pending' | 'not_found'>();
   sends: { to: Address; amount: bigint; hash: Hash }[] = [];
   sendDelayMs = 0;
+  /** If set, the network answers with that error when broadcasting. */
+  rejection: string | null = null;
   treasuryAddress = () => TREASURY;
   usdcTransferTo = async (hash: Hash, to: Address): Promise<TransferCheck> => {
     expect(to).toBe(TREASURY);
     return this.transfers.get(hash) ?? { state: 'not_found' };
   };
-  sendUsdc = async (to: Address, amount: bigint, onSigned: (h: Hash) => void | Promise<void>) => {
-    // Único en toda la corrida, como en la red real (la base exige un hash por reenvío).
+  sendUsdc = async (to: Address, amount: bigint, onSigned: (h: Hash) => void | Promise<void>): Promise<SendResult> => {
+    // Unique across the whole run, as on the real network (the database requires one hash per forward).
     const hash = `0x${randomUUID().replace(/-/g, '')}${randomUUID().replace(/-/g, '')}` as Hash;
     await onSigned(hash);
+    if (this.rejection) return { state: 'rejected', hash, error: this.rejection };
     if (this.sendDelayMs) await new Promise((r) => setTimeout(r, this.sendDelayMs));
     this.sends.push({ to, amount, hash });
     this.statuses.set(hash, 'pending');
-    return { state: 'broadcast' as const, hash };
+    return { state: 'broadcast', hash };
   };
   txStatus = async (hash: Hash) => this.statuses.get(hash) ?? 'not_found';
 }
@@ -86,7 +92,7 @@ const settled = (pay: CoinflowPayment, cents: number) => ({
 });
 
 describe('Add funds: montos y tope (criterio 2)', () => {
-  it('valida el monto', () => {
+  it('validates the amount', () => {
     expect(() => parseAmount('4.99')).toThrow(PurchaseError);
     expect(() => parseAmount('5.001')).toThrow(/2 decimals/);
     expect(() => parseAmount('abc')).toThrow(PurchaseError);
@@ -94,7 +100,7 @@ describe('Add funds: montos y tope (criterio 2)', () => {
     expect(parseAmount('10.50')).toEqual({ amount: usdc(10.5), cents: 1050 });
   });
 
-  it('máximo por compra: 100 USDC por defecto (límite del sandbox de Coinflow), configurable', () => {
+  it('maximum per purchase: 100 USDC by default (Coinflow sandbox limit), configurable', () => {
     const saved = process.env.PURCHASE_MAX_USDC;
     try {
       delete process.env.PURCHASE_MAX_USDC;
@@ -109,18 +115,18 @@ describe('Add funds: montos y tope (criterio 2)', () => {
     }
   });
 
-  it('un monto por encima del máximo no crea la compra ni ocupa cupo', async () => {
+  it('an amount above the maximum creates no purchase and uses no allowance', async () => {
     const { deps, user } = setup();
     await expect(startPurchase(user, '200', deps)).rejects.toThrow('The maximum per purchase is 100.00 USDC');
     expect((await quotePurchase(user, '10', deps)).remainingTodayUsdc).toBe('200.00');
   });
 
-  it('cotiza con los fees de Coinflow y respeta el tope de 200 USDC en 24 h', async () => {
+  it('quotes with Coinflow fees and respects the 200 USDC cap per 24 h', async () => {
     const { deps, user, coinflow } = setup();
     const q = await quotePurchase(user, '10', deps);
     expect(q).toMatchObject({ amountUsdc: '10.00', totalUsd: '11.27', remainingTodayUsdc: '200.00', fees: { total: '1.27', card: '0.75' } });
 
-    // Compras pagadas de 100 y 50 (máximo 100 por compra): queda cupo de 50.
+    // Paid purchases of 100 and 50 (maximum 100 per purchase): 50 of allowance left.
     for (const [amount, cents] of [['100', 10000], ['50', 5000]] as const) {
       const { purchase } = await startPurchase(user, amount, deps);
       const pay = coinflow.pay(purchase.id, cents, 'AUTHORIZED', null);
@@ -133,17 +139,17 @@ describe('Add funds: montos y tope (criterio 2)', () => {
     expect((await quotePurchase(user, '50', deps)).remainingTodayUsdc).toBe('50.00');
   });
 
-  it('un link de pago vigente cuenta para el tope; uno vencido no', async () => {
+  it('a live payment link counts toward the cap; an expired one does not', async () => {
     const { deps, user, clock } = setup();
     await startPurchase(user, '100', deps);
     await startPurchase(user, '50', deps);
-    // Abrir otro link por encima del tope no se permite mientras los anteriores siguen vigentes.
+    // Opening another link above the cap is not allowed while the earlier ones are still live.
     await expect(startPurchase(user, '100', deps)).rejects.toThrow('You can add up to 50.00 USDC more today');
     clock.advance(LINK_COUNTS_MS + 1000);
     expect((await quotePurchase(user, '100', deps)).remainingTodayUsdc).toBe('200.00');
   });
 
-  it('si Coinflow no crea el link, la compra no ocupa cupo', async () => {
+  it('if Coinflow does not create the link, the purchase uses no allowance', async () => {
     const { deps, user, coinflow } = setup();
     coinflow.createCheckoutLink = async () => {
       const { CoinflowHttpError } = await import('@/server/onramp/coinflow/http');
@@ -155,7 +161,7 @@ describe('Add funds: montos y tope (criterio 2)', () => {
 });
 
 describe('Add funds: flujo completo', () => {
-  it('pago aprobado → tesorería recibe → reenvío a la wallet de Privy → depositado (criterios 5 y 12)', async () => {
+  it('payment approved → treasury receives → forward to the Privy wallet → deposited (criteria 5 and 12)', async () => {
     const { deps, user, coinflow, chain } = setup();
     const { purchase, checkoutUrl } = await startPurchase(user, '10', deps);
     expect(checkoutUrl).toContain(purchase.id);
@@ -163,7 +169,7 @@ describe('Add funds: flujo completo', () => {
 
     const pay = coinflow.pay(purchase.id, 1000);
     expect(await applyWebhook(settled(pay, 1000), deps)).toBe('processed');
-    // La liquidación todavía no está en la red: queda pagada, sin reenvío.
+    // Settlement is not on the network yet: it stays paid, with no forward.
     expect((await getPurchase(purchase.id))?.status).toBe('paid');
     expect(chain.sends).toHaveLength(0);
 
@@ -178,7 +184,7 @@ describe('Add funds: flujo completo', () => {
     expect(p.depositedAt).not.toBeNull();
   });
 
-  it('tarjeta rechazada → failed con uno de los 4 mensajes (criterio 6)', async () => {
+  it('card declined → failed with one of the 4 messages (criterion 6)', async () => {
     const { deps, user } = setup();
     const { purchase } = await startPurchase(user, '25', deps);
     await applyWebhook(
@@ -189,7 +195,7 @@ describe('Add funds: flujo completo', () => {
     expect(p).toMatchObject({ status: 'failed', failureCategory: 'insufficient_funds' });
   });
 
-  it('autorizado y en revisión no son fallas (criterio 7)', async () => {
+  it('authorized and under review are not failures (criterion 7)', async () => {
     const { deps, user, coinflow } = setup();
     const { purchase } = await startPurchase(user, '10', deps);
     const pay = coinflow.pay(purchase.id, 1000, 'AUTHORIZED', null);
@@ -199,7 +205,7 @@ describe('Add funds: flujo completo', () => {
     expect((await getPurchase(purchase.id))?.status).toBe('in_review');
   });
 
-  it('reembolso después de depositar → refunded, sin tocar el saldo', async () => {
+  it('refund after depositing → refunded, without touching the balance', async () => {
     const { deps, user, coinflow, chain } = setup();
     const { purchase } = await startPurchase(user, '10', deps);
     const pay = coinflow.pay(purchase.id, 1000);
@@ -215,7 +221,7 @@ describe('Add funds: flujo completo', () => {
 });
 
 describe('Add funds: webhooks (criterio 13)', () => {
-  it('valida la clave en tiempo constante', () => {
+  it('validates the key in constant time', () => {
     expect(webhookAuthorized('secret-key', 'secret-key')).toBe(true);
     expect(webhookAuthorized('secret-kez', 'secret-key')).toBe(false);
     expect(webhookAuthorized('short', 'secret-key')).toBe(false);
@@ -223,7 +229,7 @@ describe('Add funds: webhooks (criterio 13)', () => {
     expect(webhookAuthorized('anything', null)).toBe(false);
   });
 
-  it('un webhook repetido no cambia el resultado ni reenvía dos veces', async () => {
+  it('a repeated webhook does not change the result or forward twice', async () => {
     const { deps, user, coinflow, chain } = setup();
     const { purchase } = await startPurchase(user, '10', deps);
     const pay = coinflow.pay(purchase.id, 1000);
@@ -233,7 +239,7 @@ describe('Add funds: webhooks (criterio 13)', () => {
     expect(chain.sends).toHaveLength(1);
   });
 
-  it('un cobro sin monto en el webhook se verifica contra Coinflow antes de vincularlo', async () => {
+  it('a charge with no amount in the webhook is verified against Coinflow before linking it', async () => {
     const { deps, user, coinflow } = setup();
     const { purchase } = await startPurchase(user, '10', deps);
     const wrong = coinflow.pay(purchase.id, 999);
@@ -241,7 +247,7 @@ describe('Add funds: webhooks (criterio 13)', () => {
     expect((await getPurchase(purchase.id))?.coinflowPaymentId).toBeNull();
   });
 
-  it('un signature que no es hash (id interno de Coinflow) no se usa: el hash real sale de la API', async () => {
+  it('a signature that is not a hash (Coinflow internal id) is not used: the real hash comes from the API', async () => {
     const { deps, user, coinflow, chain } = setup();
     const { purchase } = await startPurchase(user, '50', deps);
     const pay = coinflow.pay(purchase.id, 5000);
@@ -254,13 +260,13 @@ describe('Add funds: webhooks (criterio 13)', () => {
     expect(chain.sends).toHaveLength(1);
   });
 
-  it('una compra con un signature inválido ya guardado se repara al consultarla', async () => {
+  it('a purchase with an invalid signature already stored is repaired when queried', async () => {
     const { updatePurchase } = await import('@/server/purchases/store');
     const { deps, user, coinflow, chain } = setup();
     const { purchase } = await startPurchase(user, '10', deps);
     const pay = coinflow.pay(purchase.id, 1000);
     await bindPayment(user, purchase.id, pay.paymentId, deps);
-    // Estado que dejó la versión anterior: id interno guardado como hash.
+    // State left by the previous version: internal id stored as the hash.
     await updatePurchase(purchase.id, { settleTxHash: 'not-a-hash-uuid' }, Date.now());
     chain.transfers.set(pay.signature!, { state: 'confirmed', amount: usdc(10), confirmations: 3 });
     const fixed = await advancePurchase(purchase.id, deps);
@@ -268,15 +274,15 @@ describe('Add funds: webhooks (criterio 13)', () => {
     expect(chain.sends).toHaveLength(1);
   });
 
-  it('ignora pagos desconocidos y cuerpos inválidos', async () => {
+  it('ignores unknown payments and invalid bodies', async () => {
     const { deps } = setup();
     expect(await applyWebhook({ eventType: 'Settled', data: { id: `pay_${randomUUID()}` } }, deps)).toBe('ignored');
     expect(await applyWebhook({ hello: 'world' }, deps)).toBe('invalid');
   });
 });
 
-describe('Add funds: el reenvío (criterios 14 y 15)', () => {
-  it('no reenvía si la tesorería recibió otro monto', async () => {
+describe('Add funds: the forward (criteria 14 and 15)', () => {
+  it('does not forward if the treasury received a different amount', async () => {
     const { deps, user, coinflow, chain } = setup();
     const { purchase } = await startPurchase(user, '10', deps);
     const pay = coinflow.pay(purchase.id, 1000);
@@ -286,9 +292,11 @@ describe('Add funds: el reenvío (criterios 14 y 15)', () => {
     expect(p.status).toBe('delayed');
     expect(p.notice).toMatch(/^Mismatch/);
     expect(chain.sends).toHaveLength(0);
+    // The screen must not promise that it goes on by itself, nor show the internal difference.
+    expect(toPublic(p)).toMatchObject({ held: true, notice: expect.not.stringMatching(/Mismatch|9\.5/) });
   });
 
-  it('no reenvía dos compras con la misma liquidación on-chain', async () => {
+  it('does not forward two purchases with the same on-chain settlement', async () => {
     const { deps, user, coinflow, chain } = setup();
     const a = (await startPurchase(user, '10', deps)).purchase;
     const b = (await startPurchase(user, '10', deps)).purchase;
@@ -301,7 +309,7 @@ describe('Add funds: el reenvío (criterios 14 y 15)', () => {
     expect((await getPurchase(b.id))?.notice).toMatch(/already used/);
   });
 
-  it('no reenvía con menos de 2 confirmaciones', async () => {
+  it('does not forward with fewer than 2 confirmations', async () => {
     const { deps, user, coinflow, chain } = setup();
     const { purchase } = await startPurchase(user, '10', deps);
     const pay = coinflow.pay(purchase.id, 1000);
@@ -311,7 +319,7 @@ describe('Add funds: el reenvío (criterios 14 y 15)', () => {
     expect(chain.sends).toHaveLength(0);
   });
 
-  it('no reenvía si el pago informado por el navegador es de otra compra', async () => {
+  it('does not forward if the payment reported by the browser belongs to another purchase', async () => {
     const { deps, user, coinflow } = setup();
     const { purchase } = await startPurchase(user, '10', deps);
     const other = coinflow.pay(randomUUID(), 1000);
@@ -320,7 +328,7 @@ describe('Add funds: el reenvío (criterios 14 y 15)', () => {
     await expect(bindPayment(user, purchase.id, wrongAmount.paymentId, deps)).rejects.toMatchObject({ httpStatus: 409 });
   });
 
-  it('consultas simultáneas reenvían una sola vez', async () => {
+  it('simultaneous queries forward only once', async () => {
     const { deps, user, coinflow, chain } = setup();
     chain.sendDelayMs = 30;
     const { purchase } = await startPurchase(user, '10', deps);
@@ -332,14 +340,14 @@ describe('Add funds: el reenvío (criterios 14 y 15)', () => {
   });
 });
 
-describe('Add funds: intento de reenvío reemplazado', () => {
-  it('un intento viejo que ya fue liberado no puede guardar su hash ni transmitir', async () => {
+describe('Add funds: replaced forward attempt', () => {
+  it('an old attempt that was already released cannot save its hash or broadcast', async () => {
     const { saveForwardHash } = await import('@/server/purchases/store');
     const { deps, user, coinflow, chain, clock } = setup();
     const { purchase } = await startPurchase(user, '10', deps);
     const pay = coinflow.pay(purchase.id, 1000);
     chain.transfers.set(pay.signature!, { state: 'confirmed', amount: usdc(10), confirmations: 3 });
-    // Intento 1 reservado; otro proceso lo libera y reserva el intento 2.
+    // Attempt 1 reserved; another process releases it and reserves attempt 2.
     const realSend = chain.sendUsdc;
     chain.sendUsdc = async () => {
       throw new Error('crashed before signing');
@@ -347,16 +355,16 @@ describe('Add funds: intento de reenvío reemplazado', () => {
     await advancePurchase(purchase.id, deps);
     chain.sendUsdc = realSend;
     clock.advance(4 * 60 * 1000);
-    await advancePurchase(purchase.id, deps); // libera el intento 1
+    await advancePurchase(purchase.id, deps); // releases attempt 1
     await advancePurchase(purchase.id, deps); // intento 2: transmite
     expect(chain.sends).toHaveLength(1);
-    // El intento 1 "revive" e intenta guardar su hash: no puede.
+    // Attempt 1 "revives" and tries to save its hash: it cannot.
     expect(await saveForwardHash(purchase.id, 1, `0x${'12'.repeat(32)}`, Date.now())).toBe(false);
   });
 });
 
 describe('Add funds: demoras y webhooks perdidos (criterios 16 y 17)', () => {
-  it('una compra pagada que nadie avisó se encuentra aunque pase más de una hora', async () => {
+  it('a paid purchase nobody reported is still found after more than an hour', async () => {
     const { deps, user, coinflow, chain, clock } = setup();
     const { purchase } = await startPurchase(user, '10', deps);
     clock.advance(70 * 60 * 1000);
@@ -367,7 +375,7 @@ describe('Add funds: demoras y webhooks perdidos (criterios 16 y 17)', () => {
     expect(chain.sends).toHaveLength(1);
   });
 
-  it('pasado el link, la búsqueda en Coinflow se espacia', async () => {
+  it('once the link has expired, the Coinflow lookup is spaced out', async () => {
     const { deps, user, coinflow, clock } = setup();
     const { purchase } = await startPurchase(user, '10', deps);
     clock.advance(LINK_COUNTS_MS + 1000);
@@ -385,7 +393,7 @@ describe('Add funds: demoras y webhooks perdidos (criterios 16 y 17)', () => {
     expect(calls).toBe(2);
   });
 
-  it('a los 10 minutos sin depósito se muestra delayed, y sigue si llega después', async () => {
+  it('after 10 minutes with no deposit it shows delayed, and carries on if it arrives later', async () => {
     const { deps, user, coinflow, chain, clock } = setup();
     const { purchase } = await startPurchase(user, '10', deps);
     const pay = coinflow.pay(purchase.id, 1000);
@@ -400,7 +408,21 @@ describe('Add funds: demoras y webhooks perdidos (criterios 16 y 17)', () => {
     expect((await advancePurchase(purchase.id, deps)).status).toBe('deposited');
   });
 
-  it('sin webhook ni aviso del navegador, la compra llega al final consultando a Coinflow', async () => {
+  it('a paid purchase is delivered even if the user comes back days later', async () => {
+    const { deps, user, coinflow, chain, clock } = setup();
+    const { purchase } = await startPurchase(user, '10', deps);
+    const pay = coinflow.pay(purchase.id, 1000);
+    await applyWebhook(settled(pay, 1000), deps); // paid, but the USDC isn't in the treasury yet
+    clock.advance(3 * 24 * 60 * 60 * 1000);
+    // Checkouts opened later and never paid don't push it out of the ones to check.
+    for (let n = 0; n < 11; n++) await startPurchase(user, '5', deps);
+    chain.transfers.set(pay.signature!, { state: 'confirmed', amount: usdc(10), confirmations: 3 });
+    await listUserPurchases(user, deps);
+    expect(chain.sends).toHaveLength(1);
+    expect((await getPurchase(purchase.id))?.forwardStatus).toBe('pending');
+  });
+
+  it('with no webhook or browser notice, the purchase still arrives by querying Coinflow', async () => {
     const { deps, user, coinflow, chain } = setup();
     const { purchase } = await startPurchase(user, '10', deps);
     const pay = coinflow.pay(purchase.id, 1000);
@@ -414,7 +436,7 @@ describe('Add funds: demoras y webhooks perdidos (criterios 16 y 17)', () => {
     expect(p.status).toBe('deposited');
   });
 
-  it('un reenvío que la red no muestra NO se reenvía: queda para revisión', async () => {
+  it('a forward the network does not show is NOT forwarded again: it is left for review', async () => {
     const { deps, user, coinflow, chain, clock } = setup();
     const { purchase } = await startPurchase(user, '10', deps);
     const pay = coinflow.pay(purchase.id, 1000);
@@ -427,12 +449,42 @@ describe('Add funds: demoras y webhooks perdidos (criterios 16 y 17)', () => {
     expect(p.notice).toMatch(/^Review/);
     await advancePurchase(purchase.id, deps);
     expect(chain.sends).toHaveLength(1);
-    // Si aparece después, se confirma.
+    // If it shows up later, it is confirmed.
     chain.statuses.set(first.forwardTxHash!, 'confirmed');
     expect((await advancePurchase(purchase.id, deps)).status).toBe('deposited');
   });
 
-  it('un reenvío revertido (certeza de que no se movió nada) se reintenta', async () => {
+  it('a rejection with no certainty is NOT forwarded again: the transaction may have gone out (double payment)', async () => {
+    const { deps, user, coinflow, chain } = setup();
+    const { purchase } = await startPurchase(user, '10', deps);
+    const pay = coinflow.pay(purchase.id, 1000);
+    chain.transfers.set(pay.signature!, { state: 'confirmed', amount: usdc(10), confirmations: 3 });
+    chain.rejection = 'nonce too low: next nonce 6, tx nonce 5';
+    const first = await advancePurchase(purchase.id, deps);
+    expect(first).toMatchObject({ status: 'forwarding', forwardStatus: 'pending', forwardAttempts: 1 });
+
+    chain.rejection = null; // a second send would go out without problems
+    await advancePurchase(purchase.id, deps);
+    expect(chain.sends).toHaveLength(0);
+    // It had gone out: confirmed with the same hash.
+    chain.statuses.set(first.forwardTxHash!, 'confirmed');
+    expect(await advancePurchase(purchase.id, deps)).toMatchObject({ status: 'deposited', forwardTxHash: first.forwardTxHash });
+  });
+
+  it('a rejection with certainty (treasury without POL) moved nothing and is retried', async () => {
+    const { deps, user, coinflow, chain } = setup();
+    const { purchase } = await startPurchase(user, '10', deps);
+    const pay = coinflow.pay(purchase.id, 1000);
+    chain.transfers.set(pay.signature!, { state: 'confirmed', amount: usdc(10), confirmations: 3 });
+    chain.rejection = 'insufficient funds for gas * price + value: balance 0';
+    expect(await advancePurchase(purchase.id, deps)).toMatchObject({ status: 'forwarding', forwardStatus: 'failed' });
+
+    chain.rejection = null;
+    expect(await advancePurchase(purchase.id, deps)).toMatchObject({ forwardStatus: 'pending', forwardAttempts: 2 });
+    expect(chain.sends).toHaveLength(1);
+  });
+
+  it('a reverted forward (certain that nothing moved) is retried', async () => {
     const { deps, user, coinflow, chain } = setup();
     const { purchase } = await startPurchase(user, '10', deps);
     const pay = coinflow.pay(purchase.id, 1000);
@@ -445,12 +497,12 @@ describe('Add funds: demoras y webhooks perdidos (criterios 16 y 17)', () => {
     expect(retried.forwardAttempts).toBe(2);
   });
 
-  it('un reenvío reservado que nunca guardó hash (nada se transmitió) se reintenta', async () => {
+  it('a reserved forward that never saved a hash (nothing was broadcast) is retried', async () => {
     const { deps, user, coinflow, chain, clock } = setup();
     const { purchase } = await startPurchase(user, '10', deps);
     const pay = coinflow.pay(purchase.id, 1000);
     chain.transfers.set(pay.signature!, { state: 'confirmed', amount: usdc(10), confirmations: 3 });
-    // El primer intento falla al guardar el hash: sendTreasuryTx no transmite si onSigned falla.
+    // The first attempt fails to save the hash: sendTreasuryTx does not broadcast if onSigned fails.
     const realSend = chain.sendUsdc;
     chain.sendUsdc = async () => {
       throw new Error('db write failed');
@@ -458,11 +510,11 @@ describe('Add funds: demoras y webhooks perdidos (criterios 16 y 17)', () => {
     const stuck = await advancePurchase(purchase.id, deps);
     expect(stuck).toMatchObject({ forwardStatus: 'pending', forwardTxHash: null });
     chain.sendUsdc = realSend;
-    // Recién reservado: todavía podría estar en curso, no se libera.
+    // Just reserved: it could still be in progress, so it is not released.
     expect((await advancePurchase(purchase.id, deps)).forwardStatus).toBe('pending');
     expect(chain.sends).toHaveLength(0);
     clock.advance(4 * 60 * 1000);
-    await advancePurchase(purchase.id, deps); // pasado el margen, detecta el intento sin hash y lo libera
+    await advancePurchase(purchase.id, deps); // once the margin has passed, it detects the attempt with no hash and releases it
     const p = await advancePurchase(purchase.id, deps);
     expect(chain.sends).toHaveLength(1);
     expect(p.forwardTxHash).toBe(chain.sends[0].hash);

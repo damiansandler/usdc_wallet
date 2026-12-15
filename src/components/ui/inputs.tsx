@@ -4,8 +4,8 @@ import { useId, useRef, useState } from 'react';
 import { acceptAmount, activeCodeBox, sanitizeAmount, sanitizeCode } from '@/lib/ui/amount';
 
 /**
- * Monto grande con el teclado del dispositivo (spec 006, regla 3): un input real, sin botonera propia.
- * El ancho sigue a lo escrito para que el número quede centrado junto al símbolo.
+ * Large amount with the device keyboard (spec 006, rule 3): a real input, no custom keypad.
+ * The width follows what is typed so the number stays centered next to the symbol.
  */
 export function AmountInput({
   value,
@@ -32,11 +32,11 @@ export function AmountInput({
   maxDecimals?: number;
 }) {
   const id = useId();
-  // Se muestra lo que escribió el usuario y se interpreta el texto completo: tecla por tecla,
-  // "1," se volvería "1." antes de que llegue "000" y "1,000" terminaría siendo 1.
+  // Shows what the user typed and interprets the full text: key by key,
+  // "1," would become "1." before "000" arrives and "1,000" would end up as 1.
   const [raw, setRaw] = useState(value);
-  // Si el monto cambia desde afuera (un monto sugerido, "Max"), se muestra ese. Se compara contra el valor
-  // anterior, no contra el texto: así un valor que no quedaría igual al limpiarlo no redibuja sin fin.
+  // If the amount changes from outside (a suggested amount, "Max"), that one is shown. It is compared against the previous
+  // value, not the text: so a value that wouldn't stay the same once cleaned doesn't redraw endlessly.
   const [prevValue, setPrevValue] = useState(value);
   if (value !== prevValue) {
     setPrevValue(value);
@@ -56,9 +56,9 @@ export function AmountInput({
           </span>
         )}
         {/*
-          El ancho lo da un texto espejo invisible con el mismo contenido (funciona en todos los navegadores):
-          el número queda pegado al símbolo y el cursor justo después del último dígito. Cifras proporcionales:
-          con las de ancho fijo, un "1" solo dejaba un hueco antes del cursor.
+          An invisible mirror text with the same content sets the width (works in all browsers):
+          the number sits right next to the symbol and the cursor right after the last digit. Proportional digits:
+          with fixed-width ones, a lone "1" left a gap before the cursor.
         */}
         <span className="relative inline-block max-w-[6.5em] text-amount-lg font-semibold leading-tight tracking-[-0.05em]">
           <span aria-hidden className="invisible block overflow-hidden whitespace-pre pr-[0.06em]">
@@ -79,11 +79,11 @@ export function AmountInput({
             onChange={(e) => {
               const next = e.target.value.replace(/[^0-9.,]/g, '');
               const accepted = acceptAmount(next, maxDecimals);
-              if (accepted === null) return; // decimales de más: la tecla no se toma
+              if (accepted === null) return; // extra decimals: the key is ignored
               setRaw(next);
               onChange(accepted);
             }}
-            // Encima del texto espejo y de su mismo tamaño: el ancho propio del input no cuenta.
+            // On top of the mirror text and the same size: the input's own width doesn't count.
             className={`absolute inset-0 h-full w-full min-w-0 border-0 bg-transparent p-0 text-amount-lg caret-hero outline-none placeholder:text-faint ${invalid ? 'text-danger' : 'text-ink'}`}
             style={{ font: 'inherit', letterSpacing: 'inherit' }}
           />
@@ -95,8 +95,8 @@ export function AmountInput({
 }
 
 /**
- * Código de N dígitos (ingreso con email, PIN de la tarjeta): casillas visibles sobre un input real,
- * así el teléfono abre su teclado numérico y funciona el autocompletado del código.
+ * N-digit code (email sign-in, card PIN): visible boxes over a real input,
+ * so the phone opens its numeric keypad and code autofill works.
  */
 export function CodeInput({
   length,
@@ -121,7 +121,7 @@ export function CodeInput({
 }) {
   const ref = useRef<HTMLInputElement>(null);
   const id = useId();
-  // La casilla resaltada sigue al foco real: sin foco, ninguna parece activa.
+  // The highlighted box follows the real focus: with no focus, none looks active.
   const [focused, setFocused] = useState(false);
   const box = boxSize === 'lg' ? 'h-[68px] w-16 rounded-[18px]' : 'h-[60px] rounded-[14px]';
   return (
@@ -132,7 +132,7 @@ export function CodeInput({
       <div aria-hidden className={boxSize === 'lg' ? 'flex justify-center gap-3' : 'grid gap-2'} style={boxSize === 'lg' ? undefined : { gridTemplateColumns: `repeat(${length}, minmax(0, 1fr))` }}>
         {Array.from({ length }, (_, i) => {
           const ch = value[i];
-          // Con todas llenas queda resaltada la última, para que se vea dónde sigue el cursor.
+          // With all filled, the last one is highlighted, so it is clear where the cursor goes next.
           const active = !disabled && i === activeCodeBox(value.length, length, focused);
           return (
             <span
@@ -152,7 +152,7 @@ export function CodeInput({
         type={masked ? 'password' : 'text'}
         inputMode="numeric"
         autoComplete={masked ? 'off' : 'one-time-code'}
-        // Sin maxLength: al pegar "123 456" el navegador cortaría antes de quitar el espacio.
+        // No maxLength: when pasting "123 456" the browser would cut before the space is removed.
         autoFocus={autoFocus}
         disabled={disabled}
         aria-invalid={invalid || undefined}
@@ -166,7 +166,7 @@ export function CodeInput({
   );
 }
 
-/** Campo de texto de la dirección B (56 px, borde suave, foco azul). */
+/** Direction B text field (56 px, soft border, blue focus). */
 export function TextField({
   label,
   hint,

@@ -8,9 +8,9 @@ import { CodeInput } from '../ui/inputs';
 import { ProgressBar } from '../ui/progress';
 
 /**
- * PIN de la tarjeta (spec 006): 4 casillas sobre un input real (se abre el teclado del dispositivo,
- * sin botonera propia), elegir y confirmar. `create` (alta) ofrece "Do this later"; `change` termina
- * en "PIN updated".
+ * Card PIN (spec 006): 4 boxes over a real input (the device keyboard opens,
+ * no custom keypad), choose and confirm. `create` (sign-up) offers "Do this later"; `change` ends
+ * in "PIN updated".
  */
 export function PinFlow({
   mode,
@@ -19,10 +19,10 @@ export function PinFlow({
   onDone,
   header,
 }: {
-  /** Reemplaza la barra propia de 2 pasos (ej. "Step 3 of 3" del alta de la tarjeta). */
+  /** Replaces the own 2-step bar (e.g. the card sign-up's "Step 3 of 3"). */
   header?: React.ReactNode;
   mode: 'create' | 'change';
-  /** Guarda el PIN en la API; si falla, tira el error para mostrarlo. */
+  /** Saves the PIN in the API; if it fails, throws the error so it can be shown. */
   onSave: (pin: string) => Promise<void>;
   onLater?: () => void;
   onDone: () => void;
@@ -69,7 +69,7 @@ export function PinFlow({
   const sub = mismatch ? "The PINs don't match. Try again." : confirming ? 'Enter the same 4 digits again.' : 'Avoid easy ones like 1234 or your birth year.';
 
   return (
-    // flex-1: las acciones van al pie en el celular, como en el resto de los flujos.
+    // flex-1: actions go at the bottom on mobile, as in the rest of the flows.
     <section className="flex flex-1 flex-col">
       {header ?? <ProgressBar current={confirming ? 2 : 1} total={2} />}
       <h2 className="mt-6 text-heading font-semibold leading-tight tracking-[-0.03em] text-ink">{title}</h2>
@@ -77,7 +77,7 @@ export function PinFlow({
         {sub}
       </p>
       <div className="mt-8">
-        {/* Una casilla por paso: al pasar a confirmar se monta otra, que toma el foco sola. */}
+        {/* One box per step: when moving to confirm another one mounts and takes focus by itself. */}
         {confirming ? (
           <CodeInput
             key="second"
@@ -108,8 +108,8 @@ export function PinFlow({
         </p>
       )}
       {/*
-        Cada paso avanza solo al completar las 4 cifras y la confirmación guarda sola: no hay un botón que no haga
-        nada. El principal aparece mientras guarda ("Saving…") o para reintentar si falló.
+        Each step advances by itself on completing the 4 digits and the confirmation saves by itself: there is no button that does
+        nothing. The main one appears while saving ("Saving…") or to retry if it failed.
       */}
       <div className="mt-auto flex flex-col gap-1.5 pt-8 lg:mt-8">
         {(busy || (error && step === 'ok')) && (

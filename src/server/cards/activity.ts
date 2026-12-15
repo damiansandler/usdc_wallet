@@ -5,8 +5,8 @@ import type { ActivityItem } from '@/server/activity';
 import { paymentsForActivity } from './store';
 
 /**
- * Pagos de prueba con la tarjeta en "Last transactions": el pago sale de la wallet (transfer) y su
- * devolución vuelve (deposit). Los rechazados, vencidos o sin firmar no movieron USDC: no aparecen.
+ * Card test payments in "Last transactions": the payment leaves the wallet (transfer) and its
+ * refund comes back (deposit). Rejected, expired or unsigned ones did not move USDC: they do not appear.
  */
 export async function cardActivityFor(userId: string, limit: number): Promise<ActivityItem[]> {
   const items: ActivityItem[] = [];
@@ -35,7 +35,7 @@ export async function cardActivityFor(userId: string, limit: number): Promise<Ac
       });
     }
   }
-  // Con la misma hora, la devolución va arriba: siempre ocurre después del pago.
+  // At the same timestamp the refund goes on top: it always happens after the payment.
   const rank = (i: ActivityItem) => (i.id.startsWith('card_refund_') ? 1 : 0);
   return items.sort((a, b) => b.createdAt - a.createdAt || rank(b) - rank(a)).slice(0, limit);
 }

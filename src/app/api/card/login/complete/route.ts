@@ -2,7 +2,7 @@ import { cardDeps } from '@/server/cards/deps';
 import { completeLogin } from '@/server/cards/flow';
 import { bad, handleError, jsonBody, requireCardUser } from '@/server/cards/http';
 
-/** Completa el login con la firma de la wallet. Body: { requestId, message, signature } */
+/** Completes the login with the wallet signature. Body: { requestId, message, signature } */
 export async function POST(request: Request) {
   try {
     const user = await requireCardUser(request);

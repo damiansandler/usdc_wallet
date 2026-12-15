@@ -1,4 +1,4 @@
-/** Rutas de Withdraw → México: sesión de Privy, Transak y red falsos; base de tests real. */
+/** Withdraw → Mexico routes: fake Privy session, Transak and network; real test database. */
 import { randomUUID } from 'node:crypto';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { keccak256, toHex, type Address, type Hash, type Hex } from 'viem';
@@ -54,7 +54,7 @@ const deps: MxDeps = {
   now: Date.now,
 };
 vi.mock('@/server/mx-withdrawals/deps', () => ({ mxWithdrawalDeps: () => deps }));
-// Movimientos: el faucet no se reconcilia contra la red en este test; clave de tesorería descartable.
+// Movements: the faucet is not reconciled against the network in this test; throwaway treasury key.
 vi.mock('@/server/reconcile', () => ({ reconcilePending: async () => undefined }));
 process.env.TREASURY_PRIVATE_KEY ||= generatePrivateKey();
 
@@ -135,15 +135,15 @@ describe('happy path over HTTP', () => {
     const text = JSON.stringify([l, withdrawal, w2, sent, g]);
     for (const v of [session.user.walletAddress!, DEPOSIT, TREASURY, 'Juan', '3312345678', 'Chapultepec']) expect(text).not.toContain(v);
 
-    // AC: aparece en movimientos como retiro a México
+    // AC: appears in movements as a cash-out to Mexico
     const act = await (await activity(get('?limit=10'))).json();
     const item = act.items.find((i: { id: string }) => i.id === `mx_${withdrawal.id}`);
     expect(item).toMatchObject({ type: 'transfer', amountUsdc: '20.00', status: 'processing', description: 'Withdrawal · Mexico' });
 
-    // AC9: comprobante PDF solo cuando está completado
+    // AC9: PDF receipt only when completed
     expect((await receipt(get(), ctx(withdrawal.id))).status).toBe(409);
     for (const [h, st] of txs) if (st === 'pending') txs.set(h, 'confirmed');
-    await getOne(get(), ctx(withdrawal.id)); // manda el TRNSK
+    await getOne(get(), ctx(withdrawal.id)); // sends the TRNSK
     for (const [h, st] of txs) if (st === 'pending') txs.set(h, 'confirmed');
     Object.assign(order, { status: 'completed', cardLast4: '1519' });
     const done = (await (await getOne(get(), ctx(withdrawal.id))).json()).withdrawal;

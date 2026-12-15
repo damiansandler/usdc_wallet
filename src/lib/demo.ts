@@ -1,14 +1,14 @@
 /**
- * Ingreso automático al demo (spec 007, ADR 0016).
- * Sin React ni dependencias: lo usan la app en el navegador y `next.config.ts` al compilar.
- * El email y el código del demo son públicos a propósito: es una cuenta de prueba de Privy sin plata real.
+ * Automatic demo sign-in (spec 007, ADR 0016).
+ * No React or dependencies: used by the app in the browser and by `next.config.ts` at build time.
+ * The demo email and code are public on purpose: it is a Privy test account with no real money.
  */
 
 export type DemoCredentials = { email: string; code: string };
 
 export const DEMO_UNAVAILABLE = 'The demo is not available right now. Try again in a moment.';
 
-/** Misma normalización que `config.adminEmails()` en el servidor, para no discrepar en mayúsculas o espacios. */
+/** Same normalization as `config.adminEmails()` on the server, so case or whitespace never makes them disagree. */
 export function demoIsAdmin(demoEmail: string | undefined, adminEmailsCsv: string | undefined): boolean {
   const email = demoEmail?.trim().toLowerCase();
   if (!email) return false;
@@ -19,8 +19,8 @@ export function demoIsAdmin(demoEmail: string | undefined, adminEmailsCsv: strin
 }
 
 /**
- * Las credenciales solo si el demo está prendido (las dos variables cargadas) y la cuenta no es admin:
- * un visitante nunca debe llegar a la tesorería.
+ * Credentials only if the demo is on (both variables loaded) and the account isn't admin:
+ * a visitor must never reach the treasury.
  */
 export function demoCredentials(env: {
   NEXT_PUBLIC_DEMO_EMAIL?: string;
@@ -34,8 +34,8 @@ export function demoCredentials(env: {
 }
 
 /**
- * ¿La sesión es la cuenta demo? Sirve para apagar lo que el visitante no puede terminar,
- * por ejemplo el retiro a México: Transak manda un código al email de prueba, que nadie lee.
+ * Is the session the demo account? Used to turn off what the visitor can't finish,
+ * for example the withdrawal to Mexico: Transak sends a code to the test email, which nobody reads.
  */
 export function isDemoAccount(email: string | undefined, demoEmail: string | undefined): boolean {
   const demo = demoEmail?.trim().toLowerCase();
@@ -47,8 +47,8 @@ export function wantsDemo(search: string): boolean {
 }
 
 /**
- * Se borra `?demo` para que recargar la página no vuelva a intentar entrar.
- * Se filtra el texto tal cual (sin `URLSearchParams`) para no reescribir los demás parámetros.
+ * `?demo` is removed so reloading the page doesn't try to sign in again.
+ * The text is filtered as is (without `URLSearchParams`) so the other parameters aren't rewritten.
  */
 export function stripDemoParam(href: string): string {
   const url = new URL(href);
@@ -64,8 +64,8 @@ export type DemoResult = 'ok' | 'failed';
 export type DemoStatus = 'idle' | 'running' | 'failed';
 
 /**
- * Qué muestra la pantalla de ingreso: `running` = pantalla de carga, `failed` = formulario con el aviso,
- * `idle` = lo de siempre. Una sesión abierta gana siempre: el demo nunca la reemplaza.
+ * What the sign-in screen shows: `running` = loading screen, `failed` = form with the notice,
+ * `idle` = business as usual. An open session always wins: the demo never replaces it.
  */
 export function demoStatus(s: { authenticated: boolean; creds: DemoCredentials | null; result: DemoResult | null }): DemoStatus {
   if (!s.creds || s.authenticated) return 'idle';
@@ -73,7 +73,7 @@ export function demoStatus(s: { authenticated: boolean; creds: DemoCredentials |
   return s.result === null ? 'running' : 'idle';
 }
 
-/** El intento arranca una sola vez, con Privy listo, sin sesión y con credenciales. */
+/** The attempt starts only once, with Privy ready, no session and with credentials. */
 export function shouldStartDemo(s: { ready: boolean; authenticated: boolean; started: boolean; creds: DemoCredentials | null }): boolean {
   return s.ready && !s.authenticated && !s.started && s.creds !== null;
 }
@@ -83,10 +83,10 @@ type EmailLogin = {
   loginWithCode: (args: { code: string }) => Promise<unknown>;
 };
 
-/** Si Privy no contesta en este tiempo, el visitante ve el aviso en vez de una carga eterna. */
+/** If Privy doesn't answer within this time, the visitor sees the notice instead of an endless load. */
 export const DEMO_TIMEOUT_MS = 15_000;
 
-/** Los mismos dos pasos que la pantalla de ingreso, sin que nadie escriba. Nunca lanza: la pantalla decide qué mostrar. */
+/** The same two steps as the sign-in screen, with nobody typing. Never throws: the screen decides what to show. */
 export async function runDemoLogin(privy: EmailLogin, creds: DemoCredentials, timeoutMs = DEMO_TIMEOUT_MS): Promise<DemoResult> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<DemoResult>((resolve) => {

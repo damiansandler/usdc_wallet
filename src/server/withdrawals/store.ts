@@ -17,12 +17,15 @@ export type Withdrawal = {
   quote: Extract<Quote, { ok: true }>;
   status: WithdrawalStatus;
   providerPayoutId: string | null;
+  /** Key sent to the payout provider. */
   idempotencyKey: string;
+  /** The client's key for this attempt. Missing in cash-outs from before migration 009. */
+  clientKey?: string;
   depositAddress: string;
   authorization: TransferAuthorization | null;
   depositTxHash: string | null;
   depositSubmittedAt: number | null;
-  /** Solo simulador: el depósito on-chain ya se acreditó en la cuenta simulada. */
+  /** Simulator only: the on-chain deposit was already credited to the simulated account. */
   depositCredited: boolean;
   providerBalanceBefore: string | null;
   fiatStatus: string | null;
@@ -35,7 +38,7 @@ export type Withdrawal = {
   updatedAt: number;
 };
 
-// El retiro se guarda completo en `data` (JSONB); las columnas sirven para filtrar y ordenar.
+// The whole withdrawal is stored in `data` (JSONB); the columns are for filtering and sorting.
 
 export async function insertWithdrawal(w: Withdrawal) {
   await query(
@@ -45,12 +48,17 @@ export async function insertWithdrawal(w: Withdrawal) {
 }
 
 export async function getWithdrawal(id: string): Promise<Withdrawal | null> {
-  if (!/^[0-9a-f-]{36}$/i.test(id)) return null; // evita error de Postgres por UUID inválido
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return null; // avoids a Postgres error on an invalid UUID
   const [row] = await query<{ data: Withdrawal }>(`SELECT data FROM withdrawals WHERE id = $1`, [id]);
   return row?.data ?? null;
 }
 
-/** Actualiza campos del retiro de forma atómica (merge JSONB en una sola sentencia). */
+export async function findByClientKey(userId: string, clientKey: string): Promise<Withdrawal | null> {
+  const [row] = await query<{ data: Withdrawal }>(`SELECT data FROM withdrawals WHERE user_id = $1 AND data->>'clientKey' = $2`, [userId, clientKey]);
+  return row?.data ?? null;
+}
+
+/** Updates withdrawal fields atomically (JSONB merge in a single statement). */
 export async function updateWithdrawal(id: string, patch: Partial<Withdrawal>): Promise<Withdrawal> {
   const updatedAt = Date.now();
   const next = { ...patch, updatedAt };

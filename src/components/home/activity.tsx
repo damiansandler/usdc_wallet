@@ -12,7 +12,7 @@ import { useReceiptDownload } from '../ui/use-receipt';
 
 const EXPLORER = 'https://amoy.polygonscan.com';
 
-/** Montos con al menos 2 decimales ("1" → "1.00") sin perder centavos de USDC ("0.000001"). */
+/** Amounts with at least 2 decimals ("1" → "1.00") without losing USDC precision ("0.000001"). */
 const formatAmount = (v: string) => Number(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 6 });
 const timeOf = (ts: number) => new Date(ts).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
 const dateTimeOf = (ts: number) => new Date(ts).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' });
@@ -27,7 +27,7 @@ function timeAgo(ts: number) {
   return `${Math.round(h / 24)}d ago`;
 }
 
-/** Carga los movimientos; mientras haya alguno en curso se vuelve a pedir cada 4 s. */
+/** Loads the transactions; while any is in progress it asks again every 4 s. */
 function useActivity(limit: number, refreshKey: number) {
   const api = useApi();
   const [items, setItems] = useState<ActivityItem[] | null>(null);
@@ -44,7 +44,11 @@ function useActivity(limit: number, refreshKey: number) {
           setError(false);
           if (r.items.some((i) => i.status === 'pending' || i.status === 'processing')) timer = setTimeout(load, 4000);
         })
-        .catch(() => !cancelled && setError(true));
+        .catch(() => {
+          if (cancelled) return;
+          setError(true);
+          timer = setTimeout(load, 8000); // a brief cut must not leave a movement "Pending" forever
+        });
     load();
     return () => {
       cancelled = true;
@@ -65,7 +69,7 @@ function ItemIcon({ item }: { item: ActivityItem }) {
         <AlertIcon className="w-5 h-5" strokeWidth={2.1} />
       </span>
     );
-  // Lienzo: todos los íconos en un recuadro celeste con el azul de la marca.
+  // Canvas: all icons in a light-blue square with the brand blue.
   return (
     <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[14px] bg-tint text-hero">
       {item.type === 'deposit' ? <DepositIcon className="w-5 h-5" strokeWidth={2} /> : <SendIcon className="w-5 h-5" strokeWidth={2} />}
@@ -80,7 +84,7 @@ function Row({ item, when, onOpen }: { item: ActivityItem; when: string; onOpen:
     <li>
       <button type="button" onClick={onOpen} className="-mx-2 flex w-[calc(100%+1rem)] items-center gap-3 rounded-2xl px-2 py-3 text-left transition-colors hover:bg-surface">
         <ItemIcon item={item} />
-        {/* Como el lienzo: detalle y cuándo a la izquierda; monto y estado (con su punto) a la derecha. */}
+        {/* As on the canvas: detail and time on the left; amount and status (with its dot) on the right. */}
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="truncate text-copy font-semibold text-ink">{titleOf(item)}</span>
           <span className="truncate text-meta text-muted">
@@ -113,15 +117,15 @@ function Empty({ text }: { text: string }) {
   );
 }
 
-/** Últimos movimientos en la Home. */
+/** Latest transactions on Home. */
 export function RecentActivity({ refreshKey }: { refreshKey: number }) {
   const { items, error } = useActivity(4, refreshKey);
-  // El detalle toma la versión más nueva de la lista; si el movimiento ya no está en ella
-  // (la Home muestra solo 4), sigue abierto con la última copia.
+  // The detail takes the newest version from the list; if the transaction is no longer in it
+  // (Home shows only 4), it stays open with the last copy.
   const [opened, setOpened] = useState<ActivityItem | null>(null);
   const open = opened ? (items?.find((i) => i.id === opened.id) ?? opened) : null;
   return (
-    // Celular: sin caja, sobre el fondo blanco (lienzo). Escritorio: en su tarjeta blanca.
+    // Mobile: no box, on the white background (canvas). Desktop: in its white card.
     <section className="pt-3 lg:rounded-3xl lg:border lg:border-line lg:bg-white lg:px-7 lg:pb-3 lg:pt-6">
       <div className="flex items-center justify-between">
         <h2 className="text-lg font-semibold tracking-[-0.02em] text-ink">Recent activity</h2>
@@ -154,7 +158,7 @@ const FILTERS: { id: ActivityFilter; label: string }[] = [
   { id: 'out', label: 'Money out' },
 ];
 
-/** Vista Activity: filtros y movimientos agrupados por día. */
+/** Activity view: filters and transactions grouped by day. */
 export function ActivityView({ refreshKey }: { refreshKey: number }) {
   const { items, error } = useActivity(50, refreshKey);
   const [filter, setFilter] = useState<ActivityFilter>('all');
@@ -179,7 +183,7 @@ export function ActivityView({ refreshKey }: { refreshKey: number }) {
           </button>
         ))}
       </div>
-      {/* Celular: la lista va directo sobre el fondo blanco (lienzo); escritorio: en su tarjeta. */}
+      {/* Mobile: the list goes straight on the white background (canvas); desktop: in its card. */}
       <section className="lg:rounded-3xl lg:border lg:border-line lg:bg-white lg:px-7 lg:py-2">
         {error && !items ? (
           <p className="py-4 text-sm text-danger">Could not load your activity. Try again.</p>
@@ -221,19 +225,19 @@ function Skeleton({ rows }: { rows: number }) {
   );
 }
 
-/** Línea de tiempo simple a partir del estado (la API no guarda la hora de cada paso). */
+/** Simple timeline from the status (the API doesn't store the time of each step). */
 function timeline(item: ActivityItem): Step[] {
   const st = activityStatus(item.status, item.description);
   const first = item.type === 'deposit' ? 'Started' : 'Submitted';
   if (st.tone === 'danger') return [{ label: first, state: 'done' }, { label: 'Failed', state: 'failed' }];
   if (st.tone === 'pending') return [{ label: first, state: 'done' }, { label: st.label, state: 'active' }, { label: 'Completed', state: 'todo' }];
-  // Terminado: los mismos nombres de pasos que mostró el flujo (Colombia, México, Add money) cuando los hay.
+  // Finished: the same step names the flow showed (Colombia, Mexico, Add money) when there are any.
   const named = finishedSteps(item.id, item.status);
   if (named) return named.map((label) => ({ label, state: 'done' as const }));
   return [{ label: first, state: 'done' }, { label: 'Processed', state: 'done' }, { label: st.label, state: 'done' }];
 }
 
-/** Detalle de un movimiento: monto, estado, línea de tiempo, datos técnicos y comprobante. */
+/** Transaction detail: amount, status, timeline, technical data and receipt. */
 export function ActivityDetail({ item, onClose }: { item: ActivityItem; onClose: () => void }) {
   const st = activityStatus(item.status, item.description);
   const note = moneyNote(item);
@@ -242,7 +246,7 @@ export function ActivityDetail({ item, onClose }: { item: ActivityItem; onClose:
   const [copied, setCopied] = useState(false);
   const deposit = item.type === 'deposit';
   const pill = st.tone === 'danger' ? 'bg-danger-tint text-danger' : st.tone === 'pending' ? 'bg-amber-tint text-amber' : 'bg-positive-tint text-positive';
-  // Retiros: el titular es lo que recibió el destinatario (pesos), como en la pantalla de éxito. Si falló, los dólares.
+  // Withdrawals: the headline is what the recipient received (pesos), as on the success screen. If it failed, the dollars.
   const got = item.received && st.tone !== 'danger' ? receivedView(item.received) : null;
   const usd = `${deposit ? '+' : '−'}$${formatAmount(item.amountUsdc)}`;
 
@@ -281,7 +285,7 @@ export function ActivityDetail({ item, onClose }: { item: ActivityItem; onClose:
         <StatusSteps steps={timeline(item)} tone="light" />
       </div>
 
-      {/* Mismo bloque que la pantalla de éxito: tarjeta blanca con borde fino y sombra muy suave. */}
+      {/* Same block as the success screen: white card with a thin border and a very soft shadow. */}
       <dl className="mt-6 rounded-[22px] border border-line bg-white px-[18px] py-1.5 shadow-[0_1px_2px_rgba(12,18,32,0.03),0_12px_28px_-20px_rgba(12,18,32,0.18)]">
         {got && <Detail label="You sent" value={`$${formatAmount(item.amountUsdc)}`} />}
         {got?.rate && <Detail label="Rate" value={got.rate} />}
@@ -291,7 +295,7 @@ export function ActivityDetail({ item, onClose }: { item: ActivityItem; onClose:
       </dl>
 
       {item.txHash && (
-        // Regla 7 del spec: el hash y el explorador van dentro de "Technical details".
+        // Spec rule 7: the hash and the explorer go inside "Technical details".
         <details className="mt-4 rounded-3xl border border-line bg-white px-5">
           <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between text-sm font-semibold text-ink">
             Technical details
@@ -314,7 +318,7 @@ export function ActivityDetail({ item, onClose }: { item: ActivityItem; onClose:
                     setCopied(true);
                     setTimeout(() => setCopied(false), 1500);
                   } catch {
-                    /* sin portapapeles: no es un error para el usuario */
+                    /* no clipboard: not an error for the user */
                   }
                 }}
                 className="flex h-11 w-11 items-center justify-center rounded-full text-muted hover:bg-surface hover:text-ink"

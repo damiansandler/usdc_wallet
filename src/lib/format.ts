@@ -1,13 +1,13 @@
 /**
- * Pesos colombianos para mostrar en la UI y en los comprobantes: "39,105.00".
- * La UI está en inglés, así que usamos "," para miles y "." para decimales
- * (con es-CO salía "39.105", que se confunde con un decimal).
- * Trabaja sobre el string decimal con bigint para no perder precisión con floats.
+ * Colombian pesos for display in the UI and receipts: "39,105.00".
+ * The UI is in English, so we use "," for thousands and "." for decimals
+ * (with es-CO it came out "39.105", which is mistaken for a decimal).
+ * Works on the decimal string with bigint so floats don't lose precision.
  */
 export function formatCop(v: string): string {
   const neg = v.trim().startsWith('-');
   const [intPart, fracPart = ''] = v.trim().replace(/^[-+]/, '').split('.');
-  // Redondeo a centavos mirando el tercer decimal (mitad hacia arriba).
+  // Rounded to cents by looking at the third decimal (half up).
   let cents = BigInt((intPart || '0') + (fracPart + '00').slice(0, 2));
   if (Number(fracPart[2] ?? '0') >= 5) cents += 1n;
   const whole = (cents / 100n).toLocaleString('en-US');

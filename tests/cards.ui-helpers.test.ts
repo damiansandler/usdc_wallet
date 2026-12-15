@@ -1,4 +1,4 @@
-/** Funciones de formato de la UI de la tarjeta (src/components/card/types.ts). */
+/** Formatting functions of the card UI (src/components/card/types.ts). */
 import { describe, expect, it } from 'vitest';
 import { expiryLabel, firstName, formatMoney, holderLabel } from '@/components/card/types';
 
@@ -23,7 +23,7 @@ describe('card UI helpers', () => {
   });
 
   it('hides the sandbox random holder name', () => {
-    // Spec 006, regla 2: sin "test" en pantalla (antes "Test cardholder").
+    // Spec 006, rule 2: no "test" on screen (previously "Test cardholder").
     expect(holderLabel('test_RXhLJZwCJj PASSALL SiZcThPwcQ')).toBe('Cardholder');
     expect(holderLabel('JUAN PEREZ')).toBe('JUAN PEREZ');
     expect(holderLabel(null)).toBe('—');
