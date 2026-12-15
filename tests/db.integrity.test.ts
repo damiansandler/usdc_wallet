@@ -3,13 +3,13 @@ import { describe, expect, it } from 'vitest';
 import { query } from '@/server/db';
 import { insertWithdrawal, updateWithdrawal, type Withdrawal } from '@/server/withdrawals/store';
 
-// Spec 005, fase 1: la base rechaza por sí misma lo que podría duplicar o corromper una operación.
-// Cada test usa ids y hashes propios: offramp_test se vacía una sola vez por corrida.
+// Spec 005, phase 1: the database itself rejects anything that could duplicate or corrupt an operation.
+// Each test uses its own ids and hashes: offramp_test is emptied only once per run.
 
 const hash = () => `0x${randomBytes(32).toString('hex')}`;
 const NOW = new Date('2026-11-23T12:00:00Z');
 
-/** Código de error de Postgres de una sentencia que debe fallar. */
+/** Postgres error code of a statement that must fail. */
 async function pgError(sql: string, params: unknown[] = []): Promise<string> {
   try {
     await query(sql, params);
@@ -22,7 +22,7 @@ const UNIQUE = '23505';
 const CHECK = '23514';
 const NOT_NULL = '23502';
 
-// ------------------------------------------------------------------ filas mínimas por tabla
+// ------------------------------------------------------------------ minimal rows per table
 
 const insertDrip = (txHash: string | null) =>
   query(`INSERT INTO drips (user_id, address, amount, status, tx_hash) VALUES ('u-int', '0xa', 10000, 'confirmed', $1)`, [txHash]);
@@ -68,7 +68,7 @@ async function insertMx(status: string, depositHash: string | null) {
   return id;
 }
 
-/** Un retiro a Colombia como lo guarda la app (objeto completo en `data`). */
+/** A Colombia cash-out as the app stores it (full object in `data`). */
 function withdrawal(over: Partial<Withdrawal> = {}): Withdrawal {
   const now = NOW.getTime();
   return {
@@ -114,7 +114,7 @@ function withdrawal(over: Partial<Withdrawal> = {}): Withdrawal {
   } as Withdrawal;
 }
 
-/** Inserta un retiro con `data` y `status` arbitrarios (para probar lo que la app nunca escribiría). */
+/** Inserts a cash-out with arbitrary `data` and `status` (to test what the app would never write). */
 function rawWithdrawal(status: string | null, data: unknown) {
   return pgError(`INSERT INTO withdrawals (id, user_id, status, created_at, updated_at, data) VALUES ($1, 'u-int', $2, $3, $3, $4)`, [
     randomUUID(),
@@ -130,7 +130,7 @@ const without = (key: string) => {
   return d;
 };
 
-// ------------------------------------------------------------------ 1.1 hashes e ids únicos
+// ------------------------------------------------------------------ 1.1 unique hashes and ids
 
 describe('1.1 unique on-chain hashes and provider ids', () => {
   it('rejects a second faucet drip with the same hash, but allows many without hash', async () => {
@@ -156,7 +156,7 @@ describe('1.1 unique on-chain hashes and provider ids', () => {
     await insertWithdrawal(withdrawal({ depositTxHash: h, providerPayoutId: payout }));
     await expect(insertWithdrawal(withdrawal({ depositTxHash: h }))).rejects.toMatchObject({ code: UNIQUE });
     await expect(insertWithdrawal(withdrawal({ providerPayoutId: payout }))).rejects.toMatchObject({ code: UNIQUE });
-    // Sin hash ni payout: se permiten muchos.
+    // No hash or payout: many are allowed.
     await insertWithdrawal(withdrawal());
     await insertWithdrawal(withdrawal());
   });
@@ -171,7 +171,7 @@ describe('1.1 unique on-chain hashes and provider ids', () => {
       [w.id],
     );
     expect(row).toEqual({ deposit_tx_hash: h, provider_payout_id: 'p-gen', amount_usdc_units: '12500000', status: 'awaiting_deposit' });
-    // Depósito rechazado: el hash vuelve a null y la columna lo sigue.
+    // Deposit rejected: the hash goes back to null and the column follows it.
     await updateWithdrawal(w.id, { status: 'failed', depositTxHash: null });
     [row] = await query(`SELECT deposit_tx_hash, provider_payout_id, amount_usdc_units, status FROM withdrawals WHERE id = $1`, [w.id]);
     expect(row.deposit_tx_hash).toBeNull();
@@ -179,7 +179,7 @@ describe('1.1 unique on-chain hashes and provider ids', () => {
   });
 });
 
-// ------------------------------------------------------------------ 1.2 estado y monto de withdrawals
+// ------------------------------------------------------------------ 1.2 status and amount of withdrawals
 
 describe('1.2 Colombia cash-out status and amount, including NULL and missing values', () => {
   it('accepts what the app really writes', async () => {
@@ -216,7 +216,7 @@ describe('1.2 Colombia cash-out status and amount, including NULL and missing va
   });
 });
 
-// ------------------------------------------------------------------ 1.3 ciclo de vida y montos MXN
+// ------------------------------------------------------------------ 1.3 lifecycle and MXN amounts
 
 describe('1.3 lifecycle invariants and MXN amounts', () => {
   it('transfers: pending or confirmed always have a hash', async () => {
@@ -232,7 +232,7 @@ describe('1.3 lifecycle invariants and MXN amounts', () => {
     const p = await insertCardPayment('approved', null);
     expect(await pgError(`UPDATE card_payments SET status = 'collecting' WHERE id = $1`, [p])).toBe(CHECK);
     expect(await pgError(`UPDATE card_payments SET status = 'collected' WHERE id = $1`, [p])).toBe(CHECK);
-    // Camino real (payments.ts:324): aprobado que vence sin transmitirse.
+    // Real path (payments.ts:324): approved, then expires without being broadcast.
     await query(`UPDATE card_payments SET status = 'not_collected' WHERE id = $1`, [p]);
     const q = await insertCardPayment('approved', null);
     await query(`UPDATE card_payments SET status = 'collecting', tx_hash = $2 WHERE id = $1`, [q, hash()]);

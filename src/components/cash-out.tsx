@@ -32,7 +32,7 @@ type Withdrawal = {
   id: string;
   status: WithdrawalStatus;
   amountUsdc: string;
-  /** Llave y titular: null en la cuenta demo, que comparten todos los visitantes. */
+  /** Key and holder: null on the demo account, which all visitors share. */
   keyValue: string | null;
   holderName: string | null;
   quote: { exchangeRate: string; feeTotalUsdc: string; estimatedCop: string };
@@ -69,8 +69,8 @@ const TERMINAL: WithdrawalStatus[] = ['completed', 'failed'];
 type Step = 'form' | 'review' | 'progress';
 
 /**
- * Retiro a COP por Bre-B: formulario → revisión → firma → progreso. Se abre desde Send → Bank account → Colombia.
- * `onBack` vuelve a la lista de países; `initialKey` precarga una llave (destinatario reciente).
+ * Cash-out to COP via Bre-B: form → review → signature → progress. Opened from Send → Bank account → Colombia.
+ * `onBack` returns to the country list; `initialKey` pre-fills a key (recent recipient).
  */
 export function CashOutSheet({
   balance,
@@ -93,7 +93,7 @@ export function CashOutSheet({
   const [withdrawal, setWithdrawal] = useState<Withdrawal | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  // Cotización en vivo mientras escribe el monto ("They get ≈ … COP"); la de la revisión se pide de nuevo.
+  // Live quote while the amount is typed ("They get ≈ … COP"); the review requests a fresh one.
   const [live, setLive] = useState<{ amount: string; cop: string | null; error: string | null } | null>(null);
   const receipt = useReceiptDownload();
 
@@ -150,7 +150,7 @@ export function CashOutSheet({
 
   const amountOk = /^\d+(\.\d{1,2})?$/.test(form.amountUsdc) && Number(form.amountUsdc) > 0;
 
-  // Cotización en vivo (solo lectura), con una pausa para no pedir una por tecla.
+  // Live quote (read-only), with a pause so it doesn't request one per keystroke.
   useEffect(() => {
     if (step !== 'form' || !amountOk) return;
     const amount = form.amountUsdc;
@@ -173,7 +173,7 @@ export function CashOutSheet({
   }, [api, step, amountOk, form.amountUsdc]);
   const liveNow = live && live.amount === form.amountUsdc ? live : null;
   const overBalance = amountOk && balance !== null && Number(form.amountUsdc) > Number(balance);
-  // Bre-B no pide datos del destinatario: alcanza con una llave válida (el titular lo informa la red).
+  // Bre-B asks for no recipient details: a valid key is enough (the network reports the holder).
   const formOk = amountOk && !overBalance && holder.status === 'valid';
 
   async function review() {
@@ -211,7 +211,7 @@ export function CashOutSheet({
         return;
       }
 
-      // Mientras Privy muestra su ventana de confirmación no se tapa la pantalla.
+      // While Privy shows its confirmation window, the screen is not covered.
       setBusy(WAITING_CONFIRMATION);
       const { signature } = await signTypedData(withDomainType(created.typedData), {
         uiOptions: cashPrompt(created.withdrawal.amountUsdc, created.withdrawal.holderName ?? holder.name ?? form.keyValue),
@@ -245,7 +245,7 @@ export function CashOutSheet({
     }
   }
 
-  // Seguimiento del retiro hasta un estado final.
+  // Track the withdrawal until a final status.
   useEffect(() => {
     if (step !== 'progress' || !withdrawal || TERMINAL.includes(withdrawal.status)) return;
     const id = setTimeout(async () => {
@@ -253,7 +253,7 @@ export function CashOutSheet({
         const r = await api<{ withdrawal: Withdrawal }>(`/api/withdrawals/${withdrawal.id}`);
         setWithdrawal(r.withdrawal);
       } catch {
-        // se reintenta en el próximo ciclo
+        // retried on the next cycle
         setWithdrawal((w) => (w ? { ...w } : w));
       }
     }, 2000);
@@ -272,11 +272,11 @@ export function CashOutSheet({
   const sub = <AvailableBalance balance={balance} />;
   const working = busy && busy !== WAITING_CONFIRMATION ? busy : null;
 
-  // ------------------------------------------------------------------ estado del envío
+  // ------------------------------------------------------------------ send state
   if (step === 'progress' && withdrawal) {
     const w = withdrawal;
     const cop = formatCop(w.copAmount ?? w.quote.estimatedCop);
-    const key = w.keyValue ?? form.keyValue; // en la demo, la que se acaba de escribir acá
+    const key = w.keyValue ?? form.keyValue; // on the demo, the one just typed here
     const recipient = w.holderName ?? holder.name ?? key;
     const rate = formatCop(w.exchangeRate ?? w.quote.exchangeRate);
     const steps = cashSteps(w.status, w.failedStep);
@@ -292,11 +292,11 @@ export function CashOutSheet({
               label: 'They got about',
               amount: cop,
               unit: 'COP',
-              // La tasa final la fija el proveedor al pagar: el monto en pesos es una estimación.
+              // The final rate is set by the provider at payment time: the peso amount is an estimate.
               approx: true,
               rows: [
                 { label: 'You sent', value: `$${usd(w.amountUsdc)}` },
-                // La tasa de Colombia es la de la cotización: una estimación, como el monto en pesos.
+                // Colombia's rate is the quote's: an estimate, like the peso amount.
                 { label: 'Rate', value: `$1 ≈ ${rate} COP` },
                 { label: 'Fees', value: `$${exactUsd(w.quote.feeTotalUsdc)}` },
                 { label: 'Network fee', value: 'Covered', tone: 'positive' },
@@ -317,7 +317,7 @@ export function CashOutSheet({
     }
 
     if (w.status === 'failed') {
-      // Qué pasó con la plata, solo con certeza (src/lib/ui/cash.ts, probado).
+      // What happened to the money, only when certain (src/lib/ui/cash.ts, tested).
       const money = cashFailureMoney(w);
       return (
         <SheetFrame title="To a bank in Colombia" onClose={onClose} mobileTitle="none">
@@ -334,7 +334,7 @@ export function CashOutSheet({
             details={<StatusSteps steps={steps} tone="light" />}
             actions={
               <>
-                {/* Reintentar solo si no salió plata: si no, invitaría a mandarla dos veces. */}
+                {/* Retry only if no money left: otherwise it would invite sending it twice. */}
                 {money?.moved === false && (
                   <Button onClick={tryAgain} className="w-full">
                     Try again
@@ -385,7 +385,7 @@ export function CashOutSheet({
       <SheetFrame title="To a bank in Colombia" onClose={onClose} hero>
         <WaitingScreen
           title={`Sending $${usd(w.amountUsdc)}`}
-          // Una espera normal del proveedor ("Waiting for the provider…") se cuenta acá, sin patrón de demora.
+          // A normal provider wait ("Waiting for the provider…") is told here, with no delay pattern.
           subtitle={w.notice ? `${cleanProviderText(w.notice)}.` : `${cop} COP on its way to ${recipient}.`}
           steps={steps}
           onClose={onClose}
@@ -394,7 +394,7 @@ export function CashOutSheet({
     );
   }
 
-  // ------------------------------------------------------------------ revisión
+  // ------------------------------------------------------------------ review
   if (step === 'review' && quote) {
     return (
       <SheetFrame
@@ -414,13 +414,13 @@ export function CashOutSheet({
         <section className="flex flex-col items-center text-center">
           <span className="text-sm font-medium text-muted">They get</span>
           <p className="mt-1.5 text-amount font-semibold leading-none tracking-[-0.05em] tabular-nums">
-            {/* "≈" como en el monto y en la pantalla de éxito: la tasa final la fija el proveedor al pagar. */}
+            {/* "≈" as in the amount and the success screen: the final rate is set by the provider at payment time. */}
             <span className="text-muted">≈ </span>
             {formatCop(quote.estimatedCop)}
             <span className="ml-2 text-title font-semibold tracking-[-0.01em] text-muted">COP</span>
           </p>
         </section>
-        {/* Lienzo: el destinatario con el ícono del banco y la banderita de Colombia en la esquina. */}
+        {/* Canvas: the recipient with the bank icon and Colombia's little flag in the corner. */}
         <div className="mt-6 flex items-center gap-3.5 rounded-[20px] bg-surface px-4 py-3.5">
           <span aria-hidden className="relative flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white text-hero">
             <BankIcon className="w-5 h-5" strokeWidth={1.8} />
@@ -452,13 +452,13 @@ export function CashOutSheet({
     );
   }
 
-  // ------------------------------------------------------------------ monto + llave
+  // ------------------------------------------------------------------ amount + key
   const amountHint = overBalance ? 'More than your balance' : (liveNow?.error ?? null);
   return (
     <SheetFrame
       title="To a bank in Colombia"
       subtitle={sub}
-      // Lienzo: en el celular, una pastilla con la bandera en el centro (sin la X).
+      // Canvas: on mobile, a pill with the flag in the center (without the X).
       center={
         <span className="flex h-10 items-center gap-2 rounded-full bg-surface pl-1.5 pr-3.5">
           <Flag country="CO" size={28} />
@@ -483,7 +483,7 @@ export function CashOutSheet({
         </p>
         {balance !== null && (
           <div className="mt-1.5 flex items-center gap-2 text-sm text-muted tabular-nums">
-            {/* En el escritorio el saldo ya está en el encabezado ("$X available"): acá queda solo Max. */}
+            {/* On desktop the balance is already in the header ("$X available"): here only Max remains. */}
             <span className="lg:hidden">Balance ${usd(balance)}</span>
             <button type="button" onClick={() => setAmount(floor2(balance))} className="-my-2 inline-flex min-h-11 items-center">
               <span className="rounded-full bg-surface px-3 py-1.5 text-meta font-bold text-hero">Max</span>
@@ -501,7 +501,7 @@ export function CashOutSheet({
           value={form.keyValue}
           onChange={(e) => setKey(e.target.value)}
           onBlur={verifyKey}
-          // Enter verifica, como el botón (antes no hacía nada).
+          // Enter verifies, like the button (before it did nothing).
           onKeyDown={(e) => {
             if (e.key === 'Enter') {
               e.preventDefault();

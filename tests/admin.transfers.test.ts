@@ -1,4 +1,4 @@
-/** C14: /admin muestra los límites de envío vigentes (solo lectura). */
+/** C14: /admin shows the send limits currently in force (read-only). */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('@/server/auth', async (orig) => {
@@ -23,15 +23,15 @@ afterEach(() => {
   if (saved.TRANSFER_MAX_USDC_PER_DAY === undefined) delete process.env.TRANSFER_MAX_USDC_PER_DAY;
 });
 
-describe('/api/admin · límites de envío', () => {
-  it('muestra los valores de las variables de entorno', async () => {
+describe('/api/admin · send limits', () => {
+  it('shows the values of the environment variables', async () => {
     process.env.TRANSFER_MIN_USDC = '2';
     process.env.TRANSFER_MAX_USDC_PER_DAY = '750';
     const body = await (await GET(new Request('http://localhost/api/admin'))).json();
     expect(body.transfers).toEqual({ minUsdc: '2', maxPerDayUsdc: '750' });
   });
 
-  it('una variable inválida no rompe la vista de tesorería', async () => {
+  it('an invalid variable does not break the treasury view', async () => {
     process.env.TRANSFER_MIN_USDC = 'abc';
     const res = await GET(new Request('http://localhost/api/admin'));
     expect(res.status).toBe(200);

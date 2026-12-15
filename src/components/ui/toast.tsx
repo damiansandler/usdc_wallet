@@ -3,7 +3,7 @@
 import { useCallback, useRef, useState } from 'react';
 import { CheckIcon } from './icons';
 
-/** Aviso corto abajo de la pantalla ("Address copied"). */
+/** Short notice at the bottom of the screen ("Address copied"). */
 export function useToast() {
   const [toast, setToast] = useState<string | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);

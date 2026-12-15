@@ -1,9 +1,9 @@
 /**
- * Errores de validación con los que un nodo rechaza una transacción sin dejarla entrar a su mempool
- * (cualquier otro nodo la rechazaría igual). Son los únicos que permiten decir "no salió": con otro
- * error pudo haber salido, y eso lo decide la red, nunca un reenvío (ADR 0009).
+ * Validation errors a node uses to reject a transaction without letting it into its mempool
+ * (any other node would reject it the same way). They are the only ones that allow saying "it did not go out": with any other
+ * error it may have gone out, and the chain decides that, never a resend (ADR 0009).
  */
 const VALIDATION_ERROR = /insufficient funds|intrinsic gas|exceeds block gas limit|execution reverted|invalid signature|invalid sender/i;
 
-/** `error` es el texto del nodo, como viene en `SendResult`. */
+/** `error` is the node's text, as it comes in `SendResult`. */
 export const isCertainRejection = (error: string) => VALIDATION_ERROR.test(error);

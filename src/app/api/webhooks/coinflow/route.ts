@@ -5,8 +5,8 @@ import { purchaseDeps } from '@/server/purchases/deps';
 import { applyWebhook, webhookAuthorized } from '@/server/purchases/flow';
 
 /**
- * Webhook de Coinflow (versión 3). Coinflow manda la clave de validación en `Authorization`.
- * Responde 200 enseguida (Coinflow corta a los 5 s y reintenta hasta 36 h) y procesa después.
+ * Coinflow webhook (version 3). Coinflow sends the validation key in `Authorization`.
+ * Responds 200 right away (Coinflow times out at 5 s and retries for up to 36 h) and processes afterwards.
  */
 export async function POST(request: Request) {
   const key = config.coinflowWebhookKey();

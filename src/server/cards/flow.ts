@@ -8,12 +8,12 @@ import { CardProviderError } from './types';
 import { refreshMirror, spendableUnits } from './payments';
 
 /**
- * Alta y administración de la tarjeta virtual (specs/004-virtual-card-immersve).
- * Login con la wallet de Privy del usuario (SIWE) → verificación de identidad en la pantalla del
- * proveedor → una sola tarjeta por usuario → PIN, congelar, apodo, datos seguros.
+ * Creation and management of the virtual card (specs/004-virtual-card-immersve).
+ * Login with the user's Privy wallet (SIWE) → identity verification on the
+ * provider's screen → a single card per user → PIN, freeze, nickname, secure details.
  */
 
-/** login_required: ya empezó (o tiene tarjeta) pero la sesión con el proveedor venció: firma el login otra vez. */
+/** login_required: it already started (or has a card) but the provider session expired: sign the login again. */
 export type CardStage = 'not_started' | 'login_required' | 'kyc_required' | 'kyc_pending' | 'kyc_rejected' | 'ready' | 'active';
 
 export type CardView = {
@@ -27,31 +27,31 @@ export type CardView = {
 
 export type CardState = {
   stage: CardStage;
-  /** Enlace a la verificación de identidad (nuevo en cada consulta; vence a los ~5 minutos). */
+  /** Link to the identity verification (new on every read; expires in about 5 minutes). */
   kycUrl: string | null;
   needsPhone: boolean;
   card: CardView | null;
-  /** "Available to spend" = USDC de la wallet (espejo). null si no se pudo leer la red. */
+  /** "Available to spend" = the wallet's USDC (mirror). null if the chain could not be read. */
   availableUsdc: string | null;
-  /** off: espejo apagado; synced: la tarjeta tiene el mismo saldo; pending: quedó para la próxima consulta. */
+  /** off: mirror disabled; synced: the card has the same balance; pending: left for the next read. */
   mirror: 'off' | 'synced' | 'pending';
 };
 
-// Gasto mensual esperado que se declara al proveedor (requisito de Immersve), en dólares.
+// Expected monthly spend declared to the provider (an Immersve requirement), in dollars.
 const EXPECTED_MONTHLY_SPEND_USD = 500n;
 const NICKNAME_MAX = 20;
 
 const empty = (stage: CardStage): CardState => ({ stage, kycUrl: null, needsPhone: false, card: null, availableUsdc: null, mirror: 'off' });
 
-// --------------------------------------------------------------------------- login con la wallet
+// --------------------------------------------------------------------------- wallet login
 
 export async function startLogin(user: CardUser, deps: CardDeps) {
   return guard(() => deps.provider.loginInit(user.walletAddress));
 }
 
 /**
- * Completa el login. La firma tiene que ser de la wallet de Privy del usuario (la del servidor) sobre
- * un mensaje que nombra esa misma wallet: así nadie puede atar a su cuenta la sesión de otra wallet.
+ * Completes the login. The signature must come from the user's Privy wallet (the server's) over
+ * a message that names that same wallet: this way nobody can tie another wallet's session to their account.
  */
 export async function completeLogin(user: CardUser, input: { requestId: string; message: string; signature: string }, deps: CardDeps): Promise<CardState> {
   const { requestId, message, signature } = input;
@@ -66,8 +66,8 @@ export async function completeLogin(user: CardUser, input: { requestId: string; 
   const now = deps.now();
   await saveSession({ userId: user.id, wallet: user.walletAddress, providerAccountId: session.accountId, now, ...sealSession(session, now) });
 
-  // Un solo fondeo por usuario: bajo el lock y adoptando uno existente (dos pestañas, o un corte
-  // entre crearlo y guardarlo, no dejan fondeos huérfanos).
+  // One funding source per user: under the lock and adopting an existing one (two tabs, or a cut
+  // between creating it and saving it, do not leave orphaned funding sources).
   await withAdvisoryLock(`card:${user.id}`, () =>
     guard(async () => {
       const current = await getAccount(user.id);
@@ -78,17 +78,17 @@ export async function completeLogin(user: CardUser, input: { requestId: string; 
       await updateAccount(user.id, { fundingSourceId }, deps.now());
     }),
   );
-  // El email y el gasto esperado los manda `getCardState` (y los reintenta en cada consulta si faltan).
+  // The email and the expected spend are sent by `getCardState` (and retried on every read while missing).
   return getCardState(user, deps);
 }
 
 // --------------------------------------------------------------------------- estado
 
-/** Dónde está el usuario en el alta, o su tarjeta activa con el saldo disponible (= su USDC). */
+/** Where the user is in the signup, or their active card with the available balance (= their USDC). */
 export async function getCardState(user: CardUser, deps: CardDeps): Promise<CardState> {
   const session = await guard(() => accessToken(user, deps));
   if (!session) {
-    // Sin sesión vigente: si ya había empezado (o tiene tarjeta) tiene que volver a firmar el login.
+    // No valid session: if they had already started (or have a card) they must sign the login again.
     const known = await getAccount(user.id);
     if (!known) return empty('not_started');
     return { ...empty('login_required'), card: known.cardId ? cardView(known) : null };
@@ -96,12 +96,12 @@ export async function getCardState(user: CardUser, deps: CardDeps): Promise<Card
   const { token, account } = session;
 
   if (account.cardId) {
-    // Confirma que el proveedor responde: si Immersve no está, la tarjeta se muestra como no disponible.
+    // Confirms the provider responds: if Immersve is down, the card is shown as unavailable.
     await guard(() => deps.provider.getCard(token, account.cardId!));
     const mirror = await refreshMirror(user, deps);
     let availableUsdc: string | null = null;
     try {
-      // Lo que todavía se puede gastar: el USDC on-chain menos los pagos aprobados que aún no se cobraron.
+      // What can still be spent: on-chain USDC minus approved payments that have not been collected yet.
       availableUsdc = formatUnits(await spendableUnits(user, deps), USDC_DECIMALS);
     } catch {
       availableUsdc = null;
@@ -112,7 +112,7 @@ export async function getCardState(user: CardUser, deps: CardDeps): Promise<Card
   if (!account.fundingSourceId) return empty('login_required');
   const kyc = await guard(async () => {
     const info = await deps.provider.kycInfo(token, account.fundingSourceId!);
-    // Requisitos de contacto de Immersve: se mandan (o se reintentan) mientras falten.
+    // Immersve contact requirements: sent (or retried) while they are missing.
     if (info.needsEmail && user.email) await deps.provider.setContact(token, account.providerAccountId, { email: user.email });
     if (info.needsExpectedSpend) await deps.provider.setExpectedSpend(token, account.providerAccountId, EXPECTED_MONTHLY_SPEND_USD);
     return info;
@@ -125,9 +125,9 @@ function cardView(a: CardAccount): CardView {
   return { last4: a.cardLast4 ?? '', expiry: a.cardExpiry ?? '', holderName: a.holderName, nickname: a.nickname, frozen: a.frozen, pinSet: a.pinSetAt !== null };
 }
 
-// --------------------------------------------------------------------------- crear la tarjeta
+// --------------------------------------------------------------------------- create the card
 
-/** Crea la única tarjeta del usuario. Repetir (doble toque, reintento) devuelve la misma tarjeta. */
+/** Creates the user's only card. Repeating (double tap, retry) returns the same card. */
 export async function createCard(user: CardUser, input: { phone: string; nickname: string }, deps: CardDeps): Promise<CardState> {
   const nickname = parseNickname(input.nickname);
   const phone = String(input.phone ?? '').replace(/[\s()-]/g, '');
@@ -147,7 +147,7 @@ export async function createCard(user: CardUser, input: { phone: string; nicknam
 
     await guard(async () => {
       if (phone) await deps.provider.setContact(token, account.providerAccountId, { phone });
-      // Si una llamada anterior creó la tarjeta y se cortó antes de guardarla, se adopta esa.
+      // If a previous call created the card and was cut off before saving it, that one is adopted.
       const existing = await deps.provider.listCards(token, account.providerAccountId);
       const cardId = existing[0] ?? (await deps.provider.createCard(token, account.fundingSourceId!));
       const card = await deps.provider.getCard(token, cardId);
@@ -173,13 +173,13 @@ async function requireCard(user: CardUser, deps: CardDeps) {
 export async function setNickname(user: CardUser, raw: string, deps: CardDeps): Promise<CardState> {
   const nickname = parseNickname(raw);
   const { token, account } = await requireCard(user, deps);
-  // Si Immersve no responde no se guarda nada: el usuario ve el error y el apodo sigue igual.
+  // If Immersve does not respond nothing is saved: the user sees the error and the nickname stays the same.
   await guard(() => deps.provider.getCard(token, account.cardId));
   await updateAccount(user.id, { nickname }, deps.now());
   return getCardState(user, deps);
 }
 
-/** PIN de 4 dígitos. Se valida lo que podemos acá y el resto lo valida el proveedor. Nunca se guarda ni se registra. */
+/** 4-digit PIN. We validate what we can here and the provider validates the rest. Never stored or logged. */
 export async function setPin(user: CardUser, pin: string, deps: CardDeps): Promise<CardState> {
   const { token, account } = await requireCard(user, deps);
   if (!/^\d{4}$/.test(pin)) throw new CardError('invalid_pin', 'The PIN must be 4 digits');
@@ -188,8 +188,8 @@ export async function setPin(user: CardUser, pin: string, deps: CardDeps): Promi
   try {
     await deps.provider.setPin(token, account.cardId, pin);
   } catch (e) {
-    // El sandbox rechaza un PIN que rompe sus reglas con 403 INVALID_PIN_FORMAT (no con 400): es un
-    // problema del PIN elegido, no un servicio caído.
+    // The sandbox rejects a PIN that breaks its rules with 403 INVALID_PIN_FORMAT (not 400): it is a
+    // problem with the chosen PIN, not a service outage.
     if (e instanceof CardProviderError && (e.status === 400 || e.code === 'INVALID_PIN_FORMAT')) {
       throw new CardError('invalid_pin', "This PIN isn't allowed. Try a different one: avoid your birth date, your phone number's digits and the card's last 4 digits");
     }
@@ -201,8 +201,8 @@ export async function setPin(user: CardUser, pin: string, deps: CardDeps): Promi
 }
 
 export async function setFrozen(user: CardUser, frozen: boolean, deps: CardDeps): Promise<CardState> {
-  // Bajo el lock del usuario: dos toques seguidos (congelar / descongelar) no dejan la base y el
-  // proveedor en estados distintos, y un pago de prueba nunca ve un valor a medio cambiar.
+  // Under the user's lock: two quick taps (freeze / unfreeze) do not leave the database and the
+  // provider in different states, and a test payment never sees a half-changed value.
   await withAdvisoryLock(`card:${user.id}`, async () => {
     const { token, account } = await requireCard(user, deps);
     await guard(() => deps.provider.setFrozen(token, account.cardId, frozen));
@@ -211,7 +211,7 @@ export async function setFrozen(user: CardUser, frozen: boolean, deps: CardDeps)
   return getCardState(user, deps);
 }
 
-/** Enlace de un solo uso con los datos de la tarjeta; lo abre el navegador (nuestro servidor no los ve). */
+/** One-time link with the card details; the browser opens it (our server never sees them). */
 export async function detailsUrl(user: CardUser, deps: CardDeps): Promise<string> {
   const { token, account } = await requireCard(user, deps);
   return guard(() => deps.provider.secureDetailsUrl(token, account.cardId));

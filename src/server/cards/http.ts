@@ -6,7 +6,7 @@ import { handleError as baseHandleError } from '@/server/http';
 import { CardError, type CardUser } from './session';
 import type { CardPayment } from './store';
 
-/** Usuario logueado que puede tener tarjeta (no admin: la cuenta admin es la tesorería). */
+/** Logged-in user who can have a card (not admin: the admin account is the treasury). */
 export async function requireCardUser(request: Request): Promise<CardUser> {
   const user = await requireUser(request);
   if (user.isAdmin) throw new AuthError(403, 'The treasury account cannot have a card');
@@ -19,7 +19,7 @@ export function handleError(e: unknown): Response {
   return baseHandleError(e);
 }
 
-/** Vista pública de un pago de prueba: sin wallet, autorización ni firma. */
+/** Public view of a test payment: no wallet, authorization or signature. */
 export function toPublicPayment(p: CardPayment) {
   return {
     id: p.id,
@@ -34,7 +34,7 @@ export function toPublicPayment(p: CardPayment) {
   };
 }
 
-/** Body JSON como objeto (vacío si no es JSON válido). */
+/** JSON body as an object (empty if it is not valid JSON). */
 export async function jsonBody(request: Request): Promise<Record<string, unknown>> {
   const body = await request.json().catch(() => null);
   return body && typeof body === 'object' ? (body as Record<string, unknown>) : {};

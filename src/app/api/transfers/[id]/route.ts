@@ -2,7 +2,7 @@ import { transferDeps } from '@/server/transfers/deps';
 import { getSenderTransfer } from '@/server/transfers/flow';
 import { handleError, requireTransferUser, toPublic } from '@/server/transfers/http';
 
-/** Estado de un envío del usuario (se actualiza contra la red). */
+/** Status of a user's transfer (updated against the chain). */
 export async function GET(request: Request, ctx: RouteContext<'/api/transfers/[id]'>) {
   try {
     const user = await requireTransferUser(request);

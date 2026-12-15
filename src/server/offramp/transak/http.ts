@@ -4,15 +4,15 @@ import { logEvent } from '@/server/logs';
 import { summarizeForLog } from './mapping';
 
 /**
- * Único punto de salida HTTP hacia Transak: timeout, reintentos y registro en `logs/transak.jsonl`.
+ * Only HTTP exit point to Transak: timeout, retries and logging to `logs/transak.jsonl`.
  *
- * - Solo se reintentan pedidos seguros de repetir (`retry: true`): lecturas. Crear la sesión del
- *   widget no se reintenta (cada sesión es de un solo uso).
- * - Nunca se registran cuerpos: los pedidos llevan datos personales (`userData`) y las respuestas,
- *   links de sesión. Se registra la llamada, el estado, la duración y las claves de la respuesta.
- * - El token de acceso de socio dura 7 días y Transak limita su renovación (10 cada 10 min): se
- *   guarda en memoria hasta que vence y se renueva una sola vez si Transak responde 401. Es un
- *   caché, no un candado: si hay varias instancias, cada una tiene el suyo.
+ * - Only requests that are safe to repeat are retried (`retry: true`): reads. Creating the widget
+ *   session is not retried (each session is single-use).
+ * - Bodies are never logged: requests carry personal data (`userData`) and responses carry
+ *   session links. What is logged is the call, status, duration and the response keys.
+ * - The partner access token lasts 7 days and Transak limits renewals (10 per 10 min): it is
+ *   kept in memory until it expires and renewed once if Transak answers 401. It is a
+ *   cache, not a lock: with several instances, each has its own.
  */
 
 export class TransakHttpError extends Error {
@@ -29,7 +29,7 @@ type Req = {
   query?: Record<string, string>;
   headers?: Record<string, string>;
   body?: unknown;
-  /** Necesita el token de acceso de socio. */
+  /** Needs the partner access token. */
   auth?: boolean;
   retry?: boolean;
 };
@@ -38,10 +38,10 @@ const TIMEOUT_MS = 10_000;
 const MAX_ATTEMPTS = 3;
 
 let token: { value: string; expiresAt: number } | null = null;
-// Renovación en curso: pedidos simultáneos comparten una sola (Transak limita las renovaciones).
+// Renewal in progress: simultaneous requests share a single one (Transak limits renewals).
 let refreshing: Promise<string> | null = null;
 
-/** Solo para tests: olvida el token en memoria. */
+/** Tests only: forgets the in-memory token. */
 export function resetTransakToken() {
   token = null;
   refreshing = null;
@@ -65,7 +65,7 @@ async function refreshToken(): Promise<string> {
   });
   const value = data?.data?.accessToken;
   if (!value) throw new TransakHttpError(0);
-  // expiresAt viene en segundos.
+  // expiresAt is in seconds.
   token = { value, expiresAt: (data.data?.expiresAt ?? Date.now() / 1000 + 6 * 24 * 3600) * 1000 };
   return value;
 }
@@ -76,7 +76,7 @@ export async function transakRequest<T>(req: Req): Promise<T> {
     return await send<T>({ ...req, headers: { ...req.headers, 'access-token': await accessToken() } });
   } catch (e) {
     if (!(e instanceof TransakHttpError) || e.status !== 401) throw e;
-    // Token vencido o revocado: se renueva una vez y se repite.
+    // Expired or revoked token: renewed once and the request repeated.
     return send<T>({ ...req, headers: { ...req.headers, 'access-token': await accessToken(true) } });
   }
 }
@@ -112,7 +112,7 @@ async function send<T>(req: Req): Promise<T> {
       }
       await logEvent('transak', { call: req.name, method: req.method, path: logPath(req.path), status: res.status, ms: Date.now() - started, attempt, keys: summarizeForLog(data) });
       if (res.ok) return data as T;
-      // El mensaje de error de Transak no se guarda: puede repetir datos del usuario.
+      // Transak's error message is not stored: it can repeat user data.
       lastError = new TransakHttpError(res.status);
       if (!(res.status >= 500 || res.status === 429)) break;
     } catch (e) {
@@ -124,7 +124,7 @@ async function send<T>(req: Req): Promise<T> {
   throw lastError instanceof TransakHttpError ? lastError : new TransakHttpError(0);
 }
 
-/** Ruta para el registro, con el id de la orden acortado. */
+/** Path for the log, with the order id shortened. */
 function logPath(p: string) {
   return p.replace(/\/order\/[^/?]+/, '/order/…');
 }

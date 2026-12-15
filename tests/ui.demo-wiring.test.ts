@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-// Spec 007: la pantalla de ingreso usa la lógica de src/lib/demo.ts (probada en ui.demo.test.ts).
+// Spec 007: the sign-in screen uses the logic in src/lib/demo.ts (tested in ui.demo.test.ts).
 const root = path.resolve(import.meta.dirname, '..');
 const src = (p: string) => readFileSync(path.join(root, p), 'utf8');
 
@@ -10,12 +10,12 @@ describe('demo: wiring (criteria 1-6)', () => {
   it('the sign-in gate runs the demo login and shows the notice on failure', () => {
     const app = src('src/components/wallet-app.tsx');
     expect(app).toMatch(/useDemoLogin\(ready, authenticated\)/);
-    // Las variables NEXT_PUBLIC_ solo se incrustan si se escriben literalmente.
+    // NEXT_PUBLIC_ variables are only inlined if written literally.
     expect(app).toMatch(/process\.env\.NEXT_PUBLIC_DEMO_EMAIL/);
     expect(app).toMatch(/process\.env\.NEXT_PUBLIC_DEMO_CODE/);
     expect(app).toMatch(/process\.env\.NEXT_PUBLIC_DEMO_IS_ADMIN/);
     expect(app).toMatch(/stripDemoParam/);
-    // La decisión vive en src/lib/demo.ts (probada); el hook solo la usa.
+    // The decision lives in src/lib/demo.ts (tested); the hook only uses it.
     expect(app).toMatch(/shouldStartDemo\(\{ ready, authenticated, started: started\.current, creds \}\)/);
     expect(app).toMatch(/return demoStatus\(\{ authenticated, creds, result \}\)/);
     expect(app).toMatch(/runDemoLogin\(/);

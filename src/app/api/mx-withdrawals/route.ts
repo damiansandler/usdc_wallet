@@ -3,8 +3,8 @@ import { mxWithdrawalDeps } from '@/server/mx-withdrawals/deps';
 import { handleError, jsonBody, requireMxUser, toPublic, userIp } from '@/server/mx-withdrawals/http';
 
 /**
- * Inicia un retiro a México y devuelve el link de un solo uso al widget de Transak.
- * Body: { amountUsdc, idempotencyKey, details? }. Los datos se pasan a Transak y no se guardan.
+ * Starts a Mexico withdrawal and returns the one-time link to the Transak widget.
+ * Body: { amountUsdc, idempotencyKey, details? }. The details are passed to Transak and not stored.
  */
 export async function POST(request: Request) {
   try {

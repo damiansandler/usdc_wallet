@@ -37,32 +37,32 @@ import {
 } from './store';
 
 /**
- * Add funds: compra de USDC con tarjeta vía Coinflow (specs/001-add-funds/spec.md).
+ * Add funds: USDC purchase by card via Coinflow (specs/001-add-funds/spec.md).
  *
- * Coinflow liquida en la tesorería (la cuenta sandbox no permite liquidar en la wallet del
- * usuario) y la app reenvía exactamente el monto comprado, una sola vez, y solo después de
- * verificar en Coinflow y en la red que esos USDC llegaron.
+ * Coinflow settles to the treasury (the sandbox account does not allow settling to the user's
+ * wallet) and the app forwards exactly the purchased amount, only once, and only after
+ * verifying with Coinflow and on chain that the USDC arrived.
  */
 
 export const MIN_USDC = '5';
 export const MAX_USDC_PER_DAY = '200';
-/** A los 10 minutos de pagado sin depósito confirmado, la compra se muestra `delayed`. */
+/** 10 minutes after payment without a confirmed deposit, the purchase is shown as `delayed`. */
 export const DELAY_AFTER_MS = 10 * 60 * 1000;
 /**
- * Si el reenvío no aparece en la red en este tiempo, se marca para revisión manual. NO se reenvía:
- * "un RPC no la ve" no es certeza de que no salió (otro nodo puede tenerla y confirmarla).
+ * If the forward does not show up on chain within this time, it is flagged for manual review. It is NOT re-sent:
+ * "one RPC can't see it" is no proof it didn't go out (another node may have it and confirm it).
  */
 const FORWARD_UNSEEN_AFTER_MS = 10 * 60 * 1000;
-/** El link de pago vence a los 30 minutos (`expiresIn`). */
+/** The payment link expires after 30 minutes (`expiresIn`). */
 export const LINK_TTL_MS = 30 * 60 * 1000;
 /**
- * Una compra `created` cuenta para el tope mientras su link pudo usarse, con margen: un pago que
- * empezó a los 29 minutos puede terminar después, y `expiresIn` no está verificado en el sandbox.
+ * A `created` purchase counts toward the cap while its link could be used, with a margin: a payment that
+ * started at minute 29 may finish later, and `expiresIn` is not verified in the sandbox.
  */
 export const LINK_COUNTS_MS = LINK_TTL_MS + 15 * 60 * 1000;
-/** Compras sin vincular: se buscan en Coinflow en cada consulta al principio, después cada tanto. */
+/** Unlinked purchases: looked up in Coinflow on every request at first, then every so often. */
 const SEARCH_EVERY_MS = 5 * 60 * 1000;
-/** Si un reenvío reservado no tiene hash después de esto, el intento anterior no transmitió. */
+/** If a reserved forward has no hash after this, the previous attempt did not broadcast. */
 const UNHASHED_RELEASE_MS = 3 * 60 * 1000;
 const MIN_CONFIRMATIONS = 2;
 
@@ -86,7 +86,7 @@ export type PurchaseDeps = {
   coinflow: CoinflowApi;
   chain: {
     treasuryAddress(): Address;
-    /** USDC transferidos a `to` dentro de la transacción `hash`, con sus confirmaciones. */
+    /** USDC transferred to `to` within transaction `hash`, with its confirmations. */
     usdcTransferTo(hash: Hash, to: Address): Promise<TransferCheck>;
     sendUsdc(to: Address, amount: bigint, onSigned: (hash: Hash) => void | Promise<void>): Promise<SendResult>;
     txStatus(hash: Hash): Promise<'confirmed' | 'reverted' | 'pending' | 'not_found'>;
@@ -94,18 +94,18 @@ export type PurchaseDeps = {
   now: () => number;
 };
 
-// ============================================================================ montos
+// ============================================================================ amounts
 
-/** Valida el monto (mínimo 5, hasta 2 decimales) y lo devuelve en centavos y en unidades on-chain. */
+/** Validates the amount (minimum 5, up to 2 decimals) and returns it in cents and in on-chain units. */
 export function parseAmount(amountUsdc: string) {
   const s = amountUsdc.trim();
   if (!/^\d+(\.\d{1,2})?$/.test(s)) throw new PurchaseError('invalid_amount', 'Enter an amount with up to 2 decimals');
   const amount = parseUnits(s, USDC_DECIMALS);
   if (amount < parseUnits(MIN_USDC, USDC_DECIMALS)) throw new PurchaseError('invalid_amount', `The minimum is ${MIN_USDC} USDC`);
-  // Se frena antes de abrir Coinflow: un monto que Coinflow rechaza no tiene que reservar cupo.
+  // Stopped before opening Coinflow: an amount Coinflow rejects must not reserve quota.
   const { maxPerPurchase } = config.purchases();
   if (amount > maxPerPurchase) throw new PurchaseError('invalid_amount', `The maximum per purchase is ${fmtUsdc(maxPerPurchase)} USDC`);
-  // 1 centavo = 10^4 unidades de USDC (6 decimales).
+  // 1 cent = 10^4 USDC units (6 decimals).
   return { amount, cents: Number(amount / 10_000n) };
 }
 
@@ -130,7 +130,7 @@ function assertWithinLimit(amount: bigint, remaining: bigint) {
   }
 }
 
-/** Errores de Coinflow con mensaje propio (specs/001-add-funds/spec.md, Errores). */
+/** Coinflow errors with their own message (specs/001-add-funds/spec.md, Errors). */
 function providerError(e: CoinflowHttpError) {
   if (e.status === 429) return new PurchaseError('provider', 'Too many attempts. Please wait a few minutes.', 409);
   if (e.status === 423) return new PurchaseError('provider', 'Your account has been restricted.', 409);
@@ -184,15 +184,15 @@ export function publicFees(f: Purchase['fees']) {
   };
 }
 
-// ============================================================================ inicio
+// ============================================================================ start
 
 /**
- * Crea la compra y el link de pago. La wallet de destino es siempre la de Privy del usuario
- * (`user.walletAddress`, leída en el servidor): no hay forma de pasarla desde el navegador.
+ * Creates the purchase and the payment link. The destination wallet is always the user's Privy wallet
+ * (`user.walletAddress`, read on the server): there is no way to pass it from the browser.
  */
 export async function startPurchase(user: SessionUser, amountUsdc: string, deps: PurchaseDeps) {
   const { amount, cents } = parseAmount(amountUsdc);
-  // Chequeo previo (sin lock) para no consultar a Coinflow por un monto que no entra.
+  // Pre-check (without a lock) so we don't ask Coinflow about an amount that won't fit.
   assertWithinLimit(amount, await remainingToday(pool(), user.id, deps.now()));
   const t = await totals(deps, cents, user.walletAddress);
   if (t.subtotalCents !== cents) throw new PurchaseError('provider', 'The card processor returned an unexpected amount', 502);
@@ -223,7 +223,7 @@ export async function startPurchase(user: SessionUser, amountUsdc: string, deps:
     updatedAt: now,
   };
 
-  // El tope se chequea y la compra se guarda bajo un lock por usuario.
+  // The cap is checked and the purchase saved under a per-user lock.
   await withTransaction(async (tx) => {
     await tx.query(`SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, [`purchase-limit:${user.id}`]);
     assertWithinLimit(amount, await remainingToday(tx, user.id, now));
@@ -240,7 +240,7 @@ export async function startPurchase(user: SessionUser, amountUsdc: string, deps:
       subtotalCents: cents,
     });
   } catch (e) {
-    // Sin link no hay pago posible: la compra se borra para que no ocupe cupo.
+    // Without a link no payment is possible: the purchase is deleted so it does not take up allowance.
     await deleteUnpaidPurchase(purchase.id).catch(() => undefined);
     if (e instanceof CoinflowHttpError) throw providerError(e);
     throw e;
@@ -249,11 +249,11 @@ export async function startPurchase(user: SessionUser, amountUsdc: string, deps:
   return { purchase, checkoutUrl };
 }
 
-// ============================================================================ pago informado
+// ============================================================================ reported payment
 
 /**
- * El navegador informa el `paymentId` que devolvió la pantalla de Coinflow. No se confía en él:
- * se busca el pago en Coinflow y tiene que ser de esta compra y por este monto.
+ * The browser reports the `paymentId` returned by Coinflow's screen. It is not trusted:
+ * the payment is looked up in Coinflow and must belong to this purchase and be for this amount.
  */
 export async function bindPayment(user: SessionUser, id: string, paymentId: string, deps: PurchaseDeps) {
   const p = await getUserPurchase(user, id, deps, { advance: false });
@@ -276,7 +276,7 @@ function paymentMatches(p: Purchase, payment: CoinflowPayment) {
 
 // ============================================================================ webhook
 
-/** Compara la clave del header con la configurada, en tiempo constante. */
+/** Compares the header key with the configured one, in constant time. */
 export function webhookAuthorized(header: string | null, key: string | null): boolean {
   if (!key || !header) return false;
   const a = Buffer.from(header);
@@ -286,7 +286,7 @@ export function webhookAuthorized(header: string | null, key: string | null): bo
 
 export type WebhookResult = 'processed' | 'duplicate' | 'ignored' | 'invalid';
 
-/** Procesa un webhook ya autenticado. Los repetidos (mismo pago y evento) se ignoran. */
+/** Processes an already authenticated webhook. Duplicates (same payment and event) are ignored. */
 export async function applyWebhook(body: unknown, deps: PurchaseDeps): Promise<WebhookResult> {
   const event = parseWebhook(body);
   if (!event) return 'invalid';
@@ -305,9 +305,9 @@ export async function applyWebhook(body: unknown, deps: PurchaseDeps): Promise<W
     return 'ignored';
   }
   if (!p.coinflowPaymentId) {
-    // El webhook trae el id de la compra en `webhookInfo`; el monto tiene que coincidir.
-    // Si el webhook no trae el monto y es un cobro, se verifica el pago en Coinflow. Un rechazo o una
-    // revisión no mueven plata; igual, nada se reenvía sin ver el monto exacto en la red.
+    // The webhook carries the purchase id in `webhookInfo`; the amount must match.
+    // If the webhook has no amount and it is a charge, the payment is verified in Coinflow. A decline or a
+    // review moves no money; even so, nothing is forwarded without seeing the exact amount on chain.
     const amountOk =
       event.subtotalCents !== null
         ? event.subtotalCents === Number(p.amount / 10_000n)
@@ -335,7 +335,7 @@ export async function applyWebhook(body: unknown, deps: PurchaseDeps): Promise<W
   return 'processed';
 }
 
-// ============================================================================ avance
+// ============================================================================ progress
 
 const TERMINAL: PurchaseStatus[] = ['deposited', 'failed', 'refunded', 'charged_back'];
 const BEFORE_PAID: PurchaseStatus[] = ['created', 'processing', 'in_review'];
@@ -344,7 +344,7 @@ function withPurchaseLock<T>(id: string, fn: () => Promise<T>) {
   return withAdvisoryLock(`purchase:${id}`, fn);
 }
 
-/** Aplica lo que informó Coinflow (por webhook o consulta). Respeta el orden de los estados. */
+/** Applies what Coinflow reported (via webhook or query). Respects the order of statuses. */
 async function applyStage(
   p: Purchase,
   stage: PaymentStage,
@@ -354,7 +354,7 @@ async function applyStage(
   const now = deps.now();
   switch (stage) {
     case 'processing':
-      // "Autorizado" no pisa "en revisión": Coinflow informa AUTHORIZED también mientras revisa.
+      // "Authorized" does not overwrite "in review": Coinflow also reports AUTHORIZED while reviewing.
       if (p.status === 'created') await updatePurchase(p.id, { status: 'processing' }, now);
       return;
     case 'in_review':
@@ -362,8 +362,8 @@ async function applyStage(
       return;
     case 'paid':
       if (BEFORE_PAID.includes(p.status)) await updatePurchase(p.id, { status: 'paid', paidAt: now }, now);
-      // Solo se guarda si es un hash de transacción: en el webhook, `signature` puede ser un id interno
-      // de Coinflow (ej. un UUID). El hash real lo da la API de pagos.
+      // Only saved if it is a transaction hash: in the webhook, `signature` may be an internal
+      // Coinflow id (e.g. a UUID). The real hash comes from the payments API.
       if (isTxHash(extra.signature) && !isTxHash(p.settleTxHash) && !TERMINAL.includes(p.status)) await saveSettleHash(p.id, extra.signature, now);
       return;
     case 'failed':
@@ -374,7 +374,7 @@ async function applyStage(
       return;
     case 'refunded':
     case 'charged_back':
-      // Se registra y se muestra; el saldo del usuario no se toca (specs/001-add-funds/spec.md).
+      // Logged and shown; the user's balance is not touched (specs/001-add-funds/spec.md).
       if (p.status !== stage && p.status !== 'failed') await updatePurchase(p.id, { status: stage }, now);
       return;
     default:
@@ -382,12 +382,12 @@ async function applyStage(
   }
 }
 
-/** ¿Es un hash de transacción EVM (0x + 64 hex)? */
+/** Is it an EVM transaction hash (0x + 64 hex)? */
 function isTxHash(v: string | null | undefined): v is string {
   return typeof v === 'string' && /^0x[0-9a-fA-F]{64}$/.test(v);
 }
 
-/** Guarda el hash de la liquidación. El índice único impide que dos compras usen la misma. */
+/** Saves the settlement hash. The unique index prevents two purchases from using the same one. */
 async function saveSettleHash(id: string, hash: string, now: number) {
   try {
     await updatePurchase(id, { settleTxHash: hash }, now);
@@ -398,13 +398,13 @@ async function saveSettleHash(id: string, hash: string, now: number) {
 }
 
 /**
- * Lleva la compra tan lejos como se pueda: consulta a Coinflow si hace falta (recupera webhooks
- * perdidos), valida el depósito en la tesorería, reenvía una sola vez y confirma el reenvío.
- * Nunca lanza por fallas de Coinflow o de la red: se reintenta en la próxima consulta.
+ * Moves the purchase as far as possible: queries Coinflow if needed (recovers lost
+ * webhooks), validates the deposit in the treasury, forwards only once and confirms the forward.
+ * Never throws on Coinflow or network failures: it retries on the next request.
  */
 export async function advancePurchase(id: string, deps: PurchaseDeps): Promise<Purchase> {
-  // Si otro pedido ya está avanzando esta compra, no se espera: se devuelve el estado actual.
-  // Así las consultas frecuentes de la UI no se apilan ocupando conexiones del pool.
+  // If another request is already advancing this purchase, don't wait: return the current state.
+  // That way frequent UI polling doesn't pile up holding pool connections.
   const result = await withAdvisoryTryLock(`purchase:${id}`, () => advanceLocked(id, deps));
   if (result !== null) return result;
   const p = await getPurchase(id);
@@ -428,7 +428,7 @@ async function advanceLocked(id: string, deps: PurchaseDeps): Promise<Purchase> 
   return markDelayed(p, deps);
 }
 
-/** Reembolso o contracargo con un reenvío ya en camino: se sigue registrando si se confirmó. */
+/** Refund or chargeback with a forward already on its way: we still record whether it confirmed. */
 async function trackTerminalForward(p: Purchase, deps: PurchaseDeps): Promise<Purchase> {
   if (p.forwardStatus !== 'pending' || !p.forwardTxHash || p.status === 'deposited') return p;
   try {
@@ -436,23 +436,23 @@ async function trackTerminalForward(p: Purchase, deps: PurchaseDeps): Promise<Pu
     if (status === 'confirmed') return updatePurchase(p.id, { forwardStatus: 'confirmed' }, deps.now());
     if (status === 'reverted') return updatePurchase(p.id, { forwardStatus: 'failed' }, deps.now());
   } catch {
-    // se reintenta en la próxima consulta
+    // retried on the next request
   }
   return p;
 }
 
 async function syncWithCoinflow(p: Purchase, deps: PurchaseDeps): Promise<Purchase> {
-  // Ya sabemos todo lo que necesitamos de Coinflow.
+  // We already know everything we need from Coinflow.
   if (isTxHash(p.settleTxHash) && !BEFORE_PAID.includes(p.status)) return p;
-  // Un valor guardado que no es un hash (versiones anteriores lo tomaban del webhook) se descarta.
+  // A stored value that is not a hash (earlier versions took it from the webhook) is discarded.
   if (p.settleTxHash && !isTxHash(p.settleTxHash)) p = await updatePurchase(p.id, { settleTxHash: null }, deps.now());
 
   let payment: CoinflowPayment | null = null;
   if (p.coinflowPaymentId) {
     payment = await deps.coinflow.getPayment(p.coinflowPaymentId);
   } else if (p.status === 'created' && shouldSearch(p, deps.now())) {
-    // Sin webhook ni aviso del navegador: se busca entre los pagos recientes por el id de compra.
-    // Mientras el link puede usarse, en cada consulta; después, cada 5 minutos hasta las 24 h.
+    // No webhook and no notice from the browser: search recent payments by purchase id.
+    // While the link can be used, on every request; after that, every 5 minutes up to 24 h.
     await updatePurchase(p.id, { coinflowCheckedAt: deps.now() }, deps.now());
     const recent = await deps.coinflow.listRecentPayments(26 * 60 * 60 * 1000);
     payment = recent.find((x) => paymentMatches(p, x)) ?? null;
@@ -475,7 +475,7 @@ async function settleAndForward(p: Purchase, deps: PurchaseDeps): Promise<Purcha
   const now = deps.now();
   const treasury = deps.chain.treasuryAddress();
 
-  // 1) Reenvío en curso: confirmar contra la red.
+  // 1) Forward in progress: confirm against the chain.
   if (p.forwardStatus === 'pending' && p.forwardTxHash) {
     const status = await deps.chain.txStatus(p.forwardTxHash as Hash);
     if (status === 'confirmed') {
@@ -491,19 +491,19 @@ async function settleAndForward(p: Purchase, deps: PurchaseDeps): Promise<Purcha
     }
     return p;
   }
-  // Reservado pero sin hash: el hash se guarda ANTES de transmitir y solo si el intento sigue siendo
-  // el reservado (`saveForwardHash`). Pasado un rato, el intento anterior terminó sin transmitir
-  // (se cayó o falló al guardar); si todavía siguiera vivo, al liberarlo ya no podrá guardar su hash
-  // y por lo tanto no transmitirá. Se puede reintentar.
+  // Reserved but without a hash: the hash is saved BEFORE broadcasting and only if the attempt is still
+  // the reserved one (`saveForwardHash`). After a while, the previous attempt ended without broadcasting
+  // (it crashed or failed to save); if it were still alive, once released it can no longer save its hash
+  // and therefore won't broadcast. It is safe to retry.
   if (p.forwardStatus === 'pending' && !p.forwardTxHash) {
     if (!p.forwardStartedAt || now - p.forwardStartedAt < UNHASHED_RELEASE_MS) return p;
     return updatePurchase(p.id, { forwardStatus: 'failed', notice: 'The transfer to your wallet did not start. Retrying.' }, now);
   }
   if (p.forwardStatus === 'pending' || p.forwardStatus === 'confirmed') return p;
 
-  // 2) Pagado: ¿llegaron a la tesorería los USDC de esta compra?
+  // 2) Paid: did this purchase's USDC reach the treasury?
   if (!['paid', 'forwarding', 'delayed'].includes(p.status) || !isTxHash(p.settleTxHash) || !p.paidAt) return p;
-  if (isHeld(p)) return p; // diferencia registrada: no se reenvía nunca
+  if (isHeld(p)) return p; // difference recorded: never forwarded
   const check = await deps.chain.usdcTransferTo(p.settleTxHash as Hash, treasury);
   if (check.state !== 'confirmed' || check.confirmations < MIN_CONFIRMATIONS) return p;
   if (check.amount !== p.amount) {
@@ -511,21 +511,21 @@ async function settleAndForward(p: Purchase, deps: PurchaseDeps): Promise<Purcha
     return updatePurchase(p.id, { status: 'delayed', notice: `Mismatch: the treasury received ${fmtUsdc(check.amount)} USDC instead of ${fmtUsdc(p.amount)}` }, now);
   }
 
-  // 3) Reenvío: se reserva con una sentencia condicional (uno solo por compra) y se envía.
+  // 3) Forward: reserved with a conditional statement (only one per purchase) and sent.
   const claimed = await claimForward(p.id, now);
   if (!claimed) return (await getPurchase(p.id))!;
   const result = await deps.chain.sendUsdc(claimed.walletAddress as Address, claimed.amount, async (hash) => {
-    // Si este intento ya no es el reservado, se lanza: `sendTreasuryTx` no transmite.
+    // If this attempt is no longer the reserved one, throw: `sendTreasuryTx` does not broadcast.
     if (!(await saveForwardHash(p.id, claimed.forwardAttempts, hash, deps.now()))) {
       throw new Error('Forward attempt superseded; not broadcasting');
     }
   });
   await logEvent('purchases', { event: 'forward', purchaseId: p.id, state: result.state, hash: result.hash, error: 'error' in result ? result.error : undefined });
   if (result.state === 'rejected' && (!result.hash || isCertainRejection(result.error))) {
-    // Con certeza no salió nada: se puede reintentar.
+    // Certain nothing went out: safe to retry.
     return updatePurchase(p.id, { forwardStatus: 'failed', notice: 'The transfer to your wallet could not be sent yet. Retrying.' }, deps.now());
   }
-  // Transmitido, o sin certeza de que no salió: sigue `pending` con su hash y lo decide la red.
+  // Broadcast, or not certain it did not go out: stays `pending` with its hash and the chain decides.
   return (await getPurchase(p.id))!;
 }
 
@@ -540,7 +540,7 @@ async function markDelayed(p: Purchase, deps: PurchaseDeps): Promise<Purchase> {
   return p;
 }
 
-// ============================================================================ lectura
+// ============================================================================ reads
 
 export async function getUserPurchase(user: SessionUser, id: string, deps: PurchaseDeps, opts = { advance: true }) {
   const p = await getPurchase(id);
@@ -548,7 +548,7 @@ export async function getUserPurchase(user: SessionUser, id: string, deps: Purch
   return opts.advance ? advancePurchase(id, deps) : p;
 }
 
-/** Compras del usuario (sin las `created`). Antes se reconcilian las abiertas. */
+/** The user's purchases (excluding `created`). Open ones are reconciled first. */
 export async function listUserPurchases(user: SessionUser, deps: PurchaseDeps, limit = 20) {
   for (const p of await openUserPurchases(user.id, deps.now())) {
     await advancePurchase(p.id, deps).catch(() => undefined);

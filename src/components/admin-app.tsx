@@ -6,7 +6,7 @@ import { useExportWallet, usePrivy } from '@privy-io/react-auth';
 import { ApiError, useApi } from '@/lib/api';
 
 const EXPLORER = 'https://amoy.polygonscan.com';
-const LOW_POL = 0.05; // aviso cuando queda poco gas
+const LOW_POL = 0.05; // warning when gas is running low
 
 type AdminData = {
   treasury: {
@@ -18,9 +18,9 @@ type AdminData = {
   };
   settings: { paused: boolean; drip: string; maxPerDay: string; minSecondsBetween: number };
   stats: { sends: number; users: number; last24h: string; total: string };
-  /** Límites de envío de USDC entre usuarios (solo lectura; se cambian con variables de entorno). */
+  /** Limits for USDC transfers between users (read-only; changed via environment variables). */
   transfers?: { minUsdc: string; maxPerDayUsdc: string } | { error: string };
-  /** TRNSK de la tesorería (puente de testnet de Withdraw → México). null si el puente está apagado. */
+  /** TRNSK of the treasury (testnet bridge for Withdraw → Mexico). null if the bridge is off. */
   testToken?: { balance: string; minWithdrawalUsdc: string; withdrawalsLeft: number; low: boolean } | { error: string } | null;
   drips: {
     id: number;
@@ -297,7 +297,7 @@ function Dashboard() {
         </section>
       </div>
 
-      {/* Envíos de USDC entre usuarios: solo lectura */}
+      {/* USDC transfers between users: read-only */}
       {transfers && (
         <section className="rounded-2xl bg-white border border-slate-200/90 p-4 shadow-sm">
           <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">USDC transfers</span>

@@ -5,8 +5,8 @@ import { immersveRequest, ImmersveHttpError } from './http';
 import { expiryLabel, kycFromPrerequisites, simulatorExpiry, unitsToCents } from './mapping';
 
 /**
- * Adaptador de Immersve (docs/providers/immersve.md, verificado en el sandbox el 2026-11-14).
- * Autentica como cada titular con su wallet (SIWE): las claves de API públicas están deshabilitadas.
+ * Immersve adapter (docs/providers/immersve.md, verified in the sandbox on 2026-11-14).
+ * Authenticates as each holder with their wallet (SIWE): public API keys are disabled.
  */
 
 async function call<T>(req: Parameters<typeof immersveRequest>[0]): Promise<T> {
@@ -18,7 +18,7 @@ async function call<T>(req: Parameters<typeof immersveRequest>[0]): Promise<T> {
   }
 }
 
-// Monto de referencia para pedir los requisitos (Immersve exige uno distinto de cero).
+// Reference amount to request the prerequisites (Immersve requires a non-zero one).
 const PREREQ_SPEND_CENTS = '500';
 
 export const immersveProvider: CardProvider = {
@@ -70,7 +70,7 @@ export const immersveProvider: CardProvider = {
   },
 
   async kycInfo(token, fundingSourceId) {
-    // Sin `kycRedirectUrl`: con una URL local Immersve responde 403.
+    // No `kycRedirectUrl`: with a local URL Immersve responds 403.
     const r = await call<unknown>({
       name: 'spending-prerequisites',
       method: 'POST',
@@ -137,7 +137,7 @@ export const immersveProvider: CardProvider = {
   },
 
   async setFrozen(token, cardId, frozen) {
-    // `unfreeze` sin cuerpo responde 400: se manda un objeto vacío en ambos.
+    // `unfreeze` without a body responds 400: an empty object is sent in both.
     await call({ name: frozen ? 'freeze' : 'unfreeze', method: 'POST', path: `/api/cards/${cardId}/${frozen ? 'freeze' : 'unfreeze'}`, token, retry: true, body: {} });
   },
 
@@ -168,13 +168,13 @@ export const immersveProvider: CardProvider = {
   },
 
   async withdraw(token, fundingSourceId, units) {
-    // Dos pasos: la intención baja el saldo; la ejecución (simulada) la confirma con su `payload` exacto.
+    // Two steps: the intent lowers the balance; the (simulated) execution confirms it with its exact `payload`.
     const intent = await call<{ execution?: { payload?: Record<string, unknown> } }>({
       name: 'withdrawal-intent',
       method: 'POST',
       path: `/api/funding-sources/${fundingSourceId}/withdraw`,
       token,
-      // La API pide un número: los montos del sandbox están muy por debajo del límite seguro de JS.
+      // The API wants a number: sandbox amounts are far below JS's safe limit.
       body: { amount: safeNumber(units) },
     });
     if (!intent.execution?.payload) throw new CardProviderError(502, 'WITHDRAWAL_WITHOUT_EXECUTION');
@@ -187,8 +187,8 @@ export const immersveProvider: CardProvider = {
     try {
       auth = await call({ name: `simulator-authorize-${kind}`, method: 'POST', path: '/api/simulator/authorize', token, body: base });
     } catch (e) {
-      // Un rechazo de la red de tarjetas llega como 403 con un código conocido. Cualquier otro 403
-      // (permisos, sesión) es un error del servicio, no un "Declined".
+      // A card-network rejection arrives as a 403 with a known code. Any other 403
+      // (permissions, session) is a service error, not a "Declined".
       if (e instanceof CardProviderError && e.status === 403 && e.code && DECLINE_REASONS[e.code]) return { approved: false, reason: DECLINE_REASONS[e.code] };
       throw e;
     }
@@ -202,14 +202,14 @@ export const immersveProvider: CardProvider = {
         body: { ...base, authorizationRequestMsg: auth.requestMsg, authorizationResponseMsg: auth.responseMsg, clearingMode: 'final' },
       });
     } catch {
-      // El saldo ya se movió en la autorización (verificado en el sandbox); la liquidación es un paso
-      // contable del simulador. Si falla, el pago sigue aprobado y queda registrado en el log.
+      // The balance already moved at authorization (verified in the sandbox); settlement is an
+      // accounting step of the simulator. If it fails, the payment stays approved and is recorded in the log.
     }
     return { approved: true, reference };
   },
 };
 
-// Códigos de rechazo de la red de tarjetas que devuelve el simulador (403 + código).
+// Card-network decline codes returned by the simulator (403 + code).
 const DECLINE_REASONS: Record<string, string> = {
   INSUFFICIENT_FUNDS: 'Insufficient funds',
   CARD_BLOCKED: 'Card frozen',

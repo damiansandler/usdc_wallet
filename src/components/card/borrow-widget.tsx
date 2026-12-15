@@ -3,10 +3,10 @@
 import { Pill } from '../ui/button';
 
 /**
- * "Borrow" en la Home, con la estructura que pidió el PM (referencia de ether.fi) en el lenguaje B:
- * tasa en el título, disponible para pedir en grande, barra de uso y lo pedido abajo.
- * Por ahora solo se muestra: no hay préstamos en la app, así que no es clickeable y los montos están en cero.
- * En el escritorio ocupa el mismo ancho y alto que la tarjeta (van lado a lado); en el celular va debajo.
+ * "Borrow" on Home, structured as the PM asked (ether.fi reference) in language B:
+ * rate in the title, available to borrow in large type, usage bar and what's borrowed below.
+ * For now it is display only: the app has no loans, so it isn't clickable and the amounts are zero.
+ * On desktop it has the same width and height as the card (side by side); on mobile it goes below.
  */
 export function BorrowWidget() {
   return (
@@ -20,7 +20,7 @@ export function BorrowWidget() {
         <span className="text-heading font-semibold leading-tight tracking-[-0.03em] tabular-nums text-ink">$0.00</span>
       </div>
       <div className="flex flex-col gap-2.5">
-        {/* Barra de lo usado sobre lo disponible: vacía mientras no haya préstamos. */}
+        {/* Bar of used over available: empty while there are no loans. */}
         <div aria-hidden className="h-1.5 overflow-hidden rounded-full bg-line-strong">
           <div className="h-full w-0 rounded-full bg-hero" />
         </div>

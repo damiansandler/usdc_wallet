@@ -5,12 +5,12 @@ import { formatCop } from '@/lib/format';
 
 export { clean } from '@/server/receipt-pdf';
 
-/** Comprobante PDF de un retiro completado. */
+/** PDF receipt for a completed withdrawal. */
 export function buildReceiptPdf(w: Withdrawal, opts: { now?: Date; hideCounterparty?: boolean } = {}): Promise<Uint8Array> {
   return renderReceiptPdf({ ...withdrawalReceiptContent(w, opts), now: opts.now });
 }
 
-/** Contenido del comprobante (separado para poder probarlo sin leer el PDF). */
+/** Receipt contents (separate so it can be tested without reading the PDF). */
 export function withdrawalReceiptContent(w: Withdrawal, { hideCounterparty = false } = {}) {
   const cop = formatCop(w.copAmount ?? w.quote.estimatedCop);
   const copLabel = `${cop} COP`;

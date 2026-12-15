@@ -1,15 +1,15 @@
 import type { Address } from 'viem';
 
 /**
- * Proveedor del retiro a México, en términos de la app. Los nombres, estados y formatos de Transak
- * viven solo en `src/server/offramp/transak/` (spec 003, notas técnicas).
+ * Mexico withdrawal provider, in the app's terms. Transak's names, states and formats
+ * live only in `src/server/offramp/transak/` (spec 003, technical notes).
  */
 
-/** Datos personales que se le pasan a Transak para que no los vuelva a pedir. Nunca se guardan ni se registran. */
+/** Personal data passed to Transak so it does not ask for it again. Never stored or logged. */
 export type MxDetails = {
   firstName: string;
   lastName: string;
-  /** 10 dígitos, sin +52. */
+  /** 10 digits, without +52. */
   mobile: string;
   /** YYYY-MM-DD. */
   dob: string;
@@ -17,20 +17,20 @@ export type MxDetails = {
   addressLine2?: string;
   city: string;
   state: string;
-  /** 5 dígitos. */
+  /** 5 digits. */
   postCode: string;
 };
 
-/** Cotización: USDC en unidades on-chain (6 decimales), pesos en centavos. */
+/** Quote: USDC in on-chain units (6 decimals), pesos in cents. */
 export type MxQuote = {
   amountUnits: bigint;
-  /** Pesos por USDC antes de comisiones, decimal con 2 decimales. */
+  /** Pesos per USDC before fees, decimal with 2 decimals. */
   rateMxn: string;
   feeCents: bigint;
   receiveCents: bigint;
 };
 
-/** Estado de la orden del proveedor traducido a la app. */
+/** Provider order state translated to the app's. */
 export type MxOrderStatus =
   | 'awaiting_payment'
   | 'payment_sent'
@@ -46,19 +46,19 @@ export type MxOrderStatus =
 export type MxOrder = {
   id: string;
   status: MxOrderStatus;
-  /** true si es una venta (cripto → pesos). */
+  /** true if it is a sale (crypto → pesos). */
   isSell: boolean;
-  /** El id de nuestro retiro que la orden trae de vuelta. */
+  /** The id of our withdrawal that the order carries back. */
   reference: string | null;
-  /** Monto de cripto de la orden en unidades on-chain de USDC (6 decimales); null si no se pudo leer exacto. */
+  /** Order's crypto amount in on-chain USDC units (6 decimals); null if it could not be read exactly. */
   cryptoUnits: bigint | null;
-  /** Mayúsculas: 'USDC'. */
+  /** Uppercase: 'USDC'. */
   crypto: string;
-  /** Minúsculas: 'polygon'. */
+  /** Lowercase: 'polygon'. */
   network: string;
-  /** Mayúsculas: 'MXN'. */
+  /** Uppercase: 'MXN'. */
   fiat: string;
-  /** Dirección a la que hay que mandar la cripto. */
+  /** Address the crypto has to be sent to. */
   depositAddress: Address | null;
   receiveCents: bigint | null;
   feeCents: bigint | null;
@@ -72,7 +72,7 @@ export type WidgetRequest = {
   email: string | null;
   amountUnits: bigint;
   details: MxDetails | null;
-  /** IP de quien usa la app (Transak ata la sesión a esa IP). */
+  /** IP of whoever is using the app (Transak ties the session to that IP). */
   userIp: string;
 };
 
@@ -87,7 +87,7 @@ export class MxProviderError extends Error {
 
 export interface MxProvider {
   quote(amountUnits: bigint): Promise<MxQuote>;
-  /** Link de un solo uso (5 min) a la pantalla de Transak con el monto bloqueado. */
+  /** One-time link (5 min) to the Transak screen with the amount locked. */
   createWidgetUrl(req: WidgetRequest): Promise<string>;
   getOrder(orderId: string): Promise<MxOrder>;
 }

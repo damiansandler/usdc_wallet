@@ -1,6 +1,6 @@
 /**
- * Withdraw → México (specs/003-cash-out-mexico-transak) contra la base de tests, con Transak y la red
- * falsos. Las firmas EIP-3009 son reales (claves locales de viem).
+ * Withdraw → Mexico (specs/003-cash-out-mexico-transak) against the test database, with a fake Transak and
+ * network. EIP-3009 signatures are real (viem local keys).
  */
 import { randomUUID } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
@@ -64,7 +64,7 @@ function setup(opts: { balance?: bigint; bridge?: boolean } = {}) {
       return o;
     },
   };
-  /** Orden de Transak que coincide con el retiro (la que crea el widget al confirmar). */
+  /** Transak order that matches the cash-out (the one the widget creates on confirmation). */
   const orderFor = (withdrawalId: string, amount: bigint, patch: Partial<MxOrder> = {}) => {
     const o: MxOrder = {
       id: `TK-${randomUUID()}`,
@@ -147,14 +147,14 @@ function setup(opts: { balance?: bigint; bridge?: boolean } = {}) {
   const start = (amountUsdc: string, details: unknown = DETAILS, idempotencyKey = randomUUID()) =>
     startWithdrawal(user, { amountUsdc, idempotencyKey, details, userIp: '203.0.113.10' }, deps);
 
-  /** Inicia, confirma la orden en "Transak" y la adjunta: devuelve lo necesario para firmar. */
+  /** Starts, confirms the order in "Transak" and attaches it: returns what is needed to sign. */
   const toSign = async (amountUsdc = '20', bridge?: boolean) => {
     const { withdrawal } = await start(amountUsdc);
     const order = orderFor(withdrawal.id, USDC(Number(amountUsdc)));
     const attached = await attachOrder(user, withdrawal.id, order.id, bridge === undefined ? deps : { ...deps, bridge: () => bridge });
     return { ...attached, order };
   };
-  /** Hasta la firma y el envío. */
+  /** Up to the signature and the send. */
   const sent = async (amountUsdc = '20') => {
     const t = await toSign(amountUsdc);
     const w = await submitWithdrawal(user, t.withdrawal.id, await sign(t.typedData.message), deps);
@@ -269,7 +269,7 @@ describe('AC4-5: start and Transak widget', () => {
     s.chain.testToken = 5n * 10n ** 18n;
     await expectError(s.start('20'), 'unavailable');
     expect((await mxLimits(s.user, s.deps)).usedUsdc).toBe(0n);
-    // sin puente no hace falta TRNSK
+    // without the bridge, TRNSK is not needed
     const noBridge = { ...s.deps, bridge: () => false };
     const r = await startWithdrawal(s.user, { amountUsdc: '20', idempotencyKey: randomUUID(), details: DETAILS, userIp: '203.0.113.10' }, noBridge);
     expect(r.withdrawal.status).toBe('created');
@@ -406,7 +406,7 @@ describe('AC7-8 / AC12: bridge, Transak and states', () => {
     s.chain.tx.set(w.bridgeTxHash!, 'confirmed');
     w = await advanceMxWithdrawal(withdrawal.id, s.deps);
     expect(w.status).toBe('processing');
-    // AC12: queda registro de los USDC que entraron y los TRNSK que salieron
+    // AC12: a record is kept of the USDC that came in and the TRNSK that went out
     expect(w.depositTxHash).toBe(depositHash);
     expect(w.bridgeTxHash).toBeTruthy();
   });
@@ -499,7 +499,7 @@ describe('AC7-8 / AC12: bridge, Transak and states', () => {
 
   it('testnet: if Transak staging never detects our TRNSK, the withdrawal completes on its own after 30 seconds', async () => {
     const s = setup();
-    const { withdrawal } = await toProcessing(s); // TRNSK confirmado; la orden sigue esperando pago
+    const { withdrawal } = await toProcessing(s); // TRNSK confirmed; the order is still waiting for payment
     s.clock.advance(29_000);
     expect((await advanceMxWithdrawal(withdrawal.id, s.deps)).status).toBe('processing');
     s.clock.advance(2_000);
@@ -519,7 +519,7 @@ describe('AC7-8 / AC12: bridge, Transak and states', () => {
 
     const seen = setup();
     const r = await toProcessing(seen);
-    seen.orders.get(r.order.id)!.status = 'processing'; // Transak detectó el pago: manda Transak
+    seen.orders.get(r.order.id)!.status = 'processing'; // Transak detected the payment: Transak is in charge
     seen.clock.advance(10 * 60 * 1000);
     expect((await advanceMxWithdrawal(r.withdrawal.id, seen.deps)).status).toBe('processing');
   });
@@ -551,7 +551,7 @@ describe('AC7-8 / AC12: bridge, Transak and states', () => {
     const fa = await advanceMxWithdrawal(ra.withdrawal.id, a.deps);
     expect(fa.status).toBe('failed');
     expect(fa.failureReason).toMatch(/order/i);
-    // si después Transak devuelve la cripto, el retiro pasa a "refunded"
+    // if Transak later returns the crypto, the cash-out becomes "refunded"
     a.orders.get(ra.order.id)!.status = 'refunded';
     expect((await advanceMxWithdrawal(ra.withdrawal.id, a.deps)).status).toBe('refunded');
 

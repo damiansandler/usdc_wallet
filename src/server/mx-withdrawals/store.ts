@@ -3,18 +3,18 @@ import type { PoolClient } from 'pg';
 import { query } from '@/server/db';
 import type { TransferAuthorization } from '@/server/withdrawals/deposit';
 
-/** Estados del retiro a México (spec 003, "Withdrawal states"). */
+/** Mexico withdrawal states (spec 003, "Withdrawal states"). */
 export type MxStatus = 'created' | 'awaiting_signature' | 'sending' | 'processing' | 'on_hold' | 'completed' | 'refunded' | 'failed' | 'cancelled';
 export type CancelReason = 'closed' | 'not_signed' | 'expired';
 
-/** En curso: bloquean un retiro nuevo del mismo usuario. */
+/** In progress: they block a new withdrawal by the same user. */
 export const ACTIVE: MxStatus[] = ['created', 'awaiting_signature', 'sending', 'processing', 'on_hold'];
 
 export type MxWithdrawal = {
   id: string;
   userId: string;
   userWallet: string;
-  /** Unidades on-chain de USDC (6 decimales). */
+  /** USDC on-chain units (6 decimals). */
   amount: bigint;
   status: MxStatus;
   idempotencyKey: string;
@@ -95,7 +95,7 @@ export async function insertMxWithdrawal(db: Db, w: { id: string; userId: string
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export async function getMxWithdrawal(id: string): Promise<MxWithdrawal | null> {
-  // Un id que no es UUID es "no existe" (evita el error de Postgres).
+  // An id that is not a UUID means "does not exist" (avoids the Postgres error).
   if (!UUID.test(id)) return null;
   const [row] = await query<Row>(`SELECT * FROM mx_withdrawals WHERE id = $1`, [id]);
   return row ? toWithdrawal(row) : null;
@@ -111,7 +111,7 @@ export async function activeOfUser(db: Db, userId: string): Promise<MxWithdrawal
   return rows[0] ? toWithdrawal(rows[0]) : null;
 }
 
-/** Columnas que una transición puede cambiar (lista cerrada: nada de SQL armado con datos del cliente). */
+/** Columns a transition may change (closed list: no SQL built from client data). */
 const COLUMNS = {
   status: 'status',
   transakOrderId: 'transak_order_id',
@@ -145,8 +145,8 @@ function toDb(key: keyof typeof COLUMNS, v: unknown) {
 }
 
 /**
- * Actualiza un retiro solo si sigue en `from` (y, si se pide, con `bridge_tx_hash` igual a `bridgeTxHash`).
- * Devuelve null si otro proceso ya lo cambió: ninguna transición pisa a otra.
+ * Updates a withdrawal only if it is still in `from` (and, if requested, with `bridge_tx_hash` equal to `bridgeTxHash`).
+ * Returns null if another process already changed it: no transition overwrites another.
  */
 export async function transition(
   id: string,
@@ -175,7 +175,7 @@ export async function transition(
 
 export const DAY_MS = 24 * 60 * 60 * 1000;
 
-/** Lo retirado o en curso en las últimas 24 h (cancelados, fallidos y devueltos no cuentan). */
+/** What was withdrawn or is in progress in the last 24 h (canceled, failed and returned ones do not count). */
 export async function usageOf(db: Db, userId: string, now: number): Promise<bigint> {
   const { rows } = await db.query<{ total: string | null }>(
     `SELECT SUM(amount)::text AS total FROM mx_withdrawals
@@ -185,7 +185,7 @@ export async function usageOf(db: Db, userId: string, now: number): Promise<bigi
   return BigInt(rows[0]?.total ?? '0');
 }
 
-/** true si el usuario ya le entregó USDC a Transak alguna vez (Transak ya tiene sus datos). */
+/** true if the user has ever handed USDC to Transak (Transak already has their data). */
 export async function hasDeliveredBefore(userId: string): Promise<boolean> {
   const rows = await query<{ n: string }>(
     `SELECT COUNT(*)::text AS n FROM mx_withdrawals WHERE user_id = $1 AND status IN ('processing', 'on_hold', 'completed', 'refunded')`,
@@ -194,12 +194,12 @@ export async function hasDeliveredBefore(userId: string): Promise<boolean> {
   return rows[0]?.n !== '0';
 }
 
-/** Retiros cuyo USDC salió de la wallet (los que van a movimientos), del más nuevo al más viejo. */
+/** Withdrawals whose USDC left the wallet (the ones shown in activity), newest first. */
 export async function listSent(userId: string, limit: number): Promise<MxWithdrawal[]> {
   return (await query<Row>(`SELECT * FROM mx_withdrawals WHERE user_id = $1 AND deposit_tx_hash IS NOT NULL ORDER BY created_at DESC LIMIT $2`, [userId, limit])).map(toWithdrawal);
 }
 
-/** Retiros en curso de un usuario (o de todos) para actualizarlos al leer. */
+/** In-progress withdrawals of a user (or of everyone) to refresh them on read. */
 export async function inProgress(userId: string | null, limit = 50): Promise<MxWithdrawal[]> {
   const rows = userId
     ? await query<Row>(`SELECT * FROM mx_withdrawals WHERE user_id = $1 AND status = ANY($2) ORDER BY created_at LIMIT $3`, [userId, ACTIVE, limit])

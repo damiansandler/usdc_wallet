@@ -1,6 +1,6 @@
 /**
- * Tarjeta virtual (specs/004-virtual-card-immersve): piezas base. Cifrado de tokens, configuración,
- * traducción de las respuestas de Immersve y el cliente HTTP (sin red: `fetch` falso).
+ * Virtual card (specs/004-virtual-card-immersve): building blocks. Token encryption, configuration,
+ * translation of Immersve's responses and the HTTP client (no network: fake `fetch`).
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { openToken, sealToken } from '@/server/cards/crypto';
@@ -29,7 +29,7 @@ describe('token sealing', () => {
   it('rejects a tampered value', () => {
     vi.stubEnv('CARD_TOKEN_ENCRYPTION_KEY', KEY);
     const raw = Buffer.from(sealToken('some refresh token'), 'base64');
-    // Se da vuelta un bit del texto cifrado y, aparte, uno del tag: los dos tienen que fallar.
+    // One bit of the ciphertext is flipped and, separately, one of the tag: both must fail.
     for (const at of [raw.length - 1, 20]) {
       const copy = Buffer.from(raw);
       copy[at] ^= 0x01;
@@ -103,7 +103,7 @@ describe('KYC from spending prerequisites', () => {
     expect(
       kycFromPrerequisites(p([{ stage: 'kyc', type: 'kyc', status: 'action-required', actionType: 'follow_kyc_url', params: { status: 'kyc_check_failed', kycUrl: 'https://v/2' } }])),
     ).toMatchObject({ kyc: 'rejected', kycUrl: 'https://v/2' });
-    // Sin ítem de KYC y AML ok: aprobado. AML pendiente: todavía revisando.
+    // No KYC item and AML ok: approved. AML pending: still under review.
     expect(kycFromPrerequisites(p([{ stage: 'aml', status: 'ok' }])).kyc).toBe('approved');
     expect(kycFromPrerequisites(p([{ stage: 'aml', status: 'pending' }])).kyc).toBe('pending');
   });
@@ -154,7 +154,7 @@ describe('Immersve HTTP client', () => {
       return new Response('{}', { status: 503 });
     });
     await immersveRequest({ name: 'x', method: 'POST', path: '/p', body: {} }).catch(() => undefined);
-    expect(n).toBe(1); // sin `retry`, un solo intento
+    expect(n).toBe(1); // without `retry`, a single attempt
   });
 
   it('tells "not sent" apart from "no answer in time" (unknown result)', async () => {

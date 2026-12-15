@@ -24,7 +24,7 @@ function Err({ error }: { error: string | null }) {
   ) : null;
 }
 
-/** Encabezado de un paso del alta: "Step N of 3", barra y título. */
+/** Header of a sign-up step: "Step N of 3", bar and title. */
 function StepHead({ n, title, sub }: { n?: number; title: string; sub?: string }) {
   return (
     <div>
@@ -40,7 +40,7 @@ function StepHead({ n, title, sub }: { n?: number; title: string; sub?: string }
   );
 }
 
-/** El paso donde está el usuario según el servidor. */
+/** The step the user is at, according to the server. */
 function stepFor(state: CardState): Step {
   switch (state.stage) {
     case 'kyc_required':
@@ -60,8 +60,8 @@ function stepFor(state: CardState): Step {
 const REJECTED = "We couldn't verify your identity. Try again with another document.";
 
 /**
- * Alta de la tarjeta (spec 004, rediseño 006): presentación (virtual; física próximamente) → verificar
- * identidad (pantalla de Immersve, con QR para seguir en el celular) → datos (teléfono y apodo) → PIN → lista.
+ * Card sign-up (spec 004, redesign 006): intro (virtual; physical coming soon) → verify
+ * identity (Immersve screen, with a QR to continue on mobile) → details (phone and nickname) → PIN → list.
  */
 export function GetCardFlow({ initial, onActive }: { initial: CardState; onActive: (s: CardState) => void }) {
   const api = useApi();
@@ -72,7 +72,7 @@ export function GetCardFlow({ initial, onActive }: { initial: CardState; onActiv
   const [error, setError] = useState<string | null>(initial.stage === 'kyc_rejected' ? REJECTED : null);
   const [phone, setPhone] = useState('');
   const [nickname, setNickname] = useState('');
-  // QR del enlace de verificación, atado a la URL de la que salió (un enlace nuevo genera otro QR).
+  // QR of the verification link, tied to the URL it came from (a new link produces a new QR).
   const [qr, setQr] = useState<{ url: string; image: string } | null>(null);
 
   const run = async (fn: () => Promise<void>) => {
@@ -93,8 +93,8 @@ export function GetCardFlow({ initial, onActive }: { initial: CardState; onActiv
     return r.state;
   }, [api]);
 
-  // Login en el servicio de la tarjeta con la wallet (firma de un mensaje, sin gas). Después se piden
-  // estado y enlace de verificación nuevos (el del login pudo haber vencido) y se sigue al paso que toque.
+  // Log in to the card service with the wallet (signing a message, no gas). Then a fresh
+  // status and verification link are requested (the login's may have expired) and the flow continues to the right step.
   const start = () =>
     run(async () => {
       let s = state;
@@ -109,7 +109,7 @@ export function GetCardFlow({ initial, onActive }: { initial: CardState; onActiv
       setStep(stepFor(fresh) === 'intro' ? 'verify' : stepFor(fresh));
     });
 
-  // El enlace de Immersve vence a los 5 minutos: se pide uno nuevo cada vez que se muestra o se toca.
+  // The Immersve link expires after 5 minutes: a new one is requested every time it is shown or tapped.
   useEffect(() => {
     const url = state.kycUrl;
     if (step !== 'verify' || !url) return;
@@ -124,15 +124,15 @@ export function GetCardFlow({ initial, onActive }: { initial: CardState; onActiv
 
   useEffect(() => {
     if (step !== 'verify') return;
-    // El enlace vence a los 5 minutos: se renueva cada 2 para que el botón y el QR siempre sirvan.
+    // The link expires after 5 minutes: it is renewed every 2 so the button and the QR always work.
     const t = setInterval(() => void refresh().catch(() => undefined), 2 * 60 * 1000);
     return () => clearInterval(t);
   }, [step, refresh]);
 
-  // El botón es un enlace al último enlace de verificación, abierto con `noopener`; al tocarlo se pide otro.
+  // The button is a link to the latest verification link, opened with `noopener`; tapping it requests another.
   const afterOpen = () => void refresh().catch(() => undefined);
 
-  // Mientras Immersve revisa, se consulta cada 3 segundos.
+  // While Immersve reviews, poll every 3 seconds.
   useEffect(() => {
     if (step !== 'checking') return;
     const t = setInterval(async () => {
@@ -143,7 +143,7 @@ export function GetCardFlow({ initial, onActive }: { initial: CardState; onActiv
           setStep('verify');
         } else if (s.stage !== 'kyc_pending' && s.stage !== 'kyc_required') setStep(stepFor(s));
       } catch {
-        // se reintenta en la próxima vuelta
+        // retry on the next pass
       }
     }, 3000);
     return () => clearInterval(t);
@@ -212,9 +212,9 @@ export function GetCardFlow({ initial, onActive }: { initial: CardState; onActiv
           </ul>
           <Err error={error} />
           {qr && qr.url === state.kycUrl && (
-            // Visible siempre (como antes): también sirve en una tablet o una ventana angosta de la computadora.
+            // Always visible (as before): it is also useful on a tablet or a narrow computer window.
             <div className="flex items-center gap-4 rounded-[22px] border border-line p-4">
-              {/* eslint-disable-next-line @next/next/no-img-element -- QR generado en el navegador (data URL) */}
+              {/* eslint-disable-next-line @next/next/no-img-element -- QR generated in the browser (data URL) */}
               <img src={qr.image} alt="QR code to verify your identity on your phone" className="h-32 w-32 shrink-0" />
               <span className="flex flex-col gap-1">
                 <span className="flex items-center gap-2 text-copy font-semibold text-ink">
@@ -327,8 +327,8 @@ export function GetCardFlow({ initial, onActive }: { initial: CardState; onActiv
       )}
 
       {step === 'done' && (
-        // Diseño del lienzo (CardReady): pantalla entera en azul, como la de espera de los flujos. Ocupa todo
-        // lo que queda a la derecha del menú lateral para no quedar como una caja azul dentro de la página.
+        // Canvas design (CardReady): full-blue screen, like the flows' waiting screen. It takes up
+        // everything to the right of the side menu so it doesn't look like a blue box inside the page.
         <section role="dialog" aria-modal aria-label="Your card is ready" className="fixed inset-0 z-50 flex flex-col overflow-clip bg-hero px-5 pb-safe text-white lg:left-64">
           <span aria-hidden className="b-glow pointer-events-none absolute left-1/2 top-[120px] h-[300px] w-[360px] -translate-x-1/2 rounded-full bg-[radial-gradient(closest-side,rgba(140,185,255,0.55),rgba(140,185,255,0))]" />
           <svg aria-hidden className="pointer-events-none absolute left-1/2 top-0 -translate-x-1/2" width="900" height="900" viewBox="0 0 900 900" fill="none">
@@ -339,7 +339,7 @@ export function GetCardFlow({ initial, onActive }: { initial: CardState; onActiv
             </g>
           </svg>
           <div className="relative mx-auto flex w-full max-w-[400px] flex-1 flex-col items-center pt-[15vh] text-center">
-            {/* La tarjeta "llega" inclinada y un brillo la cruza una vez (sin movimiento si se pidió menos animación). */}
+            {/* The card "arrives" tilted and a shine sweeps across it once (no motion if reduced motion was requested). */}
             <div className="b-card-in relative w-[86%] max-w-[330px] overflow-clip rounded-[20px] shadow-[0_40px_60px_-26px_rgba(3,10,28,0.8)]">
               <ReadyCard last4={state.card?.last4} />
               <span aria-hidden className="b-sweep pointer-events-none absolute -top-5 left-0 h-[250px] w-[90px] bg-[linear-gradient(90deg,rgba(255,255,255,0),rgba(255,255,255,0.28),rgba(255,255,255,0))]" />
@@ -347,7 +347,7 @@ export function GetCardFlow({ initial, onActive }: { initial: CardState; onActiv
             <h2 className="b-rise-1 mt-14 text-display font-semibold tracking-[-0.04em]">Your card is ready</h2>
             <p className="b-rise-2 mt-3.5 text-base leading-relaxed text-white/80">
               It spends straight from your balance:{' '}
-              {/* En el celular el saldo va en su propia línea, como en el lienzo. */}
+              {/* On mobile the balance goes on its own line, as on the canvas. */}
               <span className="block sm:inline">
                 <span className="font-semibold tabular-nums text-white">${formatMoney(state.availableUsdc)}</span> available.
               </span>
@@ -368,8 +368,8 @@ export function GetCardFlow({ initial, onActive }: { initial: CardState; onActiv
 }
 
 /**
- * La tarjeta de "Your card is ready" tal como está en el lienzo (CardReady): marca arriba, "VIRTUAL" y los
- * últimos 4 números abajo, y el logo de Mastercard en blanco translúcido (el mismo de todas las tarjetas).
+ * The "Your card is ready" card as it is on the canvas (CardReady): brand on top, "VIRTUAL" and the
+ * last 4 digits below, and the Mastercard logo in translucent white (the same one on all cards).
  */
 function ReadyCard({ last4 }: { last4?: string }) {
   return (

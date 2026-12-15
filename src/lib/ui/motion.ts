@@ -1,18 +1,18 @@
 /**
- * Números que suben hasta su valor (delight, solo para mostrar: no son montos de la lógica de plata).
- * El último cuadro es siempre el texto original exacto, así nunca queda un redondeo a la vista.
- * Probado en tests/ui.motion.test.ts.
+ * Numbers that count up to their value (delight, display only: they are not amounts in the money logic).
+ * The last frame is always the exact original text, so a rounding is never left on screen.
+ * Tested in tests/ui.motion.test.ts.
  */
 
-/** Rápido al principio y suave al final: el número llega y se asienta. */
+/** Fast at the start and soft at the end: the number arrives and settles. */
 export function easeOutExpo(t: number): number {
   if (t <= 0) return 0;
   return t >= 1 ? 1 : 1 - Math.pow(2, -10 * t);
 }
 
 /**
- * El texto de un monto ("≈ 78,210.00", "$1.00") con su número al `progress` del recorrido desde `from`,
- * conservando el prefijo, los decimales y las comas de miles.
+ * The text of an amount ("≈ 78,210.00", "$1.00") with its number at the given `progress` of the run from `from`,
+ * keeping the prefix, the decimals and the thousands commas.
  */
 export function animatedAmount(text: string, progress: number, from = 0): string {
   if (progress >= 1) return text;
@@ -25,7 +25,7 @@ export function animatedAmount(text: string, progress: number, from = 0): string
   return text.slice(0, m.index) + shown + text.slice(m.index + m[0].length);
 }
 
-/** Saldo durante la subida: del valor anterior al nuevo; al final, el texto nuevo exacto. */
+/** Balance during the climb: from the previous value to the new one; at the end, the exact new text. */
 export function tweenBalance(from: string, to: string, progress: number): string {
   if (progress >= 1) return to;
   const a = Number(from);

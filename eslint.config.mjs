@@ -12,7 +12,7 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
-    // Herramientas de Claude (código de terceros, minificado): no es código de la app.
+    // Claude's tooling (third-party, minified code): not app code.
     ".claude/**",
   ]),
 ]);

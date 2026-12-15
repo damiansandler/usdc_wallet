@@ -4,7 +4,7 @@ import { SimulatedMuralApi, type SimulatedMuralApiOptions } from './api';
 import type { SimConfig } from './config';
 import type { SimStore } from './store';
 
-/** OffRampProvider completo (mapeo real de Mural) sobre la API simulada. */
+/** Full OffRampProvider (real Mural mapping) on top of the simulated API. */
 export class SimulatedMuralProvider extends MuralOffRampProvider implements SimulatedOffRampProvider {
   private readonly sim: SimulatedMuralApi;
 
@@ -19,7 +19,7 @@ export class SimulatedMuralProvider extends MuralOffRampProvider implements Simu
     this.sim = sim;
   }
 
-  /** Hook de desarrollo: suma USDC a la cuenta simulada (como `/api/sandbox/simulate/payin`). */
+  /** Development hook: adds USDC to the simulated account (like `/api/sandbox/simulate/payin`). */
   simulateDeposit(amountUsdc: string): Promise<void> {
     return this.sim.simulateDeposit(amountUsdc);
   }

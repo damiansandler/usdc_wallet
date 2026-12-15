@@ -21,29 +21,29 @@ import { listUserMxWithdrawals } from './mx-withdrawals/flow';
 import type { MxWithdrawal } from './mx-withdrawals/store';
 
 /**
- * Movimientos de la wallet, desde el punto de vista de quien la mira:
- *  - deposit:  entra USDC a la wallet.
- *  - transfer: sale USDC de la wallet.
+ * Wallet activity, from the point of view of whoever is looking at it:
+ *  - deposit:  USDC comes into the wallet.
+ *  - transfer: USDC leaves the wallet.
  *
- * Usuario: faucet = deposit, compra con tarjeta (Add funds) = deposit, cash out = transfer,
- * envío de USDC a otro usuario = transfer para quien envía y deposit para quien recibe.
- * Admin (tesorería): faucet = transfer (sale de la tesorería), cash out = deposit (en el simulador
- * los depósitos de retiro llegan a la tesorería).
+ * User: faucet = deposit, card purchase (Add funds) = deposit, cash out = transfer,
+ * USDC sent to another user = transfer for the sender and deposit for the recipient.
+ * Admin (treasury): faucet = transfer (leaves the treasury), cash out = deposit (in the simulator
+ * withdrawal deposits arrive at the treasury).
  *
- * Solo incluye movimientos hechos por la app (no transferencias externas, como el faucet de Circle).
+ * Only includes activity made by the app (not external transfers, such as Circle's faucet).
  */
 export type ActivityItem = {
   id: string;
   type: 'deposit' | 'transfer';
   amountUsdc: string;
   status: 'pending' | 'confirmed' | 'processing' | 'sent_sandbox' | 'delivered' | 'failed';
-  /** Descripción corta: origen o destino. */
+  /** Short description: source or destination. */
   description: string;
-  /** Título propio (ej. "Card purchase"); si falta, la UI usa Deposit / Transfer según el tipo. */
+  /** Own title (e.g. "Card purchase"); if missing, the UI uses Deposit / Transfer depending on the type. */
   title?: string;
   txHash: string | null;
   createdAt: number;
-  /** Retiros: lo que recibió el destinatario y la tasa (solo para mostrar; `approx` si todavía es la cotización). */
+  /** Withdrawals: what the recipient received and the rate (display only; `approx` while it is still the quote). */
   received?: Received;
 };
 
@@ -51,12 +51,12 @@ export type Received = { amount: string; unit: 'COP' | 'MXN'; approx: boolean; r
 
 const cents = (c: bigint) => `${c / 100n}.${String(c % 100n).padStart(2, '0')}`;
 
-/** Colombia: los pesos entregados si el proveedor los informó; si no, los de la cotización (una estimación). */
+/** Colombia: the pesos delivered if the provider reported them; otherwise the quote's (an estimate). */
 export function wdReceived(w: Pick<Withdrawal, 'copAmount' | 'exchangeRate'> & { quote: Pick<Withdrawal['quote'], 'estimatedCop' | 'exchangeRate'> }): Received {
   return { amount: w.copAmount ?? w.quote.estimatedCop, unit: 'COP', approx: w.copAmount === null, rate: w.exchangeRate ?? w.quote.exchangeRate };
 }
 
-/** México: las cifras finales de Transak si ya están; si no, las de la cotización. */
+/** Mexico: Transak's final figures if available; otherwise the quote's. */
 export function mxReceived(w: Pick<MxWithdrawal, 'finalReceiveCents' | 'finalRate' | 'quoteReceiveCents' | 'quoteRate'>): Received | undefined {
   if (w.finalReceiveCents !== null) return { amount: cents(w.finalReceiveCents), unit: 'MXN', approx: false, rate: w.finalRate ?? w.quoteRate };
   if (w.quoteReceiveCents !== null) return { amount: cents(w.quoteReceiveCents), unit: 'MXN', approx: true, rate: w.quoteRate };
@@ -87,8 +87,8 @@ function mxStatus(w: MxWithdrawal): ActivityItem['status'] {
 const MX_NOTE: Partial<Record<MxWithdrawal['status'], string>> = { on_hold: ' · in review', refunded: ' · refunded' };
 
 /**
- * Texto de un retiro a México en la actividad. Sin avisos de testnet (spec 006): cuando staging se
- * da por pagado, el estado ya dice "Delivered" y el resto es igual que en producción.
+ * Text of a Mexico withdrawal in the activity list. No testnet notices (spec 006): once staging is
+ * treated as paid, the status already says "Delivered" and the rest matches production.
  */
 export function mxActivityDescription(w: Pick<MxWithdrawal, 'cardLast4' | 'status' | 'providerStatus'>): string {
   return `Withdrawal · Mexico${w.cardLast4 ? ` · card •••• ${w.cardLast4}` : ''}${MX_NOTE[w.status] ?? ''}`;
@@ -123,7 +123,7 @@ export async function activityFor(user: SessionUser, limit: number): Promise<Act
         { id: user.id, email: user.email, walletAddress: user.walletAddress },
         purchaseDeps(),
         limit,
-      ).catch(() => [] as Purchase[]); // Coinflow sin configurar no rompe la actividad
+      ).catch(() => [] as Purchase[]); // an unconfigured Coinflow does not break the activity
       for (const p of purchases) {
         items.push({
           id: `buy_${p.id}`,
@@ -140,15 +140,15 @@ export async function activityFor(user: SessionUser, limit: number): Promise<Act
         await withdrawalDeps(),
       );
       items.push(...(await transferActivityFor(user.id, transferDeps(), limit, { hideCounterparty })));
-      // Pagos de prueba con la tarjeta (sandbox, ADR 0013) y sus devoluciones.
+      // Card test payments (sandbox, ADR 0013) and their refunds.
       items.push(
         ...(await cardActivityFor(user.id, limit).catch(async (e: unknown) => {
-          // Un problema con los pagos de la tarjeta no rompe el resto de los movimientos, pero queda registrado.
+          // A problem with card payments does not break the rest of the activity, but it is logged.
           await logEvent('cards', { event: 'activity_failed', user: user.id, error: e instanceof Error ? e.message : String(e) });
           return [] as ActivityItem[];
         })),
       );
-      // Retiros a México: solo los que sacaron USDC de la wallet (sin Transak configurado no rompe nada).
+      // Mexico withdrawals: only those that took USDC out of the wallet (without Transak configured nothing breaks).
       const mx = await listUserMxWithdrawals(user.id, mxWithdrawalDeps(), limit).catch(() => [] as MxWithdrawal[]);
       for (const w of mx) {
         items.push({
@@ -163,7 +163,7 @@ export async function activityFor(user: SessionUser, limit: number): Promise<Act
         });
       }
       for (const w of withdrawals) {
-        if (!w.depositTxHash) continue; // nunca salió de la wallet (sin firmar o rechazado antes)
+        if (!w.depositTxHash) continue; // never left the wallet (unsigned or rejected earlier)
         items.push({
           id: `wd_${w.id}`,
           type: 'transfer',

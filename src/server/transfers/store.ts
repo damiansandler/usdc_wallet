@@ -4,10 +4,10 @@ import { query } from '@/server/db';
 import type { TransferAuthorization } from '@/server/withdrawals/deposit';
 
 /**
- * created   = autorización armada, esperando la firma del usuario. Cuenta para el límite hasta que vence.
- * pending   = firmada, hash guardado y transmitida (o en duda). Cuenta para el límite.
- * confirmed = confirmada en la red.
- * failed    = no salió (rechazada, revertida, descartada, sin saldo o vencida). No cuenta.
+ * created   = authorization built, awaiting the user's signature. Counts toward the limit until it expires.
+ * pending   = signed, hash saved and broadcast (or uncertain). Counts toward the limit.
+ * confirmed = confirmed on chain.
+ * failed    = did not go out (rejected, reverted, dropped, insufficient balance or expired). Does not count.
  */
 export type TransferStatus = 'created' | 'pending' | 'confirmed' | 'failed';
 
@@ -19,7 +19,7 @@ export type Transfer = {
   recipientId: string;
   recipientEmail: string;
   recipientWallet: string;
-  /** Unidades on-chain de USDC (6 decimales). */
+  /** USDC on-chain units (6 decimals). */
   amount: bigint;
   status: TransferStatus;
   idempotencyKey: string;
@@ -98,7 +98,7 @@ export async function insertTransfer(db: Db, t: Transfer) {
 }
 
 export async function getTransfer(id: string): Promise<Transfer | null> {
-  // Evita el error de Postgres (500) con un id que no es UUID: para el usuario es "no existe".
+  // Avoids the Postgres error (500) for an id that is not a UUID: for the user it "does not exist".
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) return null;
   const [row] = await query<Row>(`SELECT * FROM transfers WHERE id = $1`, [id]);
   return row ? toTransfer(row) : null;
@@ -110,8 +110,8 @@ export async function findByIdempotencyKey(db: Db, senderId: string, key: string
 }
 
 /**
- * Actualiza un envío solo si sigue en `fromStatus`. Devuelve null si otro proceso ya lo cambió:
- * así ninguna transición pisa a otra (por ejemplo, vencer un envío que se está transmitiendo).
+ * Updates a transfer only if it is still in `fromStatus`. Returns null if another process already changed it:
+ * that way no transition overwrites another (for example, expiring a transfer that is being broadcast).
  */
 export async function transition(
   id: string,
@@ -144,9 +144,9 @@ export async function transition(
 }
 
 /**
- * Lo enviado (o en curso) por el usuario en las últimas 24 h: pendientes, confirmados y los
- * `created` cuya autorización todavía se puede firmar. Cada uno con el momento en que deja de
- * contar (24 h después, o al vencer si nunca se firmó).
+ * What the user sent (or has in flight) in the last 24 h: pending, confirmed and the
+ * `created` ones whose authorization can still be signed. Each with the moment it stops
+ * counting (24 h later, or at expiry if it was never signed).
  */
 export async function senderUsage(db: Db, senderId: string, now: number) {
   const { rows } = await db.query<{ amount: string; created_at: Date; expires_at: Date; status: TransferStatus }>(
@@ -165,7 +165,7 @@ export async function senderUsage(db: Db, senderId: string, now: number) {
   return { used, entries };
 }
 
-/** Cuándo se libera cupo suficiente para enviar `amount` (null si ya alcanza o nunca alcanzaría). */
+/** When enough allowance frees up to send `amount` (null if it already fits or never would). */
 export function releaseTimeFor(usage: Awaited<ReturnType<typeof senderUsage>>, amount: bigint, maxPerDay: bigint): number | null {
   if (amount > maxPerDay) return null;
   let used = usage.used;
@@ -177,7 +177,7 @@ export function releaseTimeFor(usage: Awaited<ReturnType<typeof senderUsage>>, a
   return null;
 }
 
-/** Envíos pendientes (con hash) para verificarlos contra la red; de un usuario (emisor o destinatario) o de todos. */
+/** Pending transfers (with a hash) to verify against the chain; for one user (sender or recipient) or all. */
 export async function pendingTransfers(userId: string | null, limit = 50): Promise<Transfer[]> {
   const rows = userId
     ? await query<Row>(
@@ -191,9 +191,9 @@ export async function pendingTransfers(userId: string | null, limit = 50): Promi
 export const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
- * Envíos que el usuario tiene que ver en sus movimientos, del más nuevo al más viejo:
- * como emisor, los que llegó a firmar; como destinatario, los que salieron a la red y no fallaron.
- * Se filtra en la consulta para que envíos abandonados (sin firmar) no desplacen a los reales.
+ * Transfers the user should see in their activity, newest first:
+ * as sender, those they signed; as recipient, those that went out to the chain and did not fail.
+ * Filtered in the query so abandoned (unsigned) transfers don't push out the real ones.
  */
 export async function listForUser(userId: string, limit: number): Promise<Transfer[]> {
   return (
@@ -207,7 +207,7 @@ export async function listForUser(userId: string, limit: number): Promise<Transf
   ).map(toTransfer);
 }
 
-/** Envíos del usuario que ya salieron a la red (con hash) y no fallaron. */
+/** The user's transfers that already went out to the chain (with a hash) and did not fail. */
 export async function sentWithHash(senderId: string, limit: number): Promise<Transfer[]> {
   return (
     await query<Row>(

@@ -2,7 +2,7 @@ import { cardDeps } from '@/server/cards/deps';
 import { handleError, requireCardUser, toPublicPayment } from '@/server/cards/http';
 import { refundPayment } from '@/server/cards/payments';
 
-/** Devuelve un pago de prueba cobrado (una sola vez). */
+/** Refunds a collected test payment (once only). */
 export async function POST(request: Request, ctx: RouteContext<'/api/card/payments/[id]/refund'>) {
   try {
     const user = await requireCardUser(request);

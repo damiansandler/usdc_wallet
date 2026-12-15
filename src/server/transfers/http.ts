@@ -5,7 +5,7 @@ import { isSharedAccount } from '@/server/shared-account';
 import { fmtUsdc, TransferError, type Sender } from './flow';
 import type { Transfer } from './store';
 
-/** Usuario logueado que puede enviar USDC (no admin: la cuenta admin es la tesorería). */
+/** Signed-in user who can send USDC (not admin: the admin account is the treasury). */
 export async function requireTransferUser(request: Request): Promise<Sender> {
   const user = await requireUser(request);
   if (user.isAdmin) throw new AuthError(403, 'The treasury account cannot send transfers');
@@ -18,7 +18,7 @@ export function handleError(e: unknown): Response {
   return baseHandleError(e);
 }
 
-/** Vista pública de un envío para quien lo envía: sin direcciones de wallet ni la autorización. */
+/** Public view of a transfer for its sender: no wallet addresses and no authorization. */
 export function toPublic(t: Transfer, viewer: Sender) {
   return {
     id: t.id,
@@ -33,7 +33,7 @@ export function toPublic(t: Transfer, viewer: Sender) {
   };
 }
 
-/** Body JSON como objeto (vacío si no es JSON válido). */
+/** JSON body as an object (empty if it is not valid JSON). */
 export async function jsonBody(request: Request): Promise<Record<string, unknown>> {
   const body = await request.json().catch(() => null);
   return body && typeof body === 'object' ? (body as Record<string, unknown>) : {};

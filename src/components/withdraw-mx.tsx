@@ -21,9 +21,9 @@ const num2 = (v: string | null | undefined) => (v ? Number(v).toLocaleString('en
 const short = (v: string) => (v.length > 16 ? `${v.slice(0, 8)}…${v.slice(-5)}` : v);
 
 /**
- * Withdraw → México (specs/003-cash-out-mexico-transak): el usuario vende sus USDC con Transak y cobra
- * pesos en su propia tarjeta. La tarjeta se carga SOLO dentro del iframe de Transak: la app nunca la ve.
- * Los datos personales se mandan a Transak y no se guardan.
+ * Withdraw → Mexico (specs/003-cash-out-mexico-transak): the user sells their USDC with Transak and receives
+ * pesos on their own card. The card is entered ONLY inside the Transak iframe: the app never sees it.
+ * Personal data is sent to Transak and not stored.
  */
 
 type Quote = { amountUsdc: string; rateMxn: string | null; feeMxn: string | null; receiveMxn: string | null };
@@ -59,14 +59,14 @@ const ACTIVE = ['sending', 'processing', 'on_hold'];
 const WAITING_CONFIRMATION = 'waiting_confirmation';
 
 
-/** `demo`: la cuenta demo compartida no puede retirar (Transak pide un código que llega a un email que nadie lee). */
+/** `demo`: the shared demo account can't withdraw (Transak asks for a code that goes to an email nobody reads). */
 export function WithdrawMxSheet({ balance, onClose, onCashColombia, demo = false }: { balance: string | null; onClose: () => void; onCashColombia?: () => void; demo?: boolean }) {
   const api = useApi();
   const { signTypedData } = useSignTypedData();
   const [step, setStep] = useState<Step>('country');
   const [limits, setLimits] = useState<Limits | null>(null);
   const [amount, setAmount] = useState('');
-  // Resultado de la última cotización, atado al monto que se cotizó (el estado "cargando" se deriva).
+  // Result of the latest quote, tied to the amount that was quoted (the "loading" state is derived).
   const [quoted, setQuoted] = useState<{ amount: string; quote?: Quote; error?: string } | null>(null);
   const [details, setDetails] = useState<Details>(EMPTY);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
@@ -77,7 +77,7 @@ export function WithdrawMxSheet({ balance, onClose, onCashColombia, demo = false
   const [error, setError] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const idempotencyKey = useRef<string | null>(null);
-  // Primera vez con Transak (se pidieron los datos): la guía de Transak muestra todos los pasos.
+  // First time with Transak (the details were requested): Transak's guide shows all the steps.
   const [firstTime, setFirstTime] = useState(false);
 
   const loadLimits = useCallback(() => api<Limits>('/api/mx-withdrawals/limits').then(setLimits).catch((e) => setError(message(e))), [api]);
@@ -85,7 +85,7 @@ export function WithdrawMxSheet({ balance, onClose, onCashColombia, demo = false
     loadLimits();
   }, [loadLimits]);
 
-  // ------------------------------------------------------------------ monto y cotización
+  // ------------------------------------------------------------------ amount and quote
 
   const amountError = (() => {
     if (!amount || !limits) return null;
@@ -108,7 +108,7 @@ export function WithdrawMxSheet({ balance, onClose, onCashColombia, demo = false
   useEffect(() => {
     if (!wantsQuote) return;
     let cancelled = false;
-    // Espera a que termine de escribir antes de cotizar.
+    // Wait until typing finishes before quoting.
     const t = setTimeout(() => {
       api<{ quote: Quote }>(`/api/mx-withdrawals/quote?amountUsdc=${encodeURIComponent(amount)}`)
         .then((r) => !cancelled && setQuoted({ amount, quote: r.quote }))
@@ -177,7 +177,7 @@ export function WithdrawMxSheet({ balance, onClose, onCashColombia, demo = false
         const r = await api<{ withdrawal: Withdrawal }>(`/api/mx-withdrawals/${withdrawal.id}/cancel`, { method: 'POST', body: JSON.stringify({ reason }) });
         setWithdrawal(r.withdrawal);
       } catch {
-        // Si ya avanzó, se muestra su estado real.
+        // If it already advanced, its real state is shown.
         const r = await api<{ withdrawal: Withdrawal }>(`/api/mx-withdrawals/${withdrawal.id}`).catch(() => null);
         if (r) setWithdrawal(r.withdrawal);
       } finally {
@@ -205,7 +205,7 @@ export function WithdrawMxSheet({ balance, onClose, onCashColombia, demo = false
       if (e instanceof ApiError && e.body.code === 'authorization_expired') {
         const r = await api<{ withdrawal: Withdrawal }>(`/api/mx-withdrawals/${withdrawal.id}`).catch(() => null);
         if (r) setWithdrawal(r.withdrawal);
-        // Ese retiro terminó: el próximo intento lleva una clave nueva.
+        // That withdrawal finished: the next attempt carries a new key.
         idempotencyKey.current = null;
         setStep('status');
       } else setError(message(e));
@@ -214,7 +214,7 @@ export function WithdrawMxSheet({ balance, onClose, onCashColombia, demo = false
     }
   }
 
-  // Estado en curso: se consulta hasta que termina (el servidor lo actualiza contra la red y Transak).
+  // In-progress state: polled until it ends (the server updates it against the chain and Transak).
   useEffect(() => {
     if (step !== 'status' || !withdrawal || !ACTIVE.includes(withdrawal.status)) return;
     const t = setInterval(() => {
@@ -231,25 +231,25 @@ export function WithdrawMxSheet({ balance, onClose, onCashColombia, demo = false
     if (!a) return;
     setWithdrawal(a);
     setAmount(a.amountUsdc);
-    // Esperando firma: se pide de nuevo la misma autorización (la orden ya está verificada).
+    // Awaiting signature: the same authorization is requested again (the order is already verified).
     if (a.status === 'awaiting_signature' && a.transakOrderId) {
       if (await attach(a.transakOrderId, a)) return;
     }
     setStep('status');
   }
 
-  // ------------------------------------------------------------------ pantallas
+  // ------------------------------------------------------------------ screens
 
   const overlay = busy && busy !== WAITING_CONFIRMATION ? <BusyOverlay label={busy} /> : null;
   const errorBox = error ? <ErrorBox text={error} /> : null;
   const sub = <AvailableBalance balance={balance} />;
-  // Pasos visibles: monto → (datos, solo la primera vez) → Transak → confirmar.
+  // Visible steps: amount → (details, first time only) → Transak → confirm.
   const total = limits?.needsDetails || firstTime ? 4 : 3;
   const stepNo = (s: 'amount' | 'details' | 'transak' | 'sign'): [number, number] =>
     total === 4 ? [{ amount: 1, details: 2, transak: 3, sign: 4 }[s], 4] : [{ amount: 1, details: 1, transak: 2, sign: 3 }[s], 3];
 
   if (step === 'country') {
-    // Un retiro que quedó en "created" (Transak abierto sin confirmar) no bloquea: el servidor lo reemplaza.
+    // A withdrawal left in "created" (Transak opened without confirming) doesn't block: the server replaces it.
     const blocked = !!limits?.active && limits.active.status !== 'created';
     return (
       <SheetFrame title="Withdraw" subtitle={sub} mobileTitle="large" aside={sub} onClose={onClose} overlay={overlay}>
@@ -305,7 +305,7 @@ export function WithdrawMxSheet({ balance, onClose, onCashColombia, demo = false
             </div>
           </li>
         </ul>
-        {/* Retirar a una cuenta de Colombia vive en Send → Bank account: un botón que lleva ahí (antes era texto suelto). */}
+        {/* Withdrawing to a Colombian account lives in Send → Bank account: a button that leads there (before it was loose text). */}
         {onCashColombia && (
           <button type="button" onClick={onCashColombia} className="mt-4 flex min-h-11 w-full items-center justify-between gap-3 rounded-[18px] bg-surface px-4 py-3 text-left">
             <span className="flex items-center gap-3">
@@ -331,7 +331,7 @@ export function WithdrawMxSheet({ balance, onClose, onCashColombia, demo = false
       <SheetFrame
         title="Withdraw to Mexico"
         subtitle={sub}
-        // Como en Colombia: pastilla con la bandera en el centro del encabezado del celular.
+        // As in Colombia: pill with the flag in the center of the mobile header.
         center={
           <span className="flex h-10 items-center gap-2 rounded-full bg-surface pl-1.5 pr-3.5">
             <Flag country="MX" size={28} />
@@ -366,14 +366,14 @@ export function WithdrawMxSheet({ balance, onClose, onCashColombia, demo = false
           </p>
           {balance !== null && (
             <div className="mt-1.5 flex items-center gap-2 text-sm text-muted tabular-nums">
-              {/* En el escritorio el saldo ya está en el encabezado ("$X available"): acá queda solo Max. */}
+              {/* On desktop the balance is already in the header ("$X available"): here only Max remains. */}
               <span className="lg:hidden">Balance ${usd(balance)}</span>
               {max !== null && max > 0 && (
                 <button
                   type="button"
                   onClick={() => {
                     setAmount(floor2(String(max)));
-                    // Monto nuevo, intento nuevo (como al escribirlo): si no, el servidor lo toma como repetido.
+                    // New amount, new attempt (as when typing it): otherwise the server treats it as a repeat.
                     idempotencyKey.current = null;
                   }}
                   className="-my-2 inline-flex min-h-11 items-center"
@@ -534,7 +534,7 @@ export function WithdrawMxSheet({ balance, onClose, onCashColombia, demo = false
             If Transak can&apos;t use your camera, tap Open Link there and finish the selfie in your browser. This screen updates by itself.
           </p>
         )}
-        {/* La pantalla es de Transak (iframe): su contenido no se puede rediseñar desde acá. */}
+        {/* The screen belongs to Transak (iframe): its content can't be redesigned from here. */}
         <TransakFrame url={widgetUrl} onOrder={(id) => attach(id)} onClose={() => cancel('closed')} />
         <p className="mt-3 flex items-center justify-center gap-1.5 text-center text-meta text-muted">
           <LockIcon className="w-3.5 h-3.5" strokeWidth={2.2} />
@@ -618,7 +618,7 @@ export function WithdrawMxSheet({ balance, onClose, onCashColombia, demo = false
   );
 }
 
-/** Iframe de Transak: escucha sus eventos (orden creada / cerrar). Solo acepta mensajes del propio iframe. */
+/** Transak iframe: listens to its events (order created / close). Only accepts messages from the iframe itself. */
 function TransakFrame({ url, onOrder, onClose }: { url: string; onOrder: (orderId: string) => Promise<boolean>; onClose: () => void }) {
   const ref = useRef<HTMLIFrameElement>(null);
   const sent = useRef(false);
@@ -627,13 +627,13 @@ function TransakFrame({ url, onOrder, onClose }: { url: string; onOrder: (orderI
       if (e.source !== ref.current?.contentWindow) return;
       if (!/^https:\/\/([a-z0-9-]+\.)*transak\.com$/.test(e.origin)) return;
       const data = (e.data ?? {}) as { event_id?: string; data?: Record<string, unknown> };
-      // El widget se abre en modo "la app envía la cripto": Transak avisa la orden en vez de mostrar la dirección.
+      // The widget opens in "the app sends the crypto" mode: Transak reports the order instead of showing the address.
       if (data.event_id === 'TRANSAK_WALLET_REDIRECTION' || data.event_id === 'TRANSAK_ORDER_CREATED') {
         const d = data.data ?? {};
         const orderId = (d.orderId ?? d.id ?? (d.status as Record<string, unknown> | undefined)?.id) as string | undefined;
         if (orderId && !sent.current) {
           sent.current = true;
-          // Si la orden no se pudo verificar, se acepta un nuevo aviso (o el cierre) del widget.
+          // If the order couldn't be verified, a new notice (or the close) from the widget is accepted.
           onOrder(String(orderId)).then((ok) => {
             if (!ok) sent.current = false;
           });
@@ -689,14 +689,14 @@ function StatusScreen({ withdrawal: w, now, onClose, onRetry }: { withdrawal: Wi
       </details>
     ) : undefined;
 
-  // Qué pantalla toca y sus textos: src/lib/ui/mx.ts (probado).
+  // Which screen applies and its texts: src/lib/ui/mx.ts (tested).
   const pattern = mxPattern(w.status, now - w.updatedAt, w.notice);
 
   if (pattern === 'cancelled') {
     const [title, why] = mxCancelCopy(w.status, w.cancelReason, w.failureReason);
     return (
       <SheetFrame title="Withdraw to Mexico" onClose={onClose} mobileTitle="none">
-        {/* Antes de la firma no sale plata de la wallet: cancelado nunca movió dinero. */}
+        {/* Before signing no money leaves the wallet: canceled never moved money. */}
         <NoticeScreen kind="cancelled" title={title} body={why} moneyMoved={false} actions={retryActions} />
       </SheetFrame>
     );
@@ -739,7 +739,7 @@ function StatusScreen({ withdrawal: w, now, onClose, onRetry }: { withdrawal: Wi
             label: 'You received',
             amount: num2(f?.receiveMxn),
             unit: 'MXN',
-            // Transak no confirmó el pago y la app lo dio por enviado: se dice, sin hablar de testnet.
+            // Transak didn't confirm the payment and the app considered it sent: this is said, without mentioning testnet.
             pill: w.testnetAssumed ? 'Not confirmed by Transak' : undefined,
             rows: [
               { label: 'Withdrawn', value: `$${usd(w.amountUsdc)}` },
@@ -763,7 +763,7 @@ function StatusScreen({ withdrawal: w, now, onClose, onRetry }: { withdrawal: Wi
     );
   }
 
-  // En curso (sending, processing, on_hold)
+  // In progress (sending, processing, on_hold)
   const status = w.status === 'sending' || w.status === 'processing' || w.status === 'on_hold' ? w.status : 'processing';
   const steps = mxSteps(status);
   if (pattern === 'delayed') {
@@ -797,7 +797,7 @@ function StatusScreen({ withdrawal: w, now, onClose, onRetry }: { withdrawal: Wi
 
 function Line({ label, value, positive, strong, mono }: { label: string; value: string; positive?: boolean; strong?: boolean; mono?: boolean }) {
   return (
-    // El total ("You receive about") va separado por una línea punteada y más grande, como en el lienzo.
+    // The total ("You receive about") is separated by a dotted line and larger, as on the canvas.
     <div className={`flex items-center justify-between gap-4 ${strong ? 'mt-0.5 border-t border-dashed border-line-strong pb-[13px] pt-[15px]' : 'py-[13px]'}`}>
       <dt className={`text-copy ${strong ? 'font-bold text-ink' : 'text-muted'}`}>{label}</dt>
       <dd className={`text-right tabular-nums ${strong ? 'text-title font-bold tracking-[-0.02em] text-ink' : 'text-copy font-semibold'} ${positive ? 'text-positive' : 'text-ink'} ${mono ? 'font-mono' : ''}`}>

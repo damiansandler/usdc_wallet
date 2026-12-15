@@ -4,8 +4,8 @@ import { useCallback, useState } from 'react';
 import { usePrivy } from '@privy-io/react-auth';
 
 /**
- * Descarga el comprobante PDF de una operación (rutas `/api/…/receipt`, con la sesión del usuario).
- * Lo usan los comprobantes de cada flujo y el detalle de la Actividad.
+ * Downloads an operation's PDF receipt (`/api/…/receipt` routes, with the user's session).
+ * Used by each flow's receipts and the Activity detail.
  */
 export function useReceiptDownload() {
   const { getAccessToken } = usePrivy();

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { addNotice } from '@/lib/ui/add';
 
-// Spec 006, regla 7: los avisos técnicos del servidor se dicen en palabras simples y sin prometer de más.
+// Spec 006, rule 7: the server's technical notices are put in plain words and without over-promising.
 describe('add money: server notices in plain words', () => {
   it('a mismatch does not promise progress', () => {
     const n = addNotice('We are checking this purchase. Your funds are safe.', true);

@@ -157,7 +157,8 @@ Pending; don't treat them as met and don't flag them as new failures of another 
   bottom-sheet look, the faint gray never as small text, 44 px touch targets. Flows open in
   `SheetFrame` and end on the standard success screen (`DoneScreen`); every state uses one of four patterns (waiting,
   delayed, failed, cancelled) and a failure says whether money moved only when it is certain.
-- Documentation in English. Code comments in Spanish, explaining the why, not the what.
+- Documentation and code comments in English; comments explain the why, not the what. (Migrations 001–008 keep
+  their original Spanish comments: an applied migration is never edited.)
 - If a document and the code disagree, the code wins: fix the document.
 - Git: work on a `build/<name>` branch; don't merge into `main` unless asked. Conventional
   Commits (`feat:`, `fix:`, `docs:`…), one per logical step, with the test and its code together.

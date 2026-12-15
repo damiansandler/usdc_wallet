@@ -3,7 +3,7 @@ import { withdrawalDeps } from '@/server/withdrawals/deps';
 import { submitDeposit } from '@/server/withdrawals/flow';
 import { handleError, requireWithdrawalUser, toPublic } from '@/server/withdrawals/http';
 
-/** Recibe la firma EIP-3009 del usuario y envía el depósito. Body: { signature } */
+/** Receives the user's EIP-3009 signature and sends the deposit. Body: { signature } */
 export async function POST(request: Request, ctx: RouteContext<'/api/withdrawals/[id]/deposit'>) {
   try {
     const user = await requireWithdrawalUser(request);

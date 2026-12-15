@@ -2,7 +2,7 @@ import { renderReceiptPdf, formatDate } from '@/server/receipt-pdf';
 import { fmtUsd, fmtUsdc } from './flow';
 import type { Purchase } from './store';
 
-/** Recibo PDF de una compra depositada (Add funds). */
+/** PDF receipt for a deposited purchase (Add funds). */
 export function buildPurchaseReceiptPdf(p: Purchase, opts: { now?: Date } = {}): Promise<Uint8Array> {
   const amount = `${fmtUsdc(p.amount)} USDC`;
   return renderReceiptPdf({

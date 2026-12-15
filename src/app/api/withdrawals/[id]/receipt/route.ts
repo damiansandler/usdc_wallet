@@ -4,7 +4,7 @@ import { getUserWithdrawal, WithdrawalError } from '@/server/withdrawals/flow';
 import { handleError, requireWithdrawalUser } from '@/server/withdrawals/http';
 import { buildReceiptPdf } from '@/server/withdrawals/receipt';
 
-/** Comprobante PDF de un retiro completado (solo su dueño). */
+/** PDF receipt for a completed withdrawal (owner only). */
 export async function GET(request: Request, ctx: RouteContext<'/api/withdrawals/[id]/receipt'>) {
   try {
     const user = await requireWithdrawalUser(request);

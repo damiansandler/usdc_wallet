@@ -21,8 +21,8 @@ export function payoutInput(overrides: Partial<CreatePayoutInput> & { keyValue?:
 }
 
 /**
- * Otra base en el mismo servidor de los tests. Sale de la URL configurada (`TEST_DATABASE_URL`, ver
- * setup.ts) y no de una fija: en CI el servidor pide contraseña y puede estar en otro puerto.
+ * Another database on the same server as the tests. It is derived from the configured URL (`TEST_DATABASE_URL`, see
+ * setup.ts) rather than a fixed one: in CI the server asks for a password and may be on another port.
  */
 export function testDbUrl(database: string) {
   const url = new URL(process.env.DATABASE_URL!);
@@ -30,7 +30,7 @@ export function testDbUrl(database: string) {
   return url.toString();
 }
 
-/** Ese mismo servidor para las herramientas de Postgres que se conectan sin URL (`createdb`, `pg_restore`…). */
+/** That same server for Postgres tools that connect without a URL (`createdb`, `pg_restore`…). */
 export function testDbEnv(): Record<string, string> {
   const { hostname, port, username, password } = new URL(process.env.DATABASE_URL!);
   return {
@@ -40,7 +40,7 @@ export function testDbEnv(): Record<string, string> {
   };
 }
 
-/** Consulta hasta que `check` devuelva true o se agote el tiempo. */
+/** Polls until `check` returns true or time runs out. */
 export async function waitFor<T>(fn: () => Promise<T>, check: (v: T) => boolean, timeoutMs = 30_000, everyMs = 50) {
   const start = Date.now();
   for (;;) {
@@ -51,13 +51,13 @@ export async function waitFor<T>(fn: () => Promise<T>, check: (v: T) => boolean,
   }
 }
 
-/** Fecha controlable para los tests del simulador. */
+/** Controllable date for the simulator tests. */
 export function fakeClock(start = Date.parse('2026-01-01T00:00:00Z')) {
   let t = start;
   return { now: () => t, advance: (ms: number) => (t += ms) };
 }
 
-/** Un envío a Colombia terminado, para las rutas que lo muestran. */
+/** A finished send to Colombia, for the routes that show it. */
 export function breBWithdrawal(userId: string): Withdrawal {
   const createdAt = Date.now() + 1000;
   return {
@@ -75,11 +75,11 @@ export function breBWithdrawal(userId: string): Withdrawal {
       feeTotalUsdc: '0.05', estimatedCop: '19552.5', minAmountUsdc: '0.01', expiresAt: null,
     },
     status: 'completed',
-    providerPayoutId: `p-${randomUUID()}`, // único: la base no admite dos retiros con el mismo payout
+    providerPayoutId: `p-${randomUUID()}`, // unique: the database does not allow two cash-outs with the same payout
     idempotencyKey: randomUUID(),
     depositAddress: '0x64Aa32E78CaAa86B6154dB5895C6465c38CFeDD5',
     authorization: null,
-    depositTxHash: `0x${randomUUID().replace(/-/g, '')}${randomUUID().replace(/-/g, '')}`, // único, como en la red real
+    depositTxHash: `0x${randomUUID().replace(/-/g, '')}${randomUUID().replace(/-/g, '')}`, // unique, as on the real network
     depositSubmittedAt: createdAt,
     depositCredited: true,
     providerBalanceBefore: null,

@@ -2,7 +2,7 @@ import 'server-only';
 import { query } from '@/server/db';
 import type { SimStore } from './store';
 
-/** Persiste el estado del simulador en Postgres (tabla sim_mural_kv). */
+/** Persists the simulator state in Postgres (sim_mural_kv table). */
 export class PostgresSimStore implements SimStore {
   async get(key: string) {
     const [row] = await query<{ value: string }>(`SELECT value FROM sim_mural_kv WHERE key = $1`, [key]);

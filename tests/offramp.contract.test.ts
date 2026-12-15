@@ -1,11 +1,11 @@
 /**
- * Contract tests: describen el comportamiento que la app espera de CUALQUIER OffRampProvider.
- * Corren contra el simulador por defecto; con OFFRAMP_PROVIDER=mural corren contra Mural real.
+ * Contract tests: describe the behavior the app expects from ANY OffRampProvider.
+ * They run against the simulator by default; with OFFRAMP_PROVIDER=mural they run against the real Mural.
  *
  *   npm test                                   → simulador
  *   OFFRAMP_PROVIDER=mural OFFRAMP_TEST_BREB_KEY=@... npm test -- contract   → sandbox real
  *
- * No usan llaves mágicas ni nada específico del simulador.
+ * They use no magic keys or anything specific to the simulator.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
 import { createOffRampProvider } from '@/server/offramp/factory';
@@ -45,7 +45,7 @@ describe(`OffRampProvider contract (${providerName})`, () => {
     for (const rail of ['bre-b', 'ach'] as const) {
       const q = await provider.getQuote({ amountUsdc: '10', rail });
       expect(q.rail).toBe(rail);
-      if (!q.ok) continue; // un error de cotización es un resultado válido que la UI debe manejar
+      if (!q.ok) continue; // a quote error is a valid result the UI must handle
       for (const v of [q.exchangeRate, q.exchangeFeePercent, q.transactionFeeUsdc, q.feeTotalUsdc, q.estimatedCop]) {
         expect(v).toMatch(DECIMAL);
       }

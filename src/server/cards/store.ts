@@ -3,7 +3,7 @@ import type { PoolClient } from 'pg';
 import { query } from '@/server/db';
 import type { TransferAuthorization } from '@/server/withdrawals/deposit';
 
-/** Acceso a las tablas de la tarjeta (`db/migrations/007_cards.sql`). */
+/** Access to the card tables (`db/migrations/007_cards.sql`). */
 
 export type CardAccount = {
   userId: string;
@@ -67,7 +67,7 @@ export async function getAccount(userId: string): Promise<CardAccount | null> {
   return row ? toAccount(row) : null;
 }
 
-/** Guarda una sesión nueva. Si ya había fila (re-login), conserva la tarjeta y demás datos. */
+/** Saves a new session. If a row already existed (re-login), it keeps the card and other data. */
 export async function saveSession(params: {
   userId: string;
   wallet: string;
@@ -135,12 +135,12 @@ export async function updateAccount(userId: string, patch: AccountPatch, now: nu
   return toAccount(row);
 }
 
-/** Borra la sesión guardada (refresh token vencido o revocado): el usuario vuelve a firmar el login. */
+/** Deletes the stored session (refresh token expired or revoked): the user signs the login again. */
 export async function forgetSession(userId: string, now: number) {
   await query(`UPDATE card_accounts SET access_token_sealed = '', refresh_token_sealed = '', access_expires_at = to_timestamp(0), updated_at = $2 WHERE user_id = $1`, [userId, new Date(now)]);
 }
 
-// ============================================================================ pagos de prueba
+// ============================================================================ test payments
 
 export type CardPaymentStatus = 'created' | 'signed' | 'declined' | 'approved' | 'collecting' | 'collected' | 'not_collected' | 'expired';
 export type RefundStatus = 'refund_requested' | 'refunding' | 'refunded';
@@ -231,7 +231,7 @@ export async function listPayments(userId: string, limit = 50): Promise<CardPaym
   return (await query<PaymentRow>(`SELECT * FROM card_payments WHERE user_id = $1 ORDER BY created_at DESC LIMIT $2`, [userId, limit])).map(toPayment);
 }
 
-/** Pagos que todavía pueden cambiar (de un usuario): en curso o con devolución en camino. */
+/** Payments that can still change (for one user): in progress or with a refund on the way. */
 export async function openPayments(userId: string): Promise<CardPayment[]> {
   return (
     await query<PaymentRow>(
@@ -264,8 +264,8 @@ const PAYMENT_COLUMNS: Record<keyof PaymentPatch, string> = {
 };
 
 /**
- * Cambio condicional: solo se aplica si el pago sigue en `from` (estado del pago o de la devolución).
- * Devuelve null si otro proceso lo cambió antes: así un paso nunca se ejecuta dos veces.
+ * Conditional change: applied only if the payment is still in `from` (payment or refund state).
+ * Returns null if another process changed it first: this way a step never runs twice.
  */
 export async function transitionPayment(
   id: string,
@@ -298,8 +298,8 @@ export async function transitionPayment(
 }
 
 /**
- * Pagos sin firmar que dejan de ocupar el lugar de "pago en curso": los vencidos y, al empezar otro
- * pago, también los que el usuario abandonó (canceló la firma o cambió el monto). Nunca movieron nada.
+ * Unsigned payments that stop holding the "payment in progress" slot: expired ones and, when another
+ * payment starts, also those the user abandoned (canceled the signature or changed the amount). They never moved anything.
  */
 export async function expireStaleCreated(db: Pick<PoolClient, 'query'>, userId: string, now: number, opts: { all?: boolean } = {}) {
   await db.query(
@@ -308,7 +308,7 @@ export async function expireStaleCreated(db: Pick<PoolClient, 'query'>, userId: 
   );
 }
 
-/** Pagos de prueba de varios usuarios para "Last transactions" (cobrados, en camino o devueltos). */
+/** Test payments of several users for "Last transactions" (collected, on the way or refunded). */
 export async function paymentsForActivity(userId: string, limit: number): Promise<CardPayment[]> {
   return (
     await query<PaymentRow>(

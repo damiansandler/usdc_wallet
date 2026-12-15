@@ -3,7 +3,7 @@ import { transferDeps } from '@/server/transfers/deps';
 import { submitTransfer } from '@/server/transfers/flow';
 import { handleError, jsonBody, requireTransferUser, toPublic } from '@/server/transfers/http';
 
-/** Recibe la firma EIP-3009 del usuario; la tesorería transmite el envío pagando el gas. Body: { signature } */
+/** Receives the user's EIP-3009 signature; the treasury broadcasts the transfer and pays the gas. Body: { signature } */
 export async function POST(request: Request, ctx: RouteContext<'/api/transfers/[id]/submit'>) {
   try {
     const user = await requireTransferUser(request);

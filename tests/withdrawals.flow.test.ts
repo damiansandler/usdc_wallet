@@ -1,6 +1,6 @@
 /**
- * Flujo de retiro de punta a punta con el simulador de Mural, una base SQLite en memoria
- * y una "red" falsa. Las firmas EIP-3009 son reales (claves locales de viem).
+ * End-to-end cash-out flow with the Mural simulator, an in-memory SQLite database
+ * and a fake "network". EIP-3009 signatures are real (viem local keys).
  */
 import { randomUUID } from 'node:crypto';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -80,7 +80,7 @@ describe('EIP-3009 authorization', () => {
     const auth = withdrawal.authorization!;
     expect(await isValidAuthorizationSignature(auth, await sign(auth))).toBe(true);
     expect(await isValidAuthorizationSignature(auth, await sign(auth, generatePrivateKey()))).toBe(false);
-    expect(await isValidAuthorizationSignature({ ...auth, value: '1' }, await sign(auth))).toBe(false); // monto alterado
+    expect(await isValidAuthorizationSignature({ ...auth, value: '1' }, await sign(auth))).toBe(false); // amount tampered with
   });
 
   it('authorizes exactly the amount to the provider deposit address from the user wallet', async () => {
@@ -118,10 +118,10 @@ describe('withdrawal flow', () => {
     expect(withdrawal.holderName).toBe('Simulated Holder');
 
     const afterDeposit = await submitDeposit(user, withdrawal.id, await sign(withdrawal.authorization!), deps);
-    // Depósito confirmado al instante en la red falsa → se ejecuta el payout en la misma llamada.
+    // Deposit confirmed instantly on the fake network → the payout runs in the same call.
     expect(afterDeposit.status).toBe('executed_pending');
     expect(afterDeposit.depositTxHash).toMatch(/^0x/);
-    // Cuenta del proveedor: 100 iniciales + 10 depositados − 10 del payout.
+    // Provider account: 100 initial + 10 deposited − 10 for the payout.
     expect((await provider.getAccount()).balanceUsdc).toBe('100');
 
     clock.advance(DELAY);
@@ -174,7 +174,7 @@ describe('withdrawal flow', () => {
     await submitDeposit(user, withdrawal.id, await sign(withdrawal.authorization!), deps);
     chain.txState = 'confirmed';
     await Promise.all([advanceWithdrawal(withdrawal.id, deps), advanceWithdrawal(withdrawal.id, deps), advanceWithdrawal(withdrawal.id, deps)]);
-    expect((await provider.getAccount()).balanceUsdc).toBe('100'); // depósito acreditado y debitado una sola vez
+    expect((await provider.getAccount()).balanceUsdc).toBe('100'); // deposit credited and debited only once
   });
 });
 

@@ -2,7 +2,7 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-// Reglas visuales del rediseño (spec 006, ADR 0014) que se pueden verificar leyendo el código.
+// Visual rules of the redesign (spec 006, ADR 0014) that can be verified by reading the code.
 const ROOT = path.resolve(import.meta.dirname, '..');
 const SRC = path.join(ROOT, 'src');
 
@@ -14,21 +14,21 @@ function filesIn(dir: string, ext: RegExp): string[] {
 const tsxFiles = (dir: string) => filesIn(dir, /\.tsx$/);
 
 /**
- * Pantallas del usuario: todo el front menos el panel de admin (queda fuera del rediseño),
- * más los .ts del cliente que arman textos visibles (src/components, src/lib).
+ * User screens: the whole front end except the admin panel (outside the redesign),
+ * plus the client .ts files that build visible text (src/components, src/lib).
  */
 const userUi = [...tsxFiles(SRC), ...filesIn(path.join(SRC, 'components'), /\.ts$/), ...filesIn(path.join(SRC, 'lib'), /\.ts$/)].filter(
   (f) => !/admin/.test(path.relative(SRC, f)),
 );
 
-/** Quita comentarios: las reglas hablan de lo que ve el usuario, no de las notas del código. */
+/** Strips comments: the rules are about what the user sees, not the code's notes. */
 function withoutComments(source: string) {
-  // Se conservan los saltos de línea de los comentarios para que los números de línea sigan siendo los reales.
+  // Comment line breaks are kept so line numbers stay the real ones.
   const blank = (m: string) => m.replace(/[^\n]/g, '');
   return source.replace(/\{\/\*[\s\S]*?\*\/\}/g, blank).replace(/\/\*[\s\S]*?\*\//g, blank).replace(/(^|[^:'"`])\/\/.*$/gm, '$1');
 }
 
-/** Campos de tipo como `sandbox: boolean;`: código, no texto en pantalla. */
+/** Type fields like `sandbox: boolean;`: code, not on-screen text. */
 const typeFields = /\b(sandbox|testnet)\??:\s*(boolean|string|number)\b/g;
 
 function offenders(pattern: RegExp) {
@@ -44,8 +44,8 @@ function offenders(pattern: RegExp) {
 
 describe('UI redesign rules', () => {
   it('shows no sandbox or testnet notices to the user', () => {
-    // Solo palabras sueltas de texto: no cuentan nombres de código (`sent_sandbox`, `testnetAssumed`,
-    // `w.sandbox`) ni la URL del explorador (amoy.polygonscan.com). Los campos de tipo se quitan antes.
+    // Only loose words of text: code names (`sent_sandbox`, `testnetAssumed`,
+    // `w.sandbox`) and the explorer URL (amoy.polygonscan.com) do not count. Type fields are removed first.
     const notice = /(?<![.\w/-])(testnet|sandbox|test card\w*|test money|test mode|fake money|no real (money|pesos|value)|polygon amoy)(?!\w)/i;
     expect(offenders(notice)).toEqual([]);
   });
@@ -60,7 +60,7 @@ describe('UI redesign rules', () => {
       withoutComments(readFileSync(path.join(SRC, rel), 'utf8'))
         .split('\n')
         .map((line, i) => ({ line, at: `src/${rel}:${i + 1}` }))
-        // Solo el texto entre comillas: los nombres de código (ASSUMED_PAID_TESTNET, w.sandbox) no se imprimen.
+        // Only the text between quotes: code names (ASSUMED_PAID_TESTNET, w.sandbox) are never printed.
         .filter(({ line }) => (line.match(/(['"`])(?:(?!\1).)*\1/g) ?? []).some((str) => words.test(str)))
         .map(({ at }) => at),
     );
@@ -73,9 +73,9 @@ describe('UI redesign rules', () => {
   });
 
   it('has no bottom-sheet look on content areas', () => {
-    // Solo las esquinas de arriba redondeadas (físicas o lógicas, en clase o en style).
+    // Only the top corners rounded (physical or logical, in a class or in style).
     expect(offenders(/\brounded-(t|tl|tr|ss|se|s)-(?!none\b)|borderTop(Left|Right)?Radius|borderStart(Start|End)Radius|borderRadius:\s*['"`][^'"`]*\s0(px)?\s+0(px)?['"`]/)).toEqual([]);
-    // La "manija" para arrastrar: una barrita (alto ≤ 6 px, ancho 32–64 px) redondeada, en cualquier orden.
+    // The drag "handle": a small bar (height ≤ 6 px, width 32–64 px) rounded, in any order.
     const handle = (cls: string) => {
       const t = cls.split(/\s+/);
       const short = t.some((c) => /^h-(1|1\.5|\[[3-6]px\])$/.test(c));

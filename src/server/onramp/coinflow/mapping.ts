@@ -1,12 +1,12 @@
 /**
- * Traducción entre los formatos de Coinflow y los tipos propios de la app.
- * Los nombres y estados de Coinflow solo viven en `src/server/onramp/coinflow/`.
+ * Translation between Coinflow's formats and the app's own types.
+ * Coinflow names and statuses only live in `src/server/onramp/coinflow/`.
  */
 
-/** Etapa de una compra según lo que informa Coinflow (sin mirar la red). */
+/** Purchase stage according to what Coinflow reports (without looking at the chain). */
 export type PaymentStage = 'processing' | 'in_review' | 'paid' | 'failed' | 'refunded' | 'charged_back' | 'unknown';
 
-/** Los 4 mensajes de error que ve el usuario (specs/001-add-funds/spec.md, Errores). */
+/** The 4 error messages the user sees (specs/001-add-funds/spec.md, Errors). */
 export type ErrorCategory = 'incorrect_card_details' | 'insufficient_funds' | 'contact_bank' | 'card_declined';
 
 export const ERROR_MESSAGES: Record<ErrorCategory, string> = {
@@ -16,7 +16,7 @@ export const ERROR_MESSAGES: Record<ErrorCategory, string> = {
   card_declined: 'Your card was declined. Try a different card or contact your bank.',
 };
 
-/** `cardInfo.status` del pago (según la referencia de la API de Coinflow). */
+/** The payment's `cardInfo.status` (per Coinflow's API reference). */
 export function stageFromPaymentStatus(status: string | null | undefined): PaymentStage {
   switch (status) {
     case 'SETTLED':
@@ -39,7 +39,7 @@ export function stageFromPaymentStatus(status: string | null | undefined): Payme
   }
 }
 
-/** Tipo de evento del webhook (versión 3). `unknown` = el evento no cambia el estado. */
+/** Webhook event type (version 3). `unknown` = the event does not change the status. */
 export function stageFromWebhook(eventType: string): PaymentStage {
   switch (eventType) {
     case 'Settled':
@@ -62,8 +62,8 @@ export function stageFromWebhook(eventType: string): PaymentStage {
   }
 }
 
-// Códigos de rechazo del emisor (ISO 8583) y de Coinflow. Los de "contactá a tu banco" son los que
-// exigen que el titular autorice la compra con su banco (común en compras de cripto).
+// Decline codes from the issuer (ISO 8583) and from Coinflow. The "contact your bank" ones are those that
+// require the cardholder to authorize the purchase with their bank (common for crypto purchases).
 const CONTACT_BANK = new Set(['9', '09', '63', '78', '83', '93', '103', '998']);
 const INSUFFICIENT = new Set(['51', '61', '65']);
 const INCORRECT = new Set(['14', '54', '82', 'N7']);
@@ -80,7 +80,7 @@ export function errorCategory(code: string | null | undefined, description: stri
 
 export type WebhookEvent = {
   eventType: string;
-  /** Id del pago original (en `Refund`, `data.id` es el del reembolso). */
+  /** Original payment id (in `Refund`, `data.id` is the refund's). */
   paymentId: string;
   signature: string | null;
   purchaseId: string | null;
@@ -115,10 +115,10 @@ export type CoinflowPayment = {
   paymentId: string;
   /** `cardInfo.status` (AUTHORIZED, SETTLED, FAILED…). */
   status: string | null;
-  /** Hash de la liquidación on-chain. */
+  /** Hash of the on-chain settlement. */
   signature: string | null;
   subtotalCents: number | null;
-  /** Id de nuestra compra: viaja en `webhookInfo.purchaseId` y como `idempotencyKey`. */
+  /** Our purchase id: travels in `webhookInfo.purchaseId` and as `idempotencyKey`. */
   purchaseId: string | null;
 };
 

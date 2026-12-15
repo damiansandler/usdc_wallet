@@ -2,7 +2,7 @@ import { getUserMxWithdrawal } from '@/server/mx-withdrawals/flow';
 import { mxWithdrawalDeps } from '@/server/mx-withdrawals/deps';
 import { handleError, requireMxUser, toPublic } from '@/server/mx-withdrawals/http';
 
-/** Estado de un retiro del usuario (se actualiza contra la red y Transak). */
+/** State of one of the user's withdrawals (refreshed against the chain and Transak). */
 export async function GET(request: Request, ctx: RouteContext<'/api/mx-withdrawals/[id]'>) {
   try {
     const user = await requireMxUser(request);

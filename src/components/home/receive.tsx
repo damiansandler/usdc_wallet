@@ -14,8 +14,8 @@ import { CheckIcon, CopyIcon, DropIcon, ExternalIcon, ShareIcon, ShieldIcon, Spi
 const EXPLORER = 'https://amoy.polygonscan.com';
 
 /**
- * Receive (y "Manage wallet" del menú): QR de la dirección, Copy / Share, la nota de red Polygon
- * (se mantiene: evita que manden USDC por otra red y lo pierdan) y la fila para pedir USDC de prueba.
+ * Receive (and the menu's "Manage wallet"): address QR, Copy / Share, the Polygon network note
+ * (kept: it prevents sending USDC over another network and losing it) and the row to request test USDC.
  */
 export function ReceiveSheet({
   address,
@@ -32,13 +32,13 @@ export function ReceiveSheet({
 }) {
   const [qr, setQr] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
-  // Share solo existe en algunos navegadores (sobre todo en el celular). La pantalla se abre con un clic,
-  // nunca se dibuja en el servidor, así que se puede leer `navigator` al crearla.
+  // Share exists only in some browsers (mostly mobile). The screen opens on a click,
+  // never rendered on the server, so `navigator` can be read when it is created.
   const [canShare] = useState(() => typeof navigator !== 'undefined' && typeof navigator.share === 'function');
 
   useEffect(() => {
     let cancelled = false;
-    // Corrección de errores alta: la marca tapa el centro del QR y igual se lee.
+    // High error correction: the logo covers the center of the QR and it still scans.
     QRCode.toDataURL(address, { margin: 0, width: 440, errorCorrectionLevel: 'H', color: { dark: '#0C1220', light: '#FFFFFF' } })
       .then((url) => !cancelled && setQr(url))
       .catch(() => !cancelled && setQr(null));
@@ -48,13 +48,13 @@ export function ReceiveSheet({
   }, [address]);
 
   return (
-    // Como el lienzo: fondo gris claro, el QR, la dirección y los botones en una tarjeta blanca.
+    // As on the canvas: light gray background, the QR, the address and the buttons in a white card.
     <SheetFrame title="Receive" subtitle="USDC on Polygon" onBack={onClose} aside={<span className="w-11" />} onClose={onClose} surface>
       <div className="flex flex-col items-center">
         <section className="flex w-full max-w-md flex-col items-center rounded-[28px] bg-white px-[22px] pb-[22px] pt-[26px] shadow-[0_20px_40px_-28px_rgba(12,18,32,0.35)] lg:border lg:border-line">
           <div className="relative h-[200px] w-[200px]">
             {qr ? (
-              // eslint-disable-next-line @next/next/no-img-element -- data URL generada en el navegador
+              // eslint-disable-next-line @next/next/no-img-element -- data URL generated in the browser
               <img src={qr} alt="QR code of your wallet address" width={200} height={200} className="h-[200px] w-[200px]" />
             ) : (
               <span className="flex h-full w-full items-center justify-center text-muted" aria-busy>
@@ -98,7 +98,7 @@ export function ReceiveSheet({
 
         <p className="mx-6 mt-4 max-w-sm text-center text-meta leading-[1.45] text-muted">Only send USDC on the Polygon network. Other coins or networks can&apos;t be recovered.</p>
 
-        {/* Regla 7 del spec: lo técnico (el explorador de la red) va dentro de "Technical details". */}
+        {/* Spec rule 7: technical stuff (the network explorer) goes inside "Technical details". */}
         <details className="mt-3 w-full max-w-sm text-center">
           <summary className="inline-flex min-h-11 cursor-pointer list-none items-center px-2 text-sm font-semibold text-muted hover:text-ink">Technical details</summary>
           <a
@@ -146,7 +146,7 @@ function timeFrom(ts: number) {
   return `in ${Math.round(mins / 60)} h`;
 }
 
-/** Segundos transcurridos desde `since` (se actualiza cada segundo). */
+/** Seconds elapsed since `since` (updated every second). */
 function useElapsed(since: number | null) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -157,7 +157,7 @@ function useElapsed(since: number | null) {
   return since === null ? 0 : Math.max(0, Math.floor((now - since) / 1000));
 }
 
-/** Pedir USDC gratis para probar la app (límite diario del servidor). */
+/** Request free USDC to try the app (server daily limit). */
 export function FaucetRow({
   status,
   error,
@@ -194,7 +194,7 @@ export function FaucetRow({
       return;
     }
 
-    // Desde acá la transacción ya tiene hash: nunca se muestra como "failed" por una demora.
+    // From here on the transaction has a hash: it is never shown as "failed" because of a delay.
     setPhase({ kind: 'confirming', hash: res.txHash, amount: res.amount, since: Date.now() });
     try {
       const receipt = await waitForTx(res.txHash);
@@ -239,7 +239,7 @@ export function FaucetRow({
           {phase.kind === 'done' ? <CheckIcon className="w-5 h-5" strokeWidth={2.4} /> : <DropIcon className="w-5 h-5" />}
         </span>
         <div className="min-w-0 flex-1">
-          {/* Texto del lienzo aprobado por el PM ("Get test USDC"); no es un aviso de sandbox. */}
+          {/* Text from the canvas approved by the PM ("Get test USDC"); it is not a sandbox notice. */}
           <p className="text-copy font-semibold text-ink">Get test USDC</p>
           <p aria-live="polite" className={`text-meta leading-snug ${progress ? progress.tone : error || message ? 'text-danger' : 'text-muted'}`}>
             {progress?.text ?? message ?? hint}

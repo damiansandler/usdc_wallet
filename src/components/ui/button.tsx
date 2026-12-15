@@ -5,7 +5,7 @@ type Variant = 'primary' | 'secondary' | 'outline' | 'ghost' | 'onHero' | 'onHer
 const VARIANTS: Record<Variant, string> = {
   primary: 'bg-hero text-white hover:bg-hero-deep disabled:bg-line-strong disabled:text-muted',
   secondary: 'bg-surface text-ink hover:bg-line disabled:text-muted',
-  // Con borde, como las acciones de la tarjeta (referencia ether.fi).
+  // Bordered, like the card actions (ether.fi reference).
   outline: 'border border-line-strong bg-white text-ink hover:bg-surface disabled:text-muted disabled:hover:bg-white',
   ghost: 'bg-transparent text-ink hover:bg-surface disabled:text-muted',
   onHero: 'bg-white text-hero font-bold hover:bg-white/90 disabled:opacity-60',
@@ -13,7 +13,7 @@ const VARIANTS: Record<Variant, string> = {
   danger: 'bg-surface text-danger hover:bg-danger-tint disabled:text-muted',
 };
 
-/** Botón de la dirección B: píldora de 56 px (48 px en `md`, 44 px en `sm`: el mínimo táctil), con estado de espera. */
+/** Direction B button: 56 px pill (48 px at `md`, 44 px at `sm`: the minimum touch size), with a waiting state. */
 export function Button({
   variant = 'primary',
   size = 'lg',
@@ -37,7 +37,7 @@ export function Button({
   );
 }
 
-/** Botón redondo solo con ícono (volver, cerrar, actualizar). Siempre con aria-label; 44 px como mínimo táctil. */
+/** Round icon-only button (back, close, refresh). Always with aria-label; 44 px minimum touch size. */
 export function IconButton({
   label,
   tone = 'light',
@@ -65,7 +65,7 @@ export function IconButton({
   );
 }
 
-/** Píldora chica de estado o dato ("1.27% APR", "NEW", "Soon"). */
+/** Small pill for a status or a piece of data ("1.27% APR", "NEW", "Soon"). */
 export function Pill({ tone = 'tint', className = '', children }: { tone?: 'tint' | 'positive' | 'amber' | 'muted' | 'onHero'; className?: string; children: React.ReactNode }) {
   const tones = {
     tint: 'bg-tint text-hero',

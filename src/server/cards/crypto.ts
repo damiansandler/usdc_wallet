@@ -3,8 +3,8 @@ import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
 import { config } from '@/server/config';
 
 /**
- * Los tokens de sesión de Immersve son credenciales del usuario: se guardan cifrados (AES-256-GCM)
- * para que una copia de la base sola no alcance para operar su tarjeta.
+ * Immersve session tokens are user credentials: they are stored encrypted (AES-256-GCM)
+ * so a copy of the database alone is not enough to operate someone's card.
  * Formato: base64(iv[12] | tag[16] | texto cifrado).
  */
 export function sealToken(plain: string): string {

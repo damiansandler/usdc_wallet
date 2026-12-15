@@ -34,7 +34,7 @@ export async function GET(request: Request) {
         address,
         balances,
         balanceError,
-        // ¿La tesorería configurada es la wallet de Privy de este admin?
+        // Is the configured treasury this admin's Privy wallet?
         adminWallet: admin.walletAddress,
         isAdminWallet: !!admin.walletAddress && admin.walletAddress.toLowerCase() === address.toLowerCase(),
       },
@@ -49,7 +49,7 @@ export async function GET(request: Request) {
   }
 }
 
-/** Pausar / reanudar el faucet. Body: { paused: boolean } */
+/** Pause / resume the faucet. Body: { paused: boolean } */
 export async function PATCH(request: Request) {
   try {
     await requireAdmin(request);
@@ -64,20 +64,20 @@ export async function PATCH(request: Request) {
   }
 }
 
-/** Límites de envío de USDC vigentes (solo lectura: se cambian con variables de entorno). */
+/** Current USDC transfer limits (read-only: changed via environment variables). */
 function transferLimitsView(): { minUsdc: string; maxPerDayUsdc: string } | { error: string } {
   try {
     const { min, maxPerDay } = config.transfers();
     return { minUsdc: fmt(min), maxPerDayUsdc: fmt(maxPerDay) };
   } catch (e) {
-    // Una variable mal escrita no tiene que tirar abajo la vista de tesorería: se muestra el error.
+    // A mistyped variable must not take down the treasury view: the error is shown instead.
     return { error: e instanceof Error ? e.message : 'Invalid transfer limits' };
   }
 }
 
 /**
- * TRNSK de la tesorería (puente de testnet, ADR 0011): saldo y cuántos retiros mínimos a México cubre.
- * null si el puente está apagado.
+ * TRNSK in the treasury (testnet bridge, ADR 0011): balance and how many minimum Mexico withdrawals it covers.
+ * null if the bridge is off.
  */
 async function testTokenView(): Promise<{ balance: string; minWithdrawalUsdc: string; withdrawalsLeft: number; low: boolean } | { error: string } | null> {
   let on: boolean;

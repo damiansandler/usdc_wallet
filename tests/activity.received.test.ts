@@ -1,4 +1,4 @@
-/** Pesos recibidos y tasa en la actividad de los retiros (critique 2026-11-24: el detalle los perdía). */
+/** Pesos received and rate in the activity of cash-outs (critique 2026-11-24: the detail used to lose them). */
 import { describe, expect, it } from 'vitest';
 import { mxReceived, wdReceived } from '@/server/activity';
 

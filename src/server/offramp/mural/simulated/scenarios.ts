@@ -1,24 +1,24 @@
 /**
- * Llaves Bre-B "mágicas" para forzar resultados en el simulador.
- * Solo existen acá: con Mural real son llaves inexistentes.
+ * "Magic" Bre-B keys to force outcomes in the simulator.
+ * They only exist here: with real Mural they are nonexistent keys.
  */
 export const MAGIC_KEYS = {
-  /** validateRecipientKey devuelve `valid: false`. */
+  /** validateRecipientKey returns `valid: false`. */
   invalid: '@sim-invalid',
-  /** El payout fiat termina en `failed` (estado deprecado por Mural, pero todavía documentado). */
+  /** The fiat payout ends in `failed` (status deprecated by Mural, but still documented). */
   fail: '@sim-fail',
-  /** El payout fiat pasa a `refundInProgress` y luego `refunded`; los USDC vuelven a la cuenta. */
+  /** The fiat payout moves to `refundInProgress` and then `refunded`; the USDC returns to the account. */
   refund: '@sim-refund',
-  /** El payout fiat queda `on-hold`. */
+  /** The fiat payout stays `on-hold`. */
   hold: '@sim-hold',
   /**
-   * El payout fiat llega a `completed`.
-   * NO es comportamiento real del sandbox (ahí queda en `pending` para siempre): solo sirve para probar la UI.
+   * The fiat payout reaches `completed`.
+   * This is NOT real sandbox behavior (there it stays `pending` forever): it is only for testing the UI.
    */
   complete: '@sim-complete',
 } as const;
 
-/** Resultado final del payout fiat según la llave. Por defecto: `pending` para siempre, como el sandbox real. */
+/** Final outcome of the fiat payout by key. Default: `pending` forever, like the real sandbox. */
 export type FiatOutcome = 'pending' | 'fail' | 'refund' | 'hold' | 'complete';
 
 export function outcomeForKey(keyValue: string | undefined): FiatOutcome {

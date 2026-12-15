@@ -7,15 +7,15 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { migrate } from '../scripts/migrate.mjs';
 import { testDbEnv, testDbUrl } from './helpers';
 
-// Spec 005, fase 0, criterio 2: los scripts de backup y de verificación corren en la Mac, revisan
-// sus herramientas, crean la carpeta, cortan ante cualquier error (también de pg_restore) y
-// comparan los conteos solos. Usan una base propia, nunca offramp_test ni offramp_dev.
+// Spec 005, phase 0, criterion 2: the backup and verification scripts run on the Mac, check
+// their tools, create the folder, stop on any error (including pg_restore's) and
+// compare the counts on their own. They use their own database, never offramp_test or offramp_dev.
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const BACKUP = path.join(ROOT, 'scripts/db-backup.sh');
 const RESTORE = path.join(ROOT, 'scripts/db-restore-check.sh');
 const ADMIN_URL = testDbUrl('postgres');
-// Nombres únicos por proceso: dos corridas en paralelo (p. ej. el revisor y el hook) no se pisan.
+// Unique names per process: two parallel runs (e.g. the reviewer and the hook) don't step on each other.
 const SRC_DB = `offramp_backupsrc_test_${process.pid}`;
 const RESTORE_DB = `offramp_restore_check_${process.pid}`;
 const SRC_URL = testDbUrl(SRC_DB);
@@ -51,7 +51,7 @@ const dumpIn = (dir: string) => {
   return path.join(dir, f);
 };
 
-/** PATH con lo básico y sin Postgres. No alcanza con /usr/bin: en Linux `pg_dump` vive ahí mismo. */
+/** PATH with the basics and no Postgres. /usr/bin is not enough: on Linux `pg_dump` lives right there. */
 function pathWithoutPostgres() {
   const bin = path.join(workDir, 'basic-tools');
   mkdirSync(bin);
@@ -65,7 +65,7 @@ async function databaseExists(name: string) {
   return (await admin(`SELECT 1 FROM pg_database WHERE datname = '${name}'`)).rowCount === 1;
 }
 
-// Corre pg_dump, pg_restore y bases reales: puede tardar varios segundos por caso.
+// Runs pg_dump, pg_restore and real databases: it may take several seconds per case.
 describe('db-backup.sh / db-restore-check.sh (spec 005, phase 0)', { timeout: 30_000 }, () => {
   beforeAll(async () => {
     workDir = mkdtempSync(path.join(tmpdir(), 'offramp-backup-test-'));
@@ -100,7 +100,7 @@ describe('db-backup.sh / db-restore-check.sh (spec 005, phase 0)', { timeout: 30
     expect(r.code, r.out).toBe(0);
     expect(r.out).toContain('RESULT: restore OK');
     expect(r.out).toContain('Pre-flight on the restored copy');
-    expect(await databaseExists(RESTORE_DB)).toBe(false); // se borra al terminar
+    expect(await databaseExists(RESTORE_DB)).toBe(false); // dropped when done
   });
 
   it('never shows or writes the database URL', () => {
@@ -116,7 +116,7 @@ describe('db-backup.sh / db-restore-check.sh (spec 005, phase 0)', { timeout: 30
     const r = backup(path.join(workDir, 'no-tools'), `${SRC_URL}\n`, env);
     expect(r.code).not.toBe(0);
     expect(r.out).toContain('brew install postgresql@17');
-    // Con un dump válido, para que el script llegue al chequeo de herramientas.
+    // With a valid dump, so the script reaches the tools check.
     const dir = path.join(workDir, 'tools-restore');
     expect(backup(dir).code).toBe(0);
     const r2 = run(RESTORE, [dumpIn(dir)], { env });
@@ -131,7 +131,7 @@ describe('db-backup.sh / db-restore-check.sh (spec 005, phase 0)', { timeout: 30
     const local = run(BACKUP, ['test'], { input: `${SRC_URL}\n`, env: { BACKUP_DIR: dir, ALLOW_LOCAL_DB: '' } });
     expect(local.code).not.toBe(0);
     expect(local.out).toContain('points to this Mac');
-    // Otras formas de escribir una base local: el filtro de texto o el servidor las rechazan.
+    // Other ways of writing a local database: the text filter or the server reject them.
     for (const url of [
       `postgres:///${SRC_DB}`,
       `postgres://LOCALHOST:5432/${SRC_DB}`,
@@ -155,8 +155,8 @@ describe('db-backup.sh / db-restore-check.sh (spec 005, phase 0)', { timeout: 30
     const r = run(RESTORE, [dump]);
     expect(r.code).not.toBe(0);
     expect(r.out).toContain('RESTORE FAILED');
-    expect(r.out).toContain('pg_restore:'); // muestra el mensaje real de pg_restore
-    expect(await databaseExists(RESTORE_DB)).toBe(false); // se borra también al fallar
+    expect(r.out).toContain('pg_restore:'); // shows pg_restore's real message
+    expect(await databaseExists(RESTORE_DB)).toBe(false); // also dropped on failure
   });
 
   it('fails and names the table when the row counts differ', () => {
@@ -187,7 +187,7 @@ describe('db-backup.sh / db-restore-check.sh (spec 005, phase 0)', { timeout: 30
     const lone = path.join(workDir, 'lone.dump');
     writeFileSync(lone, 'x');
     expect(run(RESTORE, [lone]).out).toContain('row counts not found');
-    writeFileSync(`${lone}.counts`, ''); // backup vacío o de otra base
+    writeFileSync(`${lone}.counts`, ''); // empty backup or from another database
     expect(run(RESTORE, [lone]).out).toContain('no schema_migrations table');
   });
 });

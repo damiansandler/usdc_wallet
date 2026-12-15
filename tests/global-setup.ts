@@ -1,7 +1,7 @@
 import pg from 'pg';
 import { migrate } from '../scripts/migrate.mjs';
 
-/** Antes de correr los tests: migra la base de tests y la deja vacía. */
+/** Before running the tests: migrates the test database and leaves it empty. */
 export default async function setup() {
   const url = process.env.TEST_DATABASE_URL || 'postgres://localhost:5432/offramp_test';
   if (!/offramp_test|_test\b/.test(url)) throw new Error(`Refusing to wipe a non-test database: ${url}`);

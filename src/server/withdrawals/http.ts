@@ -6,7 +6,7 @@ import { isSharedAccount } from '@/server/shared-account';
 import { WithdrawalError, type SessionUser } from './flow';
 import type { Withdrawal } from './store';
 
-/** Usuario logueado que puede retirar (no admin: la cuenta admin es la tesorería). */
+/** Signed-in user who can withdraw (not admin: the admin account is the treasury). */
 export async function requireWithdrawalUser(request: Request): Promise<SessionUser> {
   const user = await requireUser(request);
   if (user.isAdmin) throw new AuthError(403, 'The treasury account cannot cash out');
@@ -19,7 +19,7 @@ export function handleError(e: unknown): Response {
   return baseHandleError(e);
 }
 
-/** En qué paso de la línea de tiempo falló un retiro. */
+/** Which timeline step a withdrawal failed at. */
 function failedStep(w: Withdrawal): 'payout' | 'deposit' | 'confirmed' | 'executed' | 'sent' {
   if (!w.providerPayoutId) return 'payout';
   if (!w.depositTxHash) return 'deposit';
@@ -28,7 +28,7 @@ function failedStep(w: Withdrawal): 'payout' | 'deposit' | 'confirmed' | 'execut
   return 'sent';
 }
 
-/** Vista pública de un retiro (sin datos internos como la autorización). */
+/** Public view of a withdrawal (without internal data such as the authorization). */
 export function toPublic(w: Withdrawal, viewer: SessionUser) {
   const hideCounterparty = isSharedAccount(viewer);
   return {

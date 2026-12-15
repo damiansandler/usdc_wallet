@@ -1,9 +1,9 @@
-/** Errores de dominio del offramp. El adaptador traduce los errores del proveedor a estos. */
+/** Offramp domain errors. The adapter translates provider errors into these. */
 
 export class OffRampError extends Error {
   constructor(
     message: string,
-    /** Error original del proveedor (para logs). */
+    /** Original provider error (for logs). */
     public readonly providerError?: unknown,
   ) {
     super(message);
@@ -19,21 +19,21 @@ export type ExpiredQuote = {
   newCop: string;
 };
 
-/** La tasa cambió y la ejecución era estricta. Hay que re-cotizar o ejecutar en modo flexible. */
+/** The rate changed and execution was strict. Re-quote or execute in flexible mode. */
 export class QuoteExpiredError extends OffRampError {
   constructor(public readonly expiredQuotes: ExpiredQuote[], providerError?: unknown) {
     super('The exchange rate changed since the quote', providerError);
   }
 }
 
-/** La organización debe aceptar los términos del proveedor antes de operar. */
+/** The organization must accept the provider's terms before operating. */
 export class AgreementRequiredError extends OffRampError {
   constructor(public readonly organizationId: string, providerError?: unknown) {
     super('The organization must accept the provider terms of service', providerError);
   }
 }
 
-/** El payout requiere documentación de respaldo (propósito + documento). */
+/** The payout requires supporting documentation (purpose + document). */
 export class SupportingDetailsRequiredError extends OffRampError {}
 
 export class InsufficientFundsError extends OffRampError {}
@@ -44,12 +44,12 @@ export class AmountBelowMinimumError extends OffRampError {
   }
 }
 
-/** Se reutilizó una clave de idempotencia con un cuerpo distinto. */
+/** An idempotency key was reused with a different body. */
 export class IdempotencyConflictError extends OffRampError {}
 
 export class PayoutNotFoundError extends OffRampError {}
 
-/** El pedido no está en un estado que permita la operación (ej. ejecutar dos veces). */
+/** The request is not in a state that allows the operation (e.g. executing twice). */
 export class InvalidPayoutStateError extends OffRampError {}
 
 export class ProviderRequestError extends OffRampError {}

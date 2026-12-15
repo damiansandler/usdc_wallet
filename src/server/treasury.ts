@@ -37,7 +37,7 @@ export function treasuryAddress(): Address {
   return account().address;
 }
 
-/** Saldo USDC on-chain (unidades de 6 decimales) de cualquier dirección. */
+/** On-chain USDC balance (6-decimal units) of any address. */
 export function usdcBalanceOf(address: Address): Promise<bigint> {
   return publicClient.readContract({ address: USDC_AMOY, abi: erc20Abi, functionName: 'balanceOf', args: [address] });
 }
@@ -51,50 +51,50 @@ export async function treasuryBalances() {
   return { address, usdc, pol };
 }
 
-// Los envíos de la tesorería se hacen de a uno (aun con varias instancias), para que cada uno
-// tome el nonce siguiente sin choques. Lock de Postgres compartido entre procesos.
+// Treasury sends go out one at a time (even with several instances), so each one
+// takes the next nonce without collisions. Postgres lock shared across processes.
 function serialized<T>(fn: () => Promise<T>): Promise<T> {
   return withAdvisoryLock('treasury-tx', fn);
 }
 
 export type SendResult =
-  /** La red aceptó la transacción. */
+  /** The network accepted the transaction. */
   | { state: 'broadcast'; hash: Hash }
-  /** No hubo respuesta clara del RPC: la transacción pudo haber salido. Hay que verificarla por hash. */
+  /** No clear answer from the RPC: the transaction may have gone out. It must be verified by hash. */
   | { state: 'unknown'; hash: Hash; error: string }
-  /** No salió, con certeza: falló antes de firmarse (sin hash) o la rechazaron todos los nodos al validarla. */
+  /** Certain it did not go out: it failed before being signed (no hash) or every node rejected it on validation. */
   | { state: 'rejected'; hash: Hash | null; error: string };
 
-/** Transfiere USDC desde la tesorería. Ver `sendTreasuryTx`. */
+/** Transfers USDC from the treasury. See `sendTreasuryTx`. */
 export function sendUsdc(to: Address, amount: bigint, onSigned: (hash: Hash) => void | Promise<void>): Promise<SendResult> {
   return sendTreasuryTx(encodeFunctionData({ abi: erc20Abi, functionName: 'transfer', args: [to, amount] }), onSigned);
 }
 
 /**
- * Token de prueba de Transak en Amoy (TRNSK, 18 decimales, sin EIP-3009). Transak staging solo
- * reconoce este token como "USDC en Polygon". Lo usa únicamente el puente de testnet (ADR 0011).
+ * Transak test token on Amoy (TRNSK, 18 decimals, no EIP-3009). Transak staging only
+ * recognizes this token as "USDC on Polygon". Used only by the testnet bridge (ADR 0011).
  */
 export const TRANSAK_TEST_TOKEN: Address = '0x0c86A754A29714C4Fe9C6F1359fa7099eD174c0b';
 export const TRANSAK_TEST_TOKEN_DECIMALS = 18;
 
-/** Saldo de TRNSK de la tesorería (18 decimales). */
+/** Treasury TRNSK balance (18 decimals). */
 export function treasuryTestTokenBalance(): Promise<bigint> {
   return publicClient.readContract({ address: TRANSAK_TEST_TOKEN, abi: erc20Abi, functionName: 'balanceOf', args: [treasuryAddress()] });
 }
 
-/** POL de la tesorería para pagar gas (18 decimales). */
+/** Treasury POL to pay for gas (18 decimals). */
 export function treasuryPolBalance(): Promise<bigint> {
   return publicClient.getBalance({ address: treasuryAddress() });
 }
 
-/** Transfiere TRNSK desde la tesorería (puente de testnet). Mismas garantías que `sendUsdc`. */
+/** Transfers TRNSK from the treasury (testnet bridge). Same guarantees as `sendUsdc`. */
 export function sendTestToken(to: Address, amount: bigint, onSigned: (hash: Hash) => void | Promise<void>): Promise<SendResult> {
   return sendTreasuryTx(encodeFunctionData({ abi: erc20Abi, functionName: 'transfer', args: [to, amount] }), onSigned, TRANSAK_TEST_TOKEN);
 }
 
 /**
- * Envía a la red una transferencia de USDC firmada por el usuario (EIP-3009).
- * La tesorería solo paga el gas: los fondos salen de `auth.from` hacia `auth.to`.
+ * Sends a user-signed USDC transfer (EIP-3009) to the network.
+ * The treasury only pays the gas: the funds go from `auth.from` to `auth.to`.
  */
 export function submitTransferWithAuthorization(
   auth: TransferAuthorization,
@@ -112,9 +112,9 @@ export function submitTransferWithAuthorization(
 }
 
 /**
- * Firma y transmite una llamada a un contrato de token (USDC por defecto) desde la tesorería.
- * El hash se calcula ANTES de transmitir y se entrega vía `onSigned`, para poder
- * guardarlo aunque el RPC tarde o se corte.
+ * Signs and broadcasts a call to a token contract (USDC by default) from the treasury.
+ * The hash is computed BEFORE broadcasting and handed over via `onSigned`, so it can be
+ * saved even if the RPC is slow or drops.
  */
 function sendTreasuryTx(data: Hex, onSigned: (hash: Hash) => void | Promise<void>, contract: Address = USDC_AMOY): Promise<SendResult> {
   return serialized(async () => {
@@ -133,19 +133,19 @@ function sendTreasuryTx(data: Hex, onSigned: (hash: Hash) => void | Promise<void
     }
 
     const hash = keccak256(raw);
-    // Se espera a que el hash quede guardado antes de transmitir.
+    // Wait for the hash to be saved before broadcasting.
     await onSigned(hash);
     return broadcast(raw, hash);
   });
 }
 
 /**
- * Transmite una transacción ya firmada. Solo dice que no salió si TODOS los nodos consultados la
- * rechazaron al validarla: si uno no contestó pudo haberla tomado, diga lo que diga el siguiente, y
- * darla por no enviada haría que quien llama la mande de nuevo (pago doble).
+ * Broadcasts an already-signed transaction. It only says it did not go out if ALL the nodes queried
+ * rejected it on validation: if one did not answer it may have accepted it, whatever the next one says, and
+ * treating it as unsent would make the caller send it again (double payment).
  */
 async function broadcast(raw: Hex, hash: Hash): Promise<SendResult> {
-  // Un intento por nodo: si se insiste, viem informa solo el último error y la primera duda se pierde.
+  // One attempt per node: if we insist, viem reports only the last error and the first doubt is lost.
   const client = createPublicClient({ chain: polygonAmoy, transport: amoyTransport({ retryCount: 0 }) });
   const errors: string[] = [];
   client.transport.onResponse((r) => {
@@ -156,15 +156,15 @@ async function broadcast(raw: Hex, hash: Hash): Promise<SendResult> {
     return { state: 'broadcast', hash };
   } catch (e) {
     if (errors.length === 0) errors.push(nodeMessage(e));
-    // Un nodo contestó que ya la tiene: salió.
+    // A node answered that it already has it: it went out.
     if (errors.some((m) => /already known|already imported/i.test(m))) return { state: 'broadcast', hash };
     return { state: errors.every(isCertainRejection) ? 'rejected' : 'unknown', hash, error: [...new Set(errors)].join('; ') };
   }
 }
 
 /**
- * USDC transferidos a `to` dentro de una transacción (suma de los eventos Transfer del contrato
- * USDC), con sus confirmaciones. Sirve para validar que una liquidación llegó de verdad.
+ * USDC transferred to `to` within a transaction (sum of the USDC contract's Transfer
+ * events), with its confirmations. Used to validate that a settlement really arrived.
  */
 export async function usdcTransferTo(
   hash: Hash,
@@ -201,14 +201,14 @@ const AUTHORIZATION_STATE_ABI = [
 ] as const;
 
 /**
- * true si el contrato de USDC ya consumió esa autorización EIP-3009 (o fue cancelada).
- * Es la única prueba definitiva de que una autorización firmada ya no puede mover fondos.
+ * true if the USDC contract already consumed that EIP-3009 authorization (or it was canceled).
+ * It is the only definitive proof that a signed authorization can no longer move funds.
  */
 export function authorizationUsed(authorizer: Address, nonce: Hex): Promise<boolean> {
   return publicClient.readContract({ address: USDC_AMOY, abi: AUTHORIZATION_STATE_ABI, functionName: 'authorizationState', args: [authorizer, nonce] });
 }
 
-/** Estado de una transacción en la red. */
+/** Status of a transaction on chain. */
 export async function txStatus(hash: Hash): Promise<'confirmed' | 'reverted' | 'pending' | 'not_found'> {
   try {
     const receipt = await publicClient.getTransactionReceipt({ hash });
@@ -226,8 +226,8 @@ export async function txStatus(hash: Hash): Promise<'confirmed' | 'reverted' | '
 }
 
 /**
- * Lo que dijo el nodo (`details`). El resumen de viem (`shortMessage`) no sirve para decidir: a casi
- * todos los rechazos, incluido "already known", los llama "Missing or invalid parameters".
+ * What the node said (`details`). viem's summary (`shortMessage`) is no use for deciding: it calls almost
+ * every rejection, including "already known", "Missing or invalid parameters".
  */
 function nodeMessage(e: unknown) {
   if (e instanceof BaseError) return e.details || e.shortMessage;

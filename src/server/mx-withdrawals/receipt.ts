@@ -5,7 +5,7 @@ import type { MxWithdrawal } from './store';
 
 const mxn = (cents: bigint | null) => (cents === null ? '-' : `${(Number(cents) / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} MXN`);
 
-/** Comprobante PDF de un retiro a México completado. Sin datos personales ni de tarjeta (solo los últimos 4). */
+/** PDF receipt for a completed Mexico withdrawal. No personal or card data (only the last 4 digits). */
 export async function buildMxReceiptPdf(w: MxWithdrawal, opts: { now?: Date } = {}): Promise<Uint8Array> {
   const received = mxn(w.finalReceiveCents ?? w.quoteReceiveCents);
   const rows: ReceiptRow[] = [
@@ -30,7 +30,7 @@ export async function buildMxReceiptPdf(w: MxWithdrawal, opts: { now?: Date } = 
     headline: 'Pesos sent to your card',
     amount: received,
     amountCaption: 'paid by Transak to your debit card in Mexico',
-    // Si Transak no confirmó el pago, el comprobante lo dice: es un dato del estado, no un aviso de testnet.
+    // If Transak did not confirm the payment, the receipt says so: it is a state fact, not a testnet notice.
     note: w.providerStatus === ASSUMED_PAID_TESTNET ? "Transak didn't confirm this payment; the app marked it as sent after 30 seconds." : undefined,
     detailsTitle: 'WITHDRAWAL DETAILS',
     rows,

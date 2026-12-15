@@ -2,7 +2,7 @@ import { transferDeps } from '@/server/transfers/deps';
 import { lookupRecipient } from '@/server/transfers/flow';
 import { handleError, jsonBody, requireTransferUser } from '@/server/transfers/http';
 
-/** Busca un usuario registrado por email. Body: { email }. No devuelve su wallet. */
+/** Looks up a registered user by email. Body: { email }. Does not return their wallet. */
 export async function POST(request: Request) {
   try {
     const user = await requireTransferUser(request);

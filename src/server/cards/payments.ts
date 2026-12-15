@@ -23,23 +23,23 @@ import {
 import { CardProviderError } from './types';
 
 /**
- * Espejo de saldo y pagos de prueba de la tarjeta (specs/004-virtual-card-immersve, ADR 0013).
- * Solo testnet (`CARD_MIRROR_ENABLED`): el saldo de la tarjeta en Immersve se mantiene igual al USDC
- * de la wallet, y un pago de prueba cobra el USDC del usuario hacia la tesorería con una firma EIP-3009
- * que se transmite SOLO si Immersve aprueba el pago.
+ * Mirror of the card balance and test payments (specs/004-virtual-card-immersve, ADR 0013).
+ * Testnet only (`CARD_MIRROR_ENABLED`): the card balance at Immersve is kept equal to the wallet's USDC,
+ * and a test payment collects the user's USDC into the treasury with an EIP-3009 signature
+ * that is broadcast ONLY if Immersve approves the payment.
  *
- * Todo cambio de un usuario corre bajo el lock `card:<user>`: el espejo, los pagos y las devoluciones
- * nunca se pisan entre sí, aunque haya varias instancias.
+ * Every change for a user runs under the `card:<user>` lock: the mirror, payments and refunds
+ * never overwrite each other, even with several instances.
  */
 
 const MIN_AMOUNT = 10_000n; // 0.01 USDC
 const MAX_AMOUNT = 100_000_000n; // 100 USDC
 const MERCHANT_MAX = 40;
-// No se transmite una autorización a punto de vencer (se revertiría y la tesorería pagaría el gas).
+// An authorization about to expire is not broadcast (it would revert and the treasury would pay the gas).
 const MIN_VALIDITY_MS = 60 * 1000;
-// Margen por relojes y bloques antes de dar por descartada una autorización vencida.
+// Margin for clocks and blocks before an expired authorization is considered dead.
 const DROP_MARGIN_MS = 2 * 60 * 1000;
-// Una devolución cuya transacción no aparece en la red después de este tiempo se reporta para revisión.
+// A refund whose transaction does not show up on chain after this time is reported for review.
 const STUCK_REFUND_MS = 30 * 60 * 1000;
 
 const lockKey = (userId: string) => `card:${userId}`;
@@ -48,8 +48,8 @@ const fmt = (units: bigint) => formatUnits(units, USDC_DECIMALS);
 // --------------------------------------------------------------------------- espejo
 
 /**
- * Pone al día los pagos en curso y deja el saldo de la tarjeta igual al de la wallet. Nunca lanza:
- * si no se pudo (proveedor caído, otro proceso trabajando), queda para la próxima consulta.
+ * Updates in-progress payments and leaves the card balance equal to the wallet's. Never throws:
+ * if it could not (provider down, another process working), it is left for the next read.
  */
 export async function refreshMirror(user: CardUser, deps: CardDeps): Promise<'off' | 'synced' | 'pending'> {
   if (!deps.mirrorEnabled()) return 'off';
@@ -68,7 +68,7 @@ export async function refreshMirror(user: CardUser, deps: CardDeps): Promise<'of
   }
 }
 
-/** USDC de la wallet que todavía puede gastarse: lo on-chain menos los pagos aprobados que aún no se cobraron. */
+/** Wallet USDC that can still be spent: on-chain balance minus approved payments not yet collected. */
 export async function spendableUnits(user: CardUser, deps: CardDeps): Promise<bigint> {
   const onChain = await deps.chain.usdcBalanceOf(user.walletAddress);
   const { owed } = inFlight(await openPayments(user.id));
@@ -76,14 +76,14 @@ export async function spendableUnits(user: CardUser, deps: CardDeps): Promise<bi
 }
 
 function inFlight(open: CardPayment[]) {
-  // owed: aprobados por Immersve cuyo USDC todavía está en la wallet (o en camino a la tesorería).
+  // owed: approved by Immersve, whose USDC is still in the wallet (or on its way to the treasury).
   const owed = open.filter((p) => p.status === 'approved' || p.status === 'collecting').reduce((s, p) => s + p.amount, 0n);
-  // incoming: devoluciones que Immersve ya acreditó y cuyo USDC todavía no llegó a la wallet.
+  // incoming: refunds Immersve already credited whose USDC has not reached the wallet yet.
   const incoming = open.filter((p) => p.refundStatus === 'refunding').reduce((s, p) => s + p.amount, 0n);
   return { owed, incoming };
 }
 
-/** Requiere el lock del usuario. */
+/** Requires the user's lock. */
 async function syncLocked(user: CardUser, account: CardAccount, token: string, deps: CardDeps) {
   if (!account.fundingSourceId) return;
   const onChain = await deps.chain.usdcBalanceOf(user.walletAddress);
@@ -95,7 +95,7 @@ async function syncLocked(user: CardUser, account: CardAccount, token: string, d
   else if (target < current) await deps.provider.withdraw(token, account.fundingSourceId, current - target);
 }
 
-// --------------------------------------------------------------------------- inicio
+// --------------------------------------------------------------------------- start
 
 export async function startPayment(user: CardUser, input: { merchant: string; amountUsdc: string; idempotencyKey: string }, deps: CardDeps) {
   if (!deps.mirrorEnabled()) throw new CardError('not_available', 'Test payments are only available on testnet', 404);
@@ -113,7 +113,7 @@ export async function startPayment(user: CardUser, input: { merchant: string; am
 
   let spendable: bigint;
   try {
-    // Un pago anterior ya cobrado en la red pero todavía `collecting` en la base se restaría dos veces.
+    // A previous payment already collected on chain but still `collecting` in the database would be subtracted twice.
     await withAdvisoryTryLock(lockKey(user.id), () => reconcileLocked(user, deps));
     spendable = await spendableUnits(user, deps);
   } catch {
@@ -126,7 +126,7 @@ export async function startPayment(user: CardUser, input: { merchant: string; am
     const existing = await findPaymentByKey(tx, user.id, key);
     if (existing) return sameRequest(existing, amount, merchant);
     const now = deps.now();
-    // Un pago anterior sin firmar se reemplaza (no movió nada); uno firmado o aprobado sigue bloqueando.
+    // A previous unsigned payment is replaced (it moved nothing); a signed or approved one keeps blocking.
     await expireStaleCreated(tx, user.id, now, { all: true });
     const authorization = newAuthorization({ from: user.walletAddress, to: deps.chain.treasuryAddress(), valueUnits: amount, ttlSeconds: deps.authorizationTtlSeconds, nowMs: now });
     const p: CardPayment = {
@@ -167,13 +167,13 @@ export async function startPayment(user: CardUser, input: { merchant: string; am
 // --------------------------------------------------------------------------- firma y cobro
 
 /**
- * Recibe la firma, le pide a Immersve que apruebe el pago y, solo si aprueba, la tesorería transmite
- * la transferencia del USDC. Repetir el pedido nunca cobra ni transmite dos veces.
+ * Receives the signature, asks Immersve to approve the payment and, only if it approves, the treasury broadcasts
+ * the USDC transfer. Repeating the request never collects or broadcasts twice.
  */
 export async function submitPayment(user: CardUser, id: string, signature: Hex, deps: CardDeps): Promise<CardPayment> {
   return withAdvisoryLock(lockKey(user.id), async () => {
     await ownPayment(user, id);
-    // Pagos anteriores al día antes de calcular el saldo (un cobro ya confirmado no se resta dos veces).
+    // Previous payments are brought up to date before computing the balance (a confirmed collection is not subtracted twice).
     await reconcileLocked(user, deps);
     const p = await ownPayment(user, id);
     if (p.status !== 'created') return advanceLocked(p, deps);
@@ -203,12 +203,12 @@ export async function submitPayment(user: CardUser, id: string, signature: Hex, 
     }
     if (spendable < p.amount) return decline('Not enough USDC', 'created');
 
-    // La tarjeta tiene que tener exactamente el saldo de la wallet antes de pedir el pago.
+    // The card must have exactly the wallet's balance before requesting the payment.
     await guard(() => syncLocked(user, account, token, deps));
-    // Leer la tarjeta no mueve saldo: si falla, el pago sigue `created` y se puede reintentar.
+    // Reading the card moves no balance: if it fails, the payment stays `created` and can be retried.
     const card = await guard(() => deps.provider.readFullCard(token, account.cardId!));
 
-    // Desde acá el resultado de Immersve puede quedar incierto: el pago pasa a `signed` primero.
+    // From here on Immersve's outcome may be uncertain: the payment moves to `signed` first.
     const signed = await transitionPayment(p.id, { status: 'created' }, { status: 'signed', signature }, deps.now());
     if (!signed) return (await getPayment(p.id))!;
 
@@ -217,8 +217,8 @@ export async function submitPayment(user: CardUser, id: string, signature: Hex, 
       result = await deps.provider.charge(token, 'purchase', p.amount, card);
     } catch (e) {
       if (e instanceof CardProviderError) {
-        // Sin respuesta clara de Immersve: no se reintenta a ciegas (podría cobrar dos veces). El pago
-        // queda `signed` y vence sin que el USDC se mueva; el espejo corrige la tarjeta.
+        // No clear answer from Immersve: not retried blindly (it could charge twice). The payment
+        // stays `signed` and expires without the USDC moving; the mirror corrects the card.
         await logEvent('cards', { event: 'charge_unknown', payment: p.id, status: e.status, code: e.code, uncertain: e.uncertain });
         throw new CardError('card_unavailable', UNAVAILABLE, 503);
       }
@@ -231,7 +231,7 @@ export async function submitPayment(user: CardUser, id: string, signature: Hex, 
   });
 }
 
-/** Transmite la autorización de un pago aprobado (hash guardado antes). Requiere el lock del usuario. */
+/** Broadcasts the authorization of an approved payment (hash stored first). Requires the user's lock. */
 async function broadcastLocked(p: CardPayment, deps: CardDeps): Promise<CardPayment> {
   if (p.status !== 'approved' || !p.signature) return p;
   try {
@@ -243,18 +243,18 @@ async function broadcastLocked(p: CardPayment, deps: CardDeps): Promise<CardPaym
     await logEvent('cards', { event: 'collect_broadcast_failed', payment: p.id, error: e instanceof Error ? e.message : String(e) });
   }
   const after = (await getPayment(p.id))!;
-  // No salió (sin hash): queda aprobado y se reintenta una vez por consulta; al vencer pasa a not_collected.
+  // It did not go out (no hash): stays approved and is retried once per read; on expiry it becomes not_collected.
   if (after.status === 'approved') {
     await logEvent('cards', { event: 'collect_not_broadcast', payment: p.id });
     return after;
   }
-  // Transmitido o en duda: se decide contra la red, nunca por una demora.
+  // Broadcast or in doubt: decided against the chain, never because of a delay.
   return advanceLocked(after, deps);
 }
 
 // --------------------------------------------------------------------------- devoluciones
 
-/** Devuelve un pago cobrado: Immersve acredita la tarjeta y la tesorería devuelve el USDC (una sola vez). */
+/** Refunds a collected payment: Immersve credits the card and the treasury returns the USDC (once only). */
 export async function refundPayment(user: CardUser, id: string, deps: CardDeps): Promise<CardPayment> {
   if (!deps.mirrorEnabled()) throw new CardError('not_available', 'Test payments are only available on testnet', 404);
   return withAdvisoryLock(lockKey(user.id), async () => {
@@ -268,7 +268,7 @@ export async function refundPayment(user: CardUser, id: string, deps: CardDeps):
     if (!session?.account.cardId) throw new CardError('login_required', 'Sign in to the card service again', 409);
     const { token, account } = session;
 
-    // Leer la tarjeta no mueve saldo: si falla, la devolución no empezó y se puede reintentar.
+    // Reading the card moves no balance: if it fails, the refund did not start and can be retried.
     const card = await guard(() => deps.provider.readFullCard(token, account.cardId!));
     const requested = await transitionPayment(p.id, { status: 'collected', refundStatus: null }, { refundStatus: 'refund_requested' }, deps.now());
     if (!requested) return (await getPayment(p.id))!;
@@ -278,7 +278,7 @@ export async function refundPayment(user: CardUser, id: string, deps: CardDeps):
     } catch (e) {
       if (e instanceof CardProviderError) {
         if (!e.uncertain) {
-          // Seguro que no llegó: se puede volver a intentar.
+          // Certain it did not arrive: safe to try again.
           await transitionPayment(p.id, { refundStatus: 'refund_requested' }, { refundStatus: null }, deps.now());
         } else {
           await logEvent('cards', { event: 'refund_unknown', payment: p.id, status: e.status, code: e.code });
@@ -296,14 +296,14 @@ export async function refundPayment(user: CardUser, id: string, deps: CardDeps):
   });
 }
 
-// --------------------------------------------------------------------------- avance
+// --------------------------------------------------------------------------- progress
 
-/** Pone al día los pagos en curso del usuario. Requiere el lock del usuario. */
+/** Updates the user's in-progress payments. Requires the user's lock. */
 async function reconcileLocked(user: CardUser, deps: CardDeps) {
   for (const p of await openPayments(user.id)) await advanceLocked(p, deps).catch(() => p);
 }
 
-/** Avanza un pago contra la red. Idempotente; nunca lo da por fallido por una demora. Requiere el lock. */
+/** Advances a payment against the chain. Idempotent; never marks it failed because of a delay. Requires the lock. */
 async function advanceLocked(p: CardPayment, deps: CardDeps): Promise<CardPayment> {
   const now = deps.now();
   let current = p;
@@ -313,12 +313,12 @@ async function advanceLocked(p: CardPayment, deps: CardDeps): Promise<CardPaymen
     current = (await transitionPayment(p.id, { status: 'created' }, { status: 'expired' }, now)) ?? (await reread());
   }
   if (current.status === 'signed' && now > current.expiresAt + DROP_MARGIN_MS) {
-    // Immersve nunca contestó y la autorización ya no puede transmitirse: no se movió USDC.
+    // Immersve never answered and the authorization can no longer be broadcast: no USDC moved.
     current = (await transitionPayment(p.id, { status: 'signed' }, { status: 'expired', declineReason: 'The card service did not answer' }, now)) ?? (await reread());
   }
   if (current.status === 'approved') {
     if (current.expiresAt - MIN_VALIDITY_MS > now) return broadcastLocked(current, deps);
-    // Aprobado pero nunca transmitido y ya vencido: el USDC no se puede cobrar.
+    // Approved but never broadcast and already expired: the USDC cannot be collected.
     if (now > current.expiresAt + DROP_MARGIN_MS) {
       current = (await transitionPayment(p.id, { status: 'approved' }, { status: 'not_collected' }, now)) ?? (await reread());
     }
@@ -328,7 +328,7 @@ async function advanceLocked(p: CardPayment, deps: CardDeps): Promise<CardPaymen
     try {
       state = await deps.chain.txStatus(current.txHash as Hash);
     } catch {
-      state = null; // RPC caído: se reintenta en la próxima consulta
+      state = null; // RPC down: retried on the next read
     }
     let next: CardPayment | null = null;
     if (state === 'confirmed') next = await transitionPayment(p.id, { status: 'collecting' }, { status: 'collected' }, now);
@@ -346,14 +346,14 @@ async function advanceLocked(p: CardPayment, deps: CardDeps): Promise<CardPaymen
 async function advanceRefund(p: CardPayment, deps: CardDeps): Promise<CardPayment> {
   const now = deps.now();
   if (!p.refundTxHash) {
-    if (!(await deps.chain.treasuryHasGas().catch(() => false))) return p; // se reintenta en la próxima consulta
+    if (!(await deps.chain.treasuryHasGas().catch(() => false))) return p; // retried on the next read
     const result = await deps.chain.sendUsdc(p.wallet as `0x${string}`, p.amount, async (hash) => {
       const saved = await transitionPayment(p.id, { refundStatus: 'refunding', refundTxHashNull: true }, { refundTxHash: hash }, now);
       if (!saved) throw new Error(`Refund of ${p.id} already has a transfer`);
     }).catch((e: unknown) => ({ state: 'rejected' as const, hash: null, error: e instanceof Error ? e.message : String(e) }));
     if (result.state === 'rejected' && !result.hash) return (await getPayment(p.id))!;
     if (result.state === 'rejected' && result.hash && isCertainRejection(result.error)) {
-      // El nodo la rechazó al validarla: no entró a la red. Se libera para volver a enviar.
+      // The node rejected it on validation: it never entered the network. It is released so it can be sent again.
       await logEvent('cards', { event: 'refund_rejected', payment: p.id, error: result.error });
       return (await transitionPayment(p.id, { refundStatus: 'refunding' }, { refundTxHash: null }, now)) ?? (await getPayment(p.id))!;
     }
@@ -368,18 +368,18 @@ async function advanceRefund(p: CardPayment, deps: CardDeps): Promise<CardPaymen
   }
   if (state === 'confirmed') return (await transitionPayment(p.id, { refundStatus: 'refunding' }, { refundStatus: 'refunded', refundedAt: now }, now)) ?? (await getPayment(p.id))!;
   if (state === 'reverted') {
-    // No se movió nada: se libera para volver a enviar en la próxima consulta.
+    // Nothing moved: released so it can be sent again on the next read.
     return (await transitionPayment(p.id, { refundStatus: 'refunding' }, { refundTxHash: null }, now)) ?? (await getPayment(p.id))!;
   }
   if (state === 'not_found' && now - p.updatedAt > STUCK_REFUND_MS) {
-    // Nunca se reenvía a ciegas (el envío original podría minarse y pagar dos veces): se avisa en el log
-    // para revisarlo a mano (docs/runbooks/card-refund-stuck.md).
+    // Never resent blindly (the original send could still be mined and pay twice): it is flagged in the log
+    // for manual review (docs/runbooks/card-refund-stuck.md).
     await logEvent('cards', { event: 'refund_tx_missing', payment: p.id, txHash: p.refundTxHash });
   }
   return p;
 }
 
-// --------------------------------------------------------------------------- consultas
+// --------------------------------------------------------------------------- queries
 
 export async function listCardPayments(user: CardUser, deps: CardDeps, limit = 50): Promise<CardPayment[]> {
   await refreshMirror(user, deps);

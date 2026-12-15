@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { buildTransferReceiptPdf, transferReceiptContent } from '@/server/transfers/receipt';
 import type { Transfer } from '@/server/transfers/store';
 
-// Spec 006, criterio 6: comprobante del envío de USDC. Sin direcciones de wallet, con el monto y el email.
+// Spec 006, criterion 6: receipt for a USDC send. No wallet addresses, with the amount and the email.
 const t: Transfer = {
   id: '9b2c7e10-1a2b-4c3d-8e9f-0a1b2c3d4e5f',
   senderId: 'did:privy:carlos',

@@ -1,5 +1,5 @@
-// Aplica las migraciones SQL de db/migrations en orden, una sola vez cada una.
-// Uso: node scripts/migrate.mjs   (usa DATABASE_URL; si no está, la lee de .env.local)
+// Applies the SQL migrations in db/migrations in order, each one only once.
+// Usage: node scripts/migrate.mjs   (uses DATABASE_URL; if it is not set, reads it from .env.local)
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -21,7 +21,7 @@ export async function migrate(url = databaseUrl(), { log = console.log } = {}) {
   const client = new pg.Client({ connectionString: url });
   await client.connect();
   try {
-    // Un solo proceso migra a la vez (ej. varias instancias arrancando juntas).
+    // Only one process migrates at a time (e.g. several instances starting together).
     await client.query(`SELECT pg_advisory_lock(hashtextextended('schema_migrations', 0))`);
     await client.query(`CREATE TABLE IF NOT EXISTS schema_migrations (name TEXT PRIMARY KEY, applied_at TIMESTAMPTZ NOT NULL DEFAULT now())`);
     const done = new Set((await client.query(`SELECT name FROM schema_migrations`)).rows.map((r) => r.name));

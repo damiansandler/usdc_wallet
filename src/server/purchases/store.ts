@@ -30,7 +30,7 @@ export type Purchase = {
   userId: string;
   email: string | null;
   walletAddress: string;
-  /** Unidades on-chain de USDC (6 decimales). */
+  /** USDC on-chain units (6 decimals). */
   amount: bigint;
   totalCents: number;
   fees: PurchaseFees;
@@ -142,7 +142,7 @@ const COLUMNS: Partial<Record<keyof Purchase, string>> = {
 };
 const TIME_FIELDS = new Set<keyof Purchase>(['forwardStartedAt', 'paidAt', 'depositedAt', 'coinflowCheckedAt']);
 
-/** Actualiza los campos indicados. */
+/** Updates the given fields. */
 export async function updatePurchase(id: string, patch: Partial<Purchase>, now: number): Promise<Purchase> {
   const sets: string[] = [];
   const values: unknown[] = [id];
@@ -160,8 +160,8 @@ export async function updatePurchase(id: string, patch: Partial<Purchase>, now: 
 }
 
 /**
- * Asocia el pago de Coinflow a la compra, solo si todavía no tiene uno. La restricción UNIQUE de
- * `coinflow_payment_id` impide que el mismo pago quede en dos compras.
+ * Links the Coinflow payment to the purchase, only if it doesn't have one yet. The UNIQUE constraint on
+ * `coinflow_payment_id` prevents the same payment from ending up in two purchases.
  */
 export async function bindPaymentId(id: string, paymentId: string, now: number): Promise<boolean> {
   try {
@@ -171,14 +171,14 @@ export async function bindPaymentId(id: string, paymentId: string, now: number):
     );
     return rows.length === 1;
   } catch (e) {
-    if ((e as { code?: string }).code === '23505') return false; // pago ya usado en otra compra
+    if ((e as { code?: string }).code === '23505') return false; // payment already used in another purchase
     throw e;
   }
 }
 
 /**
- * Reserva el reenvío: pasa a `pending` solo si no hay otro en curso o confirmado. Es una única
- * sentencia condicional, así que dos procesos no pueden reservarlo a la vez (criterio 15).
+ * Reserves the forward: moves to `pending` only if there is no other in progress or confirmed. It is a single
+ * conditional statement, so two processes can't reserve it at once (criterion 15).
  */
 export async function claimForward(id: string, now: number): Promise<Purchase | null> {
   const [row] = await query<Row>(
@@ -193,8 +193,8 @@ export async function claimForward(id: string, now: number): Promise<Purchase | 
 }
 
 /**
- * Guarda el hash del reenvío solo si sigue siendo el intento reservado (`attempt`) y no tiene hash.
- * Si otro proceso ya lo liberó y volvió a reservar, no actualiza nada y quien llama no debe transmitir.
+ * Saves the forward hash only if it is still the reserved attempt (`attempt`) and has no hash.
+ * If another process already released and re-reserved it, nothing is updated and the caller must not broadcast.
  */
 export async function saveForwardHash(id: string, attempt: number, hash: string, now: number): Promise<boolean> {
   const rows = await query(
@@ -206,17 +206,17 @@ export async function saveForwardHash(id: string, attempt: number, hash: string,
   return rows.length === 1;
 }
 
-/** Borra una compra que nunca tuvo link de pago (no se movió nada). */
+/** Deletes a purchase that never had a payment link (nothing moved). */
 export async function deleteUnpaidPurchase(id: string) {
   await query(`DELETE FROM purchases WHERE id = $1 AND status = 'created' AND coinflow_payment_id IS NULL`, [id]);
 }
 
-/** Estados que cuentan para el tope de 24 h (specs/001-add-funds/spec.md, Reglas de negocio). */
+/** States that count toward the 24 h cap (specs/001-add-funds/spec.md, Business rules). */
 export const COUNTS_FOR_LIMIT: PurchaseStatus[] = ['processing', 'in_review', 'paid', 'forwarding', 'deposited', 'delayed'];
 
 /**
- * Lo comprado en las últimas 24 h. También cuentan las `created` cuyo link de pago sigue vigente
- * (`linkTtlMs`): si no, alguien podría abrir varios links y pagarlos todos por encima del tope.
+ * What was bought in the last 24 h. `created` purchases whose payment link is still valid also count
+ * (`linkTtlMs`): otherwise someone could open several links and pay them all above the cap.
  */
 export async function usedLast24h(db: Pick<PoolClient, 'query'>, userId: string, now: number, linkTtlMs: number): Promise<bigint> {
   const { rows } = await db.query<{ total: string }>(
@@ -250,7 +250,7 @@ export async function openUserPurchases(userId: string, now: number, limit = 10)
   ).map(fromRow);
 }
 
-/** Registra un webhook. Devuelve false si ya se había recibido (mismo pago y evento). */
+/** Records a webhook. Returns false if it was already received (same payment and event). */
 export async function recordWebhookEvent(e: { dedupeKey: string; eventType: string; paymentId: string; purchaseId: string | null }) {
   const rows = await query(
     `INSERT INTO coinflow_webhook_events (dedupe_key, event_type, payment_id, purchase_id)

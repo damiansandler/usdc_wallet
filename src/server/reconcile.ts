@@ -2,10 +2,10 @@ import 'server-only';
 import { markDrip, pendingDrips } from './db';
 import { txStatus } from './treasury';
 
-// Si una transacción no aparece en la red después de este tiempo, se considera descartada.
+// If a transaction does not show up on chain after this time, it is considered dropped.
 const DROP_AFTER_MS = 10 * 60 * 1000;
 
-/** Verifica contra la red los envíos pendientes y actualiza su estado. Nunca lanza. */
+/** Checks pending drips against the chain and updates their status. Never throws. */
 export async function reconcilePending(userId?: string) {
   const pending = await pendingDrips(userId);
   await Promise.all(
@@ -17,7 +17,7 @@ export async function reconcilePending(userId?: string) {
         else if (status === 'not_found' && Date.now() - d.created_at > DROP_AFTER_MS)
           await markDrip(d.id, { status: 'failed', error: 'Transaction not found on the network (dropped)' });
       } catch {
-        // RPC caído: se reintenta en la próxima consulta.
+        // RPC down: retried on the next request.
       }
     }),
   );

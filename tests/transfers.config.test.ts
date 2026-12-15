@@ -1,4 +1,4 @@
-/** C14: los límites de envío de USDC se cambian por variable de entorno, sin tocar código. */
+/** C14: USDC send limits are changed through an environment variable, without touching code. */
 import { afterEach, describe, expect, it } from 'vitest';
 import { config, ConfigError } from '@/server/config';
 
@@ -27,7 +27,7 @@ describe('transfer limits', () => {
     process.env.TRANSFER_MIN_USDC = 'abc';
     expect(() => config.transfers()).toThrow(ConfigError);
     process.env.TRANSFER_MIN_USDC = '10';
-    process.env.TRANSFER_MAX_USDC_PER_DAY = '5'; // máximo menor que el mínimo
+    process.env.TRANSFER_MAX_USDC_PER_DAY = '5'; // maximum lower than the minimum
     expect(() => config.transfers()).toThrow(ConfigError);
     process.env.TRANSFER_MIN_USDC = '0';
     process.env.TRANSFER_MAX_USDC_PER_DAY = '500';
@@ -35,7 +35,7 @@ describe('transfer limits', () => {
     delete process.env.TRANSFER_MIN_USDC;
     process.env.TRANSFER_MAX_USDC_PER_DAY = '0';
     expect(() => config.transfers()).toThrow(/greater than 0/);
-    process.env.TRANSFER_MAX_USDC_PER_DAY = '500.001'; // la UI solo maneja 2 decimales
+    process.env.TRANSFER_MAX_USDC_PER_DAY = '500.001'; // the UI only handles 2 decimals
     expect(() => config.transfers()).toThrow(ConfigError);
   });
 

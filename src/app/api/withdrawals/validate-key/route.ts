@@ -1,7 +1,7 @@
 import { getOffRampProvider } from '@/server/offramp';
 import { handleError, requireWithdrawalUser } from '@/server/withdrawals/http';
 
-/** Valida una llave Bre-B y devuelve el titular. Body: { keyValue } */
+/** Validates a Bre-B key and returns the holder. Body: { keyValue } */
 export async function POST(request: Request) {
   try {
     await requireWithdrawalUser(request);
@@ -11,7 +11,7 @@ export async function POST(request: Request) {
     }
     const provider = await getOffRampProvider();
     const result = await provider.validateRecipientKey(keyValue.trim());
-    // El documento del titular es un dato personal de un tercero: la pantalla solo necesita el nombre.
+    // The holder's ID document is a third party's personal data: the screen only needs the name.
     if (!result.valid) return Response.json({ valid: false, reason: result.reason });
     return Response.json({ valid: true, holderName: result.holderName });
   } catch (e) {

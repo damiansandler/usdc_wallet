@@ -1,4 +1,4 @@
-/** Números que suben hasta su valor (delight): el formato se conserva y el cuadro final es el texto exacto. */
+/** Numbers that count up to their value (delight): the format is kept and the final frame is the exact text. */
 import { describe, expect, it } from 'vitest';
 import { animatedAmount, easeOutExpo, tweenBalance } from '@/lib/ui/motion';
 

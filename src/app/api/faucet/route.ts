@@ -9,7 +9,7 @@ import { USDC_DECIMALS } from '@/lib/usdc';
 
 const fmt = (v: bigint) => formatUnits(v, USDC_DECIMALS);
 
-/** Estado del faucet para el usuario logueado. */
+/** Faucet status for the signed-in user. */
 export async function GET(request: Request) {
   try {
     const user = await requireUser(request);
@@ -34,7 +34,7 @@ export async function GET(request: Request) {
   }
 }
 
-/** Envía un "drip" de USDC de prueba a la wallet embebida del usuario. */
+/** Sends a test USDC "drip" to the user's embedded wallet. */
 export async function POST(request: Request) {
   try {
     const user = await requireUser(request);
@@ -74,7 +74,7 @@ export async function POST(request: Request) {
     let result;
     try {
       result = await sendUsdc(user.walletAddress, drip, (hash) =>
-        // El hash se guarda antes de transmitir: si el RPC tarda, igual se puede seguir la transacción.
+        // The hash is saved before broadcasting: if the RPC is slow, the transaction can still be tracked.
         markDrip(reservation.id, { status: 'pending', tx_hash: hash }),
       );
     } catch (e) {
@@ -88,7 +88,7 @@ export async function POST(request: Request) {
       return Response.json({ error: 'The transfer could not be sent. Try again.' }, { status: 502 });
     }
     if (result.state === 'unknown') {
-      // No es un error: la transacción probablemente salió. Queda 'pending' y se verifica por hash.
+      // Not an error: the transaction probably went out. It stays 'pending' and is checked by hash.
       console.warn('Faucet broadcast without clear RPC response:', result.error);
     }
     return Response.json({ txHash: result.hash, amount: fmt(drip), state: result.state });

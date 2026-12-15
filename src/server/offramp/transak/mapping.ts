@@ -3,9 +3,9 @@ import { decimalStringToNumber, fromScaled, numberToDecimalString, toScaled } fr
 import type { MxDetails, MxOrder, MxOrderStatus, MxQuote } from '@/server/mx-withdrawals/types';
 
 /**
- * Traducción Transak ↔ app. Es el único lugar (junto con `api.ts` y `http.ts`) que conoce los
- * nombres, estados y formatos de Transak. Transak manda montos como `number`: se convierten a
- * decimales exactos en la frontera y nunca se opera con floats.
+ * Transak ↔ app translation. It is the only place (along with `api.ts` and `http.ts`) that knows
+ * Transak's names, states and formats. Transak sends amounts as `number`: they are converted to
+ * exact decimals at the boundary and floats are never used for arithmetic.
  */
 
 const STATUS: Record<string, MxOrderStatus> = {
@@ -29,7 +29,7 @@ type Obj = Record<string, unknown>;
 const obj = (v: unknown): Obj => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Obj) : {});
 const str = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v.trim() : null);
 
-/** number de Transak → entero escalado. Redondea el ruido de float (0.1 + 0.2) al decimal pedido. */
+/** Transak number → scaled integer. Rounds float noise (0.1 + 0.2) to the requested decimal. */
 function scaled(v: unknown, decimals: number): bigint | null {
   if (typeof v !== 'number' && typeof v !== 'string') return null;
   try {
@@ -41,24 +41,24 @@ function scaled(v: unknown, decimals: number): bigint | null {
   }
 }
 
-/** Pesos por USDC con 2 decimales, a partir de lo bruto (lo que recibe + comisión) y los USDC. */
+/** Pesos per USDC with 2 decimals, from the gross amount (what the user receives + fee) and the USDC. */
 function rateFrom(receiveCents: bigint | null, feeCents: bigint | null, units: bigint | null): string | null {
   if (receiveCents === null || feeCents === null || !units) return null;
   const gross = receiveCents + feeCents;
-  // centavos de peso por USDC = gross * 10^6 / units, redondeado al centavo
+  // peso cents per USDC = gross * 10^6 / units, rounded to the cent
   const rateCents = (gross * 1_000_000n * 2n + units) / (units * 2n);
   return fromScaled(rateCents, 2).replace(/^(\d+)$/, '$1.00').replace(/^(\d+\.\d)$/, '$10');
 }
 
 export function orderFromTransak(raw: unknown): MxOrder {
   const o = obj(raw);
-  // Verificado en staging (2026-11-14): en una venta la dirección de depósito viene en
-  // `cryptoPaymentData.paymentAddress`; `walletAddress` no viene. Se acepta cualquiera de las dos.
+  // Verified on staging (2026-11-14): on a sale the deposit address comes in
+  // `cryptoPaymentData.paymentAddress`; `walletAddress` does not come. Either one is accepted.
   const wallet = str(obj(o.cryptoPaymentData).paymentAddress) ?? str(o.walletAddress);
   const receiveCents = scaled(o.fiatAmount, 2);
   const feeCents = scaled(o.totalFeeInFiat, 2);
   const cryptoUnits = scaled(o.cryptoAmount, 6);
-  // Verificado en staging: la tarjeta de cobro viene en `cardDetails` con `last4`. Nunca se lee otro dato de la tarjeta.
+  // Verified on staging: the payout card comes in `cardDetails` with `last4`. No other card data is ever read.
   const last4 = str(obj(o.cardDetails).last4) ?? str(obj(o.cardPaymentData).cardLast4);
   return {
     id: str(o.id) ?? str(o._id) ?? '',
@@ -77,7 +77,7 @@ export function orderFromTransak(raw: unknown): MxOrder {
   };
 }
 
-/** Respuesta de la cotización pública (`response`) → cotización de la app para `amountUnits` USDC. */
+/** Public quote response (`response`) → app quote for `amountUnits` USDC. */
 export function quoteFromTransak(raw: unknown, amountUnits: bigint): MxQuote {
   const q = obj(raw);
   const receiveCents = scaled(q.fiatAmount, 2);
@@ -87,7 +87,7 @@ export function quoteFromTransak(raw: unknown, amountUnits: bigint): MxQuote {
   return { amountUnits, rateMxn: rate, feeCents, receiveCents };
 }
 
-/** Parámetros del widget de venta: monto bloqueado, MXN a tarjeta, USDC en Polygon. */
+/** Sell widget parameters: locked amount, MXN to card, USDC on Polygon. */
 export function widgetParams(args: {
   apiKey: string;
   referrerDomain: string;
@@ -104,11 +104,11 @@ export function widgetParams(args: {
     fiatCurrency: 'MXN',
     cryptoCurrencyCode: 'USDC',
     network: 'polygon',
-    // Transak pide un number. Los retiros tienen como máximo 2 decimales (la app no deja más) y
-    // montos chicos: el number representa el decimal exacto.
+    // Transak wants a number. Withdrawals have at most 2 decimals (the app allows no more) and
+    // small amounts: the number represents the exact decimal.
     cryptoAmount: decimalStringToNumber(fromScaled(args.amountUnits, 6)),
     paymentMethod: 'credit_debit_card',
-    // Transak avisa a la app (evento) en vez de mostrar la dirección: el envío lo hace la app.
+    // Transak notifies the app (event) instead of showing the address: the app does the send.
     walletRedirection: true,
     partnerOrderId: args.withdrawalId,
     partnerCustomerId: args.userId,
@@ -136,7 +136,7 @@ export function widgetParams(args: {
   return params as Record<string, unknown> & { userData?: unknown };
 }
 
-/** Lo único que se registra de una respuesta: sus claves (nunca valores, que pueden traer datos personales). */
+/** The only thing logged from a response: its keys (never values, which can carry personal data). */
 export function summarizeForLog(data: unknown): string[] | string | null {
   if (Array.isArray(data)) return `array(${data.length})`;
   if (data && typeof data === 'object') return Object.keys(data).slice(0, 20);

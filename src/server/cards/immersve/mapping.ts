@@ -1,8 +1,8 @@
 import type { KycStatus } from '../types';
 
 /**
- * Traducción de formatos de Immersve. Solo este directorio conoce sus nombres y estados.
- * Montos: el fondeo usa unidades USDC (6 decimales); el simulador de pagos usa centavos de USD.
+ * Translation of Immersve formats. Only this directory knows its names and states.
+ * Amounts: funding uses USDC units (6 decimals); the payment simulator uses USD cents.
  */
 
 const UNITS_PER_CENT = 10_000n; // 10^(6-2)
@@ -16,20 +16,20 @@ export function centsToUnits(cents: bigint): bigint {
   return cents * UNITS_PER_CENT;
 }
 
-/** "YYYYMM…" o "YYYY-MM…" → los primeros 6 dígitos (año y mes). */
+/** "YYYYMM…" or "YYYY-MM…" → the first 6 digits (year and month). */
 function yearMonth(raw: string): string {
   const digits = String(raw ?? '').replace(/\D/g, '');
   if (digits.length < 6) throw new Error('Invalid card expiry');
   return digits.slice(0, 6);
 }
 
-/** Vencimiento para mostrar: "MM/YY". */
+/** Expiry for display: "MM/YY". */
 export function expiryLabel(raw: string): string {
   const ym = yearMonth(raw);
   return `${ym.slice(4, 6)}/${ym.slice(2, 4)}`;
 }
 
-/** Vencimiento para el simulador de pagos: "YYYYMM". */
+/** Expiry for the payment simulator: "YYYYMM". */
 export function simulatorExpiry(raw: string): string {
   return yearMonth(raw);
 }
@@ -44,7 +44,7 @@ export type KycView = {
   needsExpectedSpend: boolean;
 };
 
-/** Estado de la verificación de identidad a partir de los "spending prerequisites" de Immersve. */
+/** Identity verification status from Immersve's "spending prerequisites". */
 export function kycFromPrerequisites(body: unknown): KycView {
   const items: Prerequisite[] = Array.isArray((body as { prerequisites?: unknown })?.prerequisites)
     ? ((body as { prerequisites: Prerequisite[] }).prerequisites)
@@ -59,7 +59,7 @@ export function kycFromPrerequisites(body: unknown): KycView {
     else if (kycItem.status === 'pending') kyc = 'pending';
     else kyc = 'required';
   } else {
-    // Identidad ok: falta que el chequeo AML termine para poder emitir.
+    // Identity ok: the AML check still has to finish before a card can be issued.
     kyc = aml && aml.status !== 'ok' ? (aml.status === 'blocked' ? 'rejected' : 'pending') : 'approved';
   }
 

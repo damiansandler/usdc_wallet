@@ -2,7 +2,7 @@ import { withdrawalDeps } from '@/server/withdrawals/deps';
 import { listUserWithdrawals, startWithdrawal } from '@/server/withdrawals/flow';
 import { handleError, requireWithdrawalUser, toPublic } from '@/server/withdrawals/http';
 
-/** Retiros del usuario (los activos se actualizan contra la red y el proveedor). */
+/** The user's withdrawals (active ones are updated against the chain and the provider). */
 export async function GET(request: Request) {
   try {
     const user = await requireWithdrawalUser(request);
@@ -14,9 +14,9 @@ export async function GET(request: Request) {
 }
 
 /**
- * Inicia un retiro: valida, cotiza y crea el payout. Devuelve la autorización a firmar.
+ * Starts a withdrawal: validates, quotes and creates the payout. Returns the authorization to sign.
  * Body: { amountUsdc, keyValue, idempotencyKey }
- * Bre-B no pide datos del destinatario: se usa el titular registrado de la llave.
+ * Bre-B does not ask for recipient details: the key's registered holder is used.
  */
 export async function POST(request: Request) {
   try {

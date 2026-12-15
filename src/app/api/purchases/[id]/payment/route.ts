@@ -2,7 +2,7 @@ import { purchaseDeps } from '@/server/purchases/deps';
 import { bindPayment } from '@/server/purchases/flow';
 import { handleError, requirePurchaseUser, toPublic } from '@/server/purchases/http';
 
-/** El navegador informa el paymentId de Coinflow; se verifica contra Coinflow. Body: { paymentId } */
+/** The browser reports Coinflow's paymentId; it is verified against Coinflow. Body: { paymentId } */
 export async function POST(request: Request, ctx: RouteContext<'/api/purchases/[id]/payment'>) {
   try {
     const user = await requirePurchaseUser(request);

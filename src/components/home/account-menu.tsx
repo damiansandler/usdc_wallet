@@ -11,7 +11,7 @@ export function initials(email: string) {
   return (letters || '··').toUpperCase();
 }
 
-/** Cuenta arriba a la derecha: email, Personal / Admin, Manage wallet y Log out. */
+/** Account at the top right: email, Personal / Admin, Manage wallet and Log out. */
 export function AccountMenu({
   email,
   isAdmin,

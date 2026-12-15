@@ -1,6 +1,6 @@
 import { ApiError } from '@/lib/api';
 
-/** Datos EIP-712 que arma el servidor para que el usuario firme (Privy). */
+/** EIP-712 data the server builds for the user to sign (Privy). */
 export type TypedData = {
   domain: { name: string; version: string; chainId: number; verifyingContract: string };
   types: Record<string, { name: string; type: string }[]>;
@@ -8,7 +8,7 @@ export type TypedData = {
   message: Record<string, unknown>;
 };
 
-/** eth_signTypedData_v4 espera el tipo EIP712Domain declarado. */
+/** eth_signTypedData_v4 expects the EIP712Domain type to be declared. */
 export function withDomainType(t: TypedData) {
   return {
     ...t,
@@ -24,7 +24,7 @@ export function withDomainType(t: TypedData) {
   };
 }
 
-/** Mensaje para el usuario a partir de un error de la API o de la firma. */
+/** Message for the user from an API or signing error. */
 export function message(e: unknown) {
   if (e instanceof ApiError) return e.message;
   // The browser's own text for a lost connection ("Failed to fetch", "Load failed") means nothing to the user.
@@ -43,7 +43,7 @@ export function messageAfterSigning(e: unknown) {
   return "We couldn't confirm your transfer. Check your connection and confirm again: it won't be sent twice.";
 }
 
-/** Corta a 2 decimales sin redondear ("12.349" → "12.34"): el "Max" nunca supera el saldo. */
+/** Truncates to 2 decimals without rounding ("12.349" → "12.34"): "Max" never exceeds the balance. */
 export function floor2(v: string) {
   const [i, d = ''] = v.split('.');
   return d ? `${i}.${d.slice(0, 2)}`.replace(/\.?0+$/, '') || '0' : i;

@@ -3,8 +3,8 @@ import { mxWithdrawalDeps } from '@/server/mx-withdrawals/deps';
 import { handleError, jsonBody, requireMxUser, toPublic } from '@/server/mx-withdrawals/http';
 
 /**
- * El navegador avisa qué orden confirmó el usuario en Transak. Body: { orderId }. El servidor la lee
- * de Transak, la verifica y devuelve la autorización a firmar (el destino sale de la orden).
+ * The browser reports which order the user confirmed in Transak. Body: { orderId }. The server reads it
+ * from Transak, verifies it and returns the authorization to sign (the destination comes from the order).
  */
 export async function POST(request: Request, ctx: RouteContext<'/api/mx-withdrawals/[id]/order'>) {
   try {

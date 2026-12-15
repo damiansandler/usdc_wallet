@@ -1,4 +1,4 @@
-/** Rutas de Send → Cash → Colombia: sesión de Privy y proveedor falsos. */
+/** Send → Cash → Colombia routes: fake Privy session and provider. */
 import { randomUUID } from 'node:crypto';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { RecipientKeyValidation } from '@/server/offramp/types';
@@ -38,7 +38,7 @@ const post = (body: unknown) =>
   new Request('http://localhost/api', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
 
 describe('POST /api/withdrawals/validate-key', () => {
-  it('devuelve el titular pero nunca su número de documento (dato personal de un tercero)', async () => {
+  it('returns the holder but never their ID number (personal data of a third party)', async () => {
     validation.result = { valid: true, holderName: 'Juan Pérez', holderIdNumber: '1020304050' };
     const res = await validateKey(post({ keyValue: '3001234567' }));
     expect(res.status).toBe(200);
@@ -47,7 +47,7 @@ describe('POST /api/withdrawals/validate-key', () => {
     expect(JSON.stringify(body)).not.toContain('1020304050');
   });
 
-  it('una llave inexistente devuelve valid: false con el motivo', async () => {
+  it('a nonexistent key returns valid: false with the reason', async () => {
     validation.result = { valid: false, reason: 'Key not found' };
     const res = await validateKey(post({ keyValue: '3009999999' }));
     expect(res.status).toBe(200);
@@ -63,8 +63,8 @@ describe('POST /api/withdrawals', () => {
   });
 });
 
-// Spec 007: la cuenta demo la comparten todos los visitantes; la llave y el titular que cargó uno no los ve el siguiente.
-describe('cuenta demo: la llave y el titular no vuelven en ninguna respuesta', () => {
+// Spec 007: all visitors share the demo account; the key and holder one visitor entered are not seen by the next.
+describe('demo account: the key and holder never come back in any response', () => {
   afterEach(() => vi.unstubAllEnvs());
 
   async function everything(email: string) {
@@ -80,14 +80,14 @@ describe('cuenta demo: la llave y el titular no vuelven en ninguna respuesta', (
     return [...withdrawals, withdrawal];
   }
 
-  it('ni en la lista, ni en el detalle, ni en el comprobante', async () => {
+  it('not in the list, not in the detail, not in the receipt', async () => {
     const views = await everything('demo@example.com');
     expect(views).toHaveLength(2);
     for (const v of views) expect(v).toMatchObject({ status: 'completed', amountUsdc: '5.00', keyValue: null, holderName: null });
     expect(buildReceipt).toHaveBeenLastCalledWith(expect.anything(), { hideCounterparty: true });
   });
 
-  it('una cuenta común los sigue viendo', async () => {
+  it('a regular account still sees them', async () => {
     const views = await everything('carlos@example.com');
     expect(views).toHaveLength(2);
     for (const v of views) expect(v).toMatchObject({ keyValue: '@mama-medellin', holderName: 'Rosa Pérez' });

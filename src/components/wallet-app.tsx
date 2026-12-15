@@ -33,7 +33,7 @@ export default function WalletApp({ view = 'home' }: { view?: AppView }) {
 
   const demo = useDemoLogin(ready, authenticated);
 
-  // Sin sesión: pantalla de ingreso a ancho completo (salvo mientras entra solo el demo).
+  // No session: full-width sign-in screen (except while the demo is signing in on its own).
   if (ready && !authenticated && demo !== 'running') return <SignInScreen notice={demo === 'failed' ? DEMO_UNAVAILABLE : null} />;
   if (!ready || demo === 'running')
     return (
@@ -47,16 +47,16 @@ export default function WalletApp({ view = 'home' }: { view?: AppView }) {
 }
 
 /**
- * "Launch demo" (spec 007, ADR 0016): con `?demo` en la dirección y sin sesión, entra solo con la cuenta
- * de prueba de Privy. Corre una sola vez y solo sin sesión: una sesión ya abierta nunca se reemplaza.
+ * "Launch demo" (spec 007, ADR 0016): with `?demo` in the URL and no session, it signs in on its own with the
+ * Privy test account. Runs only once and only without a session: an open session is never replaced.
  */
 function useDemoLogin(ready: boolean, authenticated: boolean): DemoStatus {
   const { sendCode, loginWithCode } = useLoginWithEmail();
-  // Se decide una vez, al abrir la página (en el servidor no hay dirección: queda en false y no cambia lo que se pinta,
-  // porque mientras Privy no está listo se ve la pantalla de carga de todos modos).
+  // Decided once, when the page opens (the server has no URL: it stays false and doesn't change what is rendered,
+  // because while Privy isn't ready the loading screen shows anyway).
   const [creds] = useState(() =>
     typeof window !== 'undefined' && wantsDemo(window.location.search)
-      ? // Escritas literalmente para que Next las incruste al compilar.
+      ? // Written literally so Next inlines them at build time.
         demoCredentials({
           NEXT_PUBLIC_DEMO_EMAIL: process.env.NEXT_PUBLIC_DEMO_EMAIL,
           NEXT_PUBLIC_DEMO_CODE: process.env.NEXT_PUBLIC_DEMO_CODE,
@@ -69,7 +69,7 @@ function useDemoLogin(ready: boolean, authenticated: boolean): DemoStatus {
 
   useEffect(() => {
     if (!ready || typeof window === 'undefined' || !wantsDemo(window.location.search)) return;
-    // Se borra `?demo` enseguida (también con sesión abierta): recargar o volver tras un error no repite el intento.
+    // `?demo` is removed right away (also with an open session): reloading or coming back after an error doesn't retry.
     window.history.replaceState(window.history.state, '', stripDemoParam(window.location.href));
     if (!shouldStartDemo({ ready, authenticated, started: started.current, creds })) return;
     started.current = true;
@@ -88,13 +88,13 @@ function CenteredNote({ children }: { children: React.ReactNode }) {
   );
 }
 
-// Si la wallet no aparece en este tiempo, se ofrecen reintentar y salir en vez de dejar al usuario trancado.
+// If the wallet doesn't show up within this time, offer retry and sign out instead of leaving the user stuck.
 const WALLET_TIMEOUT_MS = 20_000;
 
 /**
- * Espera la wallet embebida y, si el usuario no tiene ninguna, la crea.
- * El ingreso con código sin la ventana de Privy (`useLoginWithEmail`) no siempre dispara
- * `createOnLogin`: un usuario nuevo quedaba para siempre en "Creating your wallet…".
+ * Waits for the embedded wallet and, if the user has none, creates it.
+ * Code sign-in without Privy's window (`useLoginWithEmail`) does not always trigger
+ * `createOnLogin`: a new user used to be stuck forever on "Creating your wallet…".
  */
 function EnsureWallet({ walletsReady, hasLinkedWallet, onLogout }: { walletsReady: boolean; hasLinkedWallet: boolean; onLogout: () => void }) {
   const { createWallet } = useCreateWallet();
@@ -108,7 +108,7 @@ function EnsureWallet({ walletsReady, hasLinkedWallet, onLogout }: { walletsRead
       await createWallet();
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
-      // Si Privy dice que ya existe, solo falta que cargue: no es un error para el usuario.
+      // If Privy says it already exists, it just needs to load: not an error for the user.
       if (!/already/i.test(msg)) setError(msg || 'Could not create your wallet');
     }
   }, [createWallet]);
@@ -154,11 +154,11 @@ const NAV: { view: AppView; href: string; label: string; icon: typeof HomeIcon }
 ];
 
 /**
- * Estructura de la app (dirección B):
- * - Celular: en Home, banda azul arriba (marca + cuenta + saldo) que termina en borde recto;
- *   en las demás vistas, barra blanca. Barra inferior con Home / Card / Activity.
- * - Escritorio: menú lateral blanco, cuenta arriba a la derecha y una columna centrada de 880 px
- *   (estructura de producción).
+ * App structure (direction B):
+ * - Mobile: on Home, blue band at the top (brand + account + balance) ending in a straight edge;
+ *   on the other views, white bar. Bottom bar with Home / Card / Activity.
+ * - Desktop: white side menu, account at the top right and a centered 880 px column
+ *   (production structure).
  */
 function AppShell({ view, address, email, onLogout }: { view: AppView; address: Address; email: string; onLogout: () => void }) {
   const api = useApi();
@@ -169,12 +169,12 @@ function AppShell({ view, address, email, onLogout }: { view: AppView; address: 
   const [faucet, setFaucet] = useState<FaucetStatus | null>(null);
   const [faucetError, setFaucetError] = useState<string | null>(null);
   const [sheet, setSheet] = useState<'add' | 'send' | 'withdraw' | 'wallet' | null>(null);
-  /** Se incrementa para recargar los movimientos después de un cambio. */
+  /** Incremented to reload the activity after a change. */
   const [activityKey, setActivityKey] = useState(0);
   const isAdmin = !!faucet?.isAdmin;
   const canTransact = !!faucet && !faucet.isAdmin;
-  // La cuenta admin es la tesorería: no tiene tarjeta (la API también la rechaza).
-  // Hasta saber que no es admin (el estado del faucet lo dice), "Card" no se muestra.
+  // The admin account is the treasury: it has no card (the API rejects it too).
+  // Until we know it isn't admin (the faucet state says so), "Card" isn't shown.
   const nav = NAV.filter((item) => item.view !== 'card' || canTransact);
   const home = view === 'home';
 
@@ -244,9 +244,9 @@ function AppShell({ view, address, email, onLogout }: { view: AppView; address: 
   const account = (tone: 'light' | 'onHero') => <AccountMenu email={email} isAdmin={isAdmin} tone={tone} onManageWallet={() => setSheet('wallet')} onLogout={onLogout} />;
 
   return (
-    // Celular: fondo blanco debajo del azul (lienzo); escritorio: el gris muy claro de producción.
+    // Mobile: white background under the blue (canvas); desktop: production's very light gray.
     <div className="min-h-screen w-full bg-white lg:bg-canvas lg:pl-64">
-      {/* Menú lateral (escritorio) */}
+      {/* Sidebar (desktop) */}
       <aside className="fixed inset-y-0 left-0 hidden w-64 flex-col border-r border-line bg-white px-5 py-7 lg:flex">
         <Link href="/" className="flex items-center gap-3 px-2">
           <Mark size={34} tone="onLight" />
@@ -271,7 +271,7 @@ function AppShell({ view, address, email, onLogout }: { view: AppView; address: 
         </nav>
       </aside>
 
-      {/* Barra superior: azul en la Home del celular (sigue en el bloque del saldo), blanca en el resto. */}
+      {/* Top bar: blue on the mobile Home (continues into the balance block), white elsewhere. */}
       <header
         className={`top-0 z-30 flex items-center justify-between gap-3 px-5 pb-3 pt-safe lg:sticky lg:border-0 lg:bg-canvas/90 lg:px-10 lg:pb-3 lg:pt-6 lg:backdrop-blur ${
           home ? 'relative bg-hero text-white' : 'sticky border-b border-line bg-white/95 text-ink backdrop-blur'
@@ -287,13 +287,13 @@ function AppShell({ view, address, email, onLogout }: { view: AppView; address: 
       </header>
 
       {/*
-        Tablet (768–1023): columna de 640 px centrada en vez del diseño del celular estirado. En la Home el ancho
-        máximo es solo del escritorio: en tablet la banda azul del saldo sigue al encabezado de lado a lado.
+        Tablet (768–1023): centered 640 px column instead of the stretched mobile design. On Home the max
+        width is desktop-only: on tablet the balance's blue band runs edge to edge, continuing the header.
       */}
       <main className={`mx-auto flex w-full flex-col lg:max-w-[880px] pb-28 lg:px-10 lg:pb-12 ${home ? '' : 'gap-5 px-5 pt-5 md:max-w-[640px] lg:max-w-[880px] lg:pt-2'}`}>
         {home ? (
           <>
-            {/* Título de la página para lectores de pantalla (antes el primero era "Borrow at 1.27%"). */}
+            {/* Page title for screen readers (before, the first one was "Borrow at 1.27%"). */}
             <h1 className="sr-only">Home</h1>
             <BalanceCard
               balance={balance}
@@ -308,7 +308,7 @@ function AppShell({ view, address, email, onLogout }: { view: AppView; address: 
               onWithdraw={() => setSheet('withdraw')}
               onReceive={() => setSheet('wallet')}
             />
-            {/* Pedido del PM: Borrow al lado de la tarjeta en el escritorio (mismo ancho y alto) y debajo en el celular. */}
+            {/* PM's request: Borrow next to the card on desktop (same width and height) and below on mobile. */}
             <div className="mx-auto flex w-full flex-col gap-4 px-5 pt-5 md:max-w-[640px] lg:max-w-none lg:gap-5 lg:px-0">
               {canTransact && (
                 <div className="grid gap-4 lg:grid-cols-2 lg:gap-5">
@@ -332,7 +332,7 @@ function AppShell({ view, address, email, onLogout }: { view: AppView; address: 
         )}
       </main>
 
-      {/* Navegación inferior (celular) */}
+      {/* Bottom navigation (mobile) */}
       <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-30 flex justify-around border-t border-line bg-white/95 px-4 pb-safe backdrop-blur md:justify-center md:gap-20 lg:hidden">
         {nav.map((item) => {
           const active = item.view === view;

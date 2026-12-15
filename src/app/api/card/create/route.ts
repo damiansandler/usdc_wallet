@@ -2,7 +2,7 @@ import { cardDeps } from '@/server/cards/deps';
 import { createCard } from '@/server/cards/flow';
 import { bad, handleError, jsonBody, requireCardUser } from '@/server/cards/http';
 
-/** Crea la única tarjeta del usuario (repetir devuelve la misma). Body: { phone, nickname? } */
+/** Creates the user's only card (repeating returns the same one). Body: { phone, nickname? } */
 export async function POST(request: Request) {
   try {
     const user = await requireCardUser(request);

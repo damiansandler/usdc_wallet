@@ -2,7 +2,7 @@ import { cardDeps } from '@/server/cards/deps';
 import { setFrozen } from '@/server/cards/flow';
 import { bad, handleError, jsonBody, requireCardUser } from '@/server/cards/http';
 
-/** Congela o descongela la tarjeta. Body: { frozen } */
+/** Freezes or unfreezes the card. Body: { frozen } */
 export async function POST(request: Request) {
   try {
     const user = await requireCardUser(request);

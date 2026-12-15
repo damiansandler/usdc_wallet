@@ -1,6 +1,6 @@
 /**
- * Íconos de la dirección B: trazo fino, redondeado, 24×24. Todos son decorativos (aria-hidden):
- * el texto del botón o un aria-label dice qué hacen.
+ * Direction B icons: thin, rounded stroke, 24×24. All are decorative (aria-hidden):
+ * the button's text or an aria-label says what they do.
  */
 type IconProps = { className?: string; strokeWidth?: number };
 
@@ -55,7 +55,7 @@ export const GlobeIcon = (p: IconProps) => (
 );
 export const ExternalIcon = (p: IconProps) => <Svg {...p}><path d="M7 17L17 7M8 7h9v9" /></Svg>;
 
-/** Ruedita de espera (hereda el color del texto). */
+/** Spinner (inherits the text color). */
 export function Spinner({ className = 'w-4 h-4' }: { className?: string }) {
   return (
     <svg className={`${className} animate-spin`} viewBox="0 0 24 24" fill="none" aria-hidden>
@@ -65,7 +65,7 @@ export function Spinner({ className = 'w-4 h-4' }: { className?: string }) {
   );
 }
 
-/** Marca provisoria de la app (el nombre definitivo está pendiente). */
+/** Provisional app mark (the final name is pending). */
 export function Mark({ size = 32, tone = 'onHero' }: { size?: number; tone?: 'onHero' | 'onLight' }) {
   const ring = Math.round(size * 0.38);
   return (
@@ -82,7 +82,7 @@ export function Mark({ size = 32, tone = 'onHero' }: { size?: number; tone?: 'on
   );
 }
 
-/** Banderas simples en círculo (no emoji). */
+/** Simple flags in a circle (not emoji). */
 export function Flag({ country, size = 36, muted = false }: { country: 'CO' | 'MX'; size?: number; muted?: boolean }) {
   return (
     <svg

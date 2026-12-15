@@ -9,12 +9,12 @@ import { AlertIcon, BagIcon, BankIcon, CardIcon, CheckIcon, ChevronDownIcon, Clo
 import { StatusSteps, type Step } from './progress';
 
 /**
- * Pantallas de resultado de un movimiento de plata (spec 006, regla 5 y 8):
- * - `WaitingScreen`: azul (también en el escritorio, pedido del PM), ruedita, 3 pasos y "Close" (la operación sigue sola).
- * - `DoneScreen`: pantalla de éxito estándar (blanco, check verde, monto, detalle), Done y Download receipt.
- * En el escritorio (pedido del PM) las dos van sobre fondo claro: contenido centrado en un ancho acotado y los
- * botones justo debajo; a pantalla completa en azul quedaban vacías y con los botones lejos, al pie.
- * - `NoticeScreen`: blanco, para demorado / falló / cancelado, diciendo siempre si se movió plata.
+ * Result screens for a money movement (spec 006, rules 5 and 8):
+ * - `WaitingScreen`: blue (on desktop too, PM's request), spinner, 3 steps and "Close" (the operation continues on its own).
+ * - `DoneScreen`: standard success screen (white, green check, amount, detail), Done and Download receipt.
+ * On desktop (PM's request) both go on a light background: content centered in a limited width and the
+ * buttons right below; full-screen blue they looked empty with the buttons far away at the bottom.
+ * - `NoticeScreen`: white, for delayed / failed / canceled, always saying whether money moved.
  */
 
 function HeroRings({ cy = 218 }: { cy?: number }) {
@@ -70,15 +70,15 @@ export function WaitingScreen({
 
 export type TicketRow = { label: string; value: string; tone?: 'positive'; mono?: boolean; copy?: string; href?: string };
 
-/** Datos del comprobante que arma cada flujo (los mismos de antes: monto, unidad, estado y filas). */
+/** Receipt data each flow builds (the same as before: amount, unit, status and rows). */
 export type Receipt = {
-  /** Qué representa el monto ("You received", "They got about"…): queda para el lector de pantalla. */
+  /** What the amount represents ("You received", "They got about"…): kept for the screen reader. */
   label: string;
   amount: string;
   unit: string;
-  /** El monto es una estimación (Colombia: el proveedor fija la tasa al pagar): se muestra con "≈". */
+  /** The amount is an estimate (Colombia: the provider sets the rate at payment time): shown with "≈". */
   approx?: boolean;
-  /** Estado que no es "completado" (ej. "Not confirmed by Transak"): fila Status con etiqueta ámbar. */
+  /** A status that isn't "completed" (e.g. "Not confirmed by Transak"): Status row with an amber label. */
   pill?: string;
   rows: TicketRow[];
 };
@@ -92,9 +92,9 @@ const VIA_ICON: Record<DoneVia, (p: { className?: string }) => React.ReactNode> 
 };
 
 /**
- * Pantalla de éxito estándar de fintech (lienzo "Standard fintech success screen", aprobada por el PM):
- * blanco, check verde con dos halos, título, monto grande, a dónde fue, el detalle en una tarjeta y Done.
- * Celular: los botones al pie. Escritorio: todo en una columna centrada de 440 px, con los botones debajo.
+ * Standard fintech success screen (canvas "Standard fintech success screen", approved by the PM):
+ * white, green check with two halos, title, large amount, where it went, the detail in a card and Done.
+ * Mobile: buttons at the bottom. Desktop: everything in a centered 440 px column, with the buttons below.
  */
 export function DoneScreen({
   title,
@@ -117,12 +117,12 @@ export function DoneScreen({
 }) {
   const [open, setOpen] = useState(false);
   const { main, technical } = splitReceiptRows(ticket.rows);
-  // Delight: el monto sube hasta su valor mientras el check se dibuja (la plata "llega"). Los botones están
-  // disponibles desde el primer instante y el último cuadro es el texto exacto.
+  // Delight: the amount counts up to its value while the check draws (the money "arrives"). The buttons are
+  // available from the first instant and the last frame is the exact text.
   const counting = useTween(1, 650);
   return (
-    // flex-[1_0_auto]: el blanco crece con el contenido. Con flex-1 medía lo mismo que la pantalla y, si el
-    // comprobante era más alto, el final (con Done) quedaba sobre el azul del SheetFrame y no se veía.
+    // flex-[1_0_auto]: the white grows with the content. With flex-1 it was as tall as the screen and, if the
+    // receipt was taller, the end (with Done) ended up over the SheetFrame's blue and wasn't visible.
     <div className="on-light flex min-h-full flex-[1_0_auto] flex-col bg-white px-5 pb-safe pt-safe text-ink lg:pb-12 lg:pt-10">
       <div className="mx-auto flex w-full max-w-[440px] flex-1 flex-col lg:flex-none">
         <section className="flex flex-col items-center pt-12 text-center lg:pt-4" role="status">
@@ -134,7 +134,7 @@ export function DoneScreen({
             </span>
           </span>
           <h2 className="mt-4 text-lead font-semibold text-body">{title}</h2>
-          {/* El lector de pantalla lee el monto final; los cuadros intermedios son solo visuales. */}
+          {/* The screen reader reads the final amount; the intermediate frames are visual only. */}
           <p className="sr-only">{`${ticket.label} ${ticket.approx ? 'about ' : ''}${ticket.amount} ${ticket.unit}`}</p>
           <p aria-hidden className="mt-2 flex items-baseline gap-2 tabular-nums">
             <span className="text-amount font-semibold leading-none tracking-[-0.045em]">
@@ -202,7 +202,7 @@ export function DoneScreen({
   );
 }
 
-/** Fila del detalle: etiqueta a la izquierda, valor a la derecha (con enlace y "Copy" en las técnicas). */
+/** Detail row: label on the left, value on the right (with link and "Copy" on the technical ones). */
 function DetailLine({ row, small = false }: { row: TicketRow; small?: boolean }) {
   const [copied, setCopied] = useState(false);
   const text = small ? 'text-sm' : 'text-copy';
@@ -212,7 +212,7 @@ function DetailLine({ row, small = false }: { row: TicketRow; small?: boolean })
       <dd className={`flex min-w-0 items-center gap-2 text-right ${text} font-semibold tabular-nums ${row.tone === 'positive' ? 'text-positive' : ''}`}>
         {row.tone === 'positive' && <CheckIcon className="w-3.5 h-3.5 shrink-0" strokeWidth={3} />}
         {row.href ? (
-          // min-h-11 con margen negativo: área táctil de 44 px sin agrandar la fila.
+          // min-h-11 with negative margin: 44 px touch area without enlarging the row.
           <a href={row.href} target="_blank" rel="noopener noreferrer" className="-my-3 inline-flex min-h-11 items-center gap-1 truncate text-hero">
             {row.value}
             <ExternalIcon className="w-3.5 h-3.5" />
@@ -229,10 +229,10 @@ function DetailLine({ row, small = false }: { row: TicketRow; small?: boolean })
                 setCopied(true);
                 setTimeout(() => setCopied(false), 1500);
               } catch {
-                /* El portapapeles puede no estar disponible: no es un error para el usuario. */
+                /* The clipboard may be unavailable: not an error for the user. */
               }
             }}
-            // La píldora se ve de 26 px, pero el área que se toca mide 46 px (mínimo táctil de 44 px).
+            // The pill looks 26 px, but the tappable area is 46 px (44 px touch minimum).
             className="-my-2.5 shrink-0 py-2.5"
           >
             <span className="flex h-[26px] items-center rounded-full bg-surface px-2.5 text-xs font-semibold text-ink">{copied ? 'Copied' : 'Copy'}</span>
@@ -243,7 +243,7 @@ function DetailLine({ row, small = false }: { row: TicketRow; small?: boolean })
   );
 }
 
-/** Capa blanca con ruedita para esperas cortas del servidor dentro de un flujo ("Checking your order…"). */
+/** White layer with spinner for short server waits inside a flow ("Checking your order…"). */
 export function BusyOverlay({ label }: { label: string }) {
   return (
     <div role="status" aria-live="polite" className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-4 bg-white/95 backdrop-blur-[2px]">
@@ -269,7 +269,7 @@ export function NoticeScreen({
   kind: NoticeKind;
   title: string;
   body?: React.ReactNode;
-  /** false → "No money was moved"; true → se explica en `body`; undefined → no se dice nada. */
+  /** false → "No money was moved"; true → explained in `body`; undefined → nothing is said. */
   moneyMoved?: boolean;
   details?: React.ReactNode;
   actions?: React.ReactNode;

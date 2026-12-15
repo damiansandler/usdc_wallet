@@ -3,7 +3,7 @@ import { getUserPurchase, PurchaseError } from '@/server/purchases/flow';
 import { handleError, requirePurchaseUser } from '@/server/purchases/http';
 import { buildPurchaseReceiptPdf } from '@/server/purchases/receipt';
 
-/** Recibo PDF de una compra depositada (solo su dueño). */
+/** PDF receipt for a deposited purchase (owner only). */
 export async function GET(request: Request, ctx: RouteContext<'/api/purchases/[id]/receipt'>) {
   try {
     const user = await requirePurchaseUser(request);

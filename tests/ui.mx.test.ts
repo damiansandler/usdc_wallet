@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { mxCancelCopy, mxFailure, mxNotice, mxPattern } from '@/lib/ui/mx';
 
-// Spec 006, criterio 7: cada estado del retiro a México con uno de los cuatro patrones, sin jerga.
+// Spec 006, criterion 7: each state of the cash-out to Mexico uses one of the four patterns, without jargon.
 describe('withdraw to Mexico: state → pattern', () => {
   it('maps every state', () => {
     expect(mxPattern('completed', 0, null)).toBe('done');
@@ -31,7 +31,7 @@ describe('withdraw to Mexico: words', () => {
     const r = mxFailure("Transak couldn't complete the order. Your USDC was delivered to Transak; if it doesn't come back to your wallet, contact support with the order number.");
     expect(r.moved).toBe(true);
     expect(r.text).not.toMatch(/USDC/);
-    // Cerrada antes de llegar a Transak: los dólares quedaron en la tesorería, ya no en la wallet.
+    // Closed before reaching Transak: the dollars stayed in the treasury, no longer in the wallet.
     expect(mxFailure('Transak closed the order before your USDC reached it. Your USDC is safe; contact support to get it back.').moved).toBe(true);
   });
 

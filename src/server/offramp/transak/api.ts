@@ -5,7 +5,7 @@ import { MxProviderError, type MxProvider } from '@/server/mx-withdrawals/types'
 import { TransakHttpError, transakRequest } from './http';
 import { orderFromTransak, quoteFromTransak, widgetParams } from './mapping';
 
-/** Proveedor real del retiro a México (Transak). Endpoints verificados en staging el 2026-11-14. */
+/** Real Mexico withdrawal provider (Transak). Endpoints verified on staging on 2026-11-14. */
 export function transakProvider(): MxProvider {
   return {
     async quote(amountUnits) {
@@ -71,7 +71,7 @@ export function transakProvider(): MxProvider {
   };
 }
 
-/** Errores HTTP de Transak → errores de la app (sin el detalle de Transak, que puede traer datos del usuario). */
+/** Transak HTTP errors → app errors (without Transak's detail, which can carry user data). */
 async function call<T>(fn: () => Promise<T>, notFoundOn4xx = false): Promise<T> {
   try {
     return await fn();
@@ -80,14 +80,14 @@ async function call<T>(fn: () => Promise<T>, notFoundOn4xx = false): Promise<T> 
       throw new MxProviderError('not_found', 'Transak order not found');
     }
     if (e instanceof TransakHttpError && e.status >= 400 && e.status < 500 && e.status !== 401 && e.status !== 429) {
-      // Mensaje fijo: el detalle de Transak puede repetir datos del usuario (userData).
+      // Fixed message: Transak's detail can repeat user data (userData).
       throw new MxProviderError('rejected', `Transak rejected the request (${e.status})`);
     }
     throw new MxProviderError('unavailable', 'Transak is unavailable');
   }
 }
 
-/** El iframe solo se abre en un dominio de Transak (https). */
+/** The iframe is only opened on a Transak domain (https). */
 export function isTransakUrl(url: unknown): url is string {
   if (typeof url !== 'string') return false;
   try {

@@ -1,9 +1,9 @@
 /**
- * PIN de la tarjeta en dos pasos (spec 006): elegir 4 dígitos y repetirlos. Sin React, para probarlo.
- * - `choose`: faltan dígitos en el primero.
- * - `confirm`: el primero está completo; falta el segundo.
- * - `mismatch`: el segundo no coincide (se vuelve a pedir).
- * - `ok`: coinciden; se puede guardar.
+ * Card PIN in two steps (spec 006): choose 4 digits and repeat them. No React, so it can be tested.
+ * - `choose`: digits missing in the first one.
+ * - `confirm`: the first is complete; the second is missing.
+ * - `mismatch`: the second doesn't match (it is asked for again).
+ * - `ok`: they match; it can be saved.
  */
 export type PinStep = 'choose' | 'confirm' | 'mismatch' | 'ok';
 

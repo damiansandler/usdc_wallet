@@ -4,26 +4,26 @@ export const SIM_SCENARIOS = ['none', 'quote_error', 'quote_expired', 'tos_requi
 export type SimScenario = (typeof SIM_SCENARIOS)[number];
 
 export type SimConfig = {
-  /** UNVERIFIED: tasa arbitraria, no es la de Mural. */
+  /** UNVERIFIED: arbitrary rate, not Mural's. */
   fxRateCopPerUsd: string;
-  /** UNVERIFIED: comisión de cambio en %. */
+  /** UNVERIFIED: FX fee in %. */
   exchangeFeePercent: string;
-  /** UNVERIFIED: comisión fija por payout. */
+  /** UNVERIFIED: flat fee per payout. */
   transactionFeeUsdc: string;
-  /** UNVERIFIED: Mural informa `minTransactionValue` pero no documenta el valor para COP. */
+  /** UNVERIFIED: Mural reports `minTransactionValue` but does not document the value for COP. */
   minAmountUsdc: string;
-  /** UNVERIFIED: Mural no documenta un vencimiento de cotización. */
+  /** UNVERIFIED: Mural does not document a quote expiry. */
   quoteTtlSeconds: number;
-  /** Tiempo entre ejecutar y que el payout fiat pase a `pending`. */
+  /** Time between execution and the fiat payout moving to `pending`. */
   pendingDelayMs: number;
-  /** El sandbox real deposita 100 USDC en la primera Account de cada Organization. */
+  /** The real sandbox deposits 100 USDC into the first Account of each Organization. */
   startingBalanceUsdc: string;
   scenario: SimScenario;
-  /** UNVERIFIED: valor de `blockchain` para Amoy en el sandbox. */
+  /** UNVERIFIED: `blockchain` value for Amoy in the sandbox. */
   blockchain: MuralBlockchain;
   /**
-   * Dirección de depósito de la cuenta simulada. Los USDC enviados ahí son reales (testnet),
-   * así que conviene que sea una wallet propia (la app usa la tesorería) y no una inventada.
+   * Deposit address of the simulated account. USDC sent there is real (testnet),
+   * so it should be a wallet we own (the app uses the treasury), not a made-up one.
    */
   depositAddress: string;
 };

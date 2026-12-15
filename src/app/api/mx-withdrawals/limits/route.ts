@@ -2,7 +2,7 @@ import { fmt, mxLimits } from '@/server/mx-withdrawals/flow';
 import { mxWithdrawalDeps } from '@/server/mx-withdrawals/deps';
 import { handleError, requireMxUser, toPublic } from '@/server/mx-withdrawals/http';
 
-/** Límites de Withdraw → México, si hacen falta los datos y el retiro en curso. */
+/** Withdraw → Mexico limits, whether the details are needed, and the withdrawal in progress. */
 export async function GET(request: Request) {
   try {
     const user = await requireMxUser(request);

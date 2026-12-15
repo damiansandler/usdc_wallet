@@ -8,8 +8,8 @@ import { forgetSession, getAccount, updateAccount, type CardAccount } from './st
 import { CardProviderError, type CardProvider } from './types';
 
 /**
- * Piezas compartidas de la tarjeta (specs/004-virtual-card-immersve): dependencias, errores y la
- * sesión con el proveedor (tokens cifrados en la base, renovados bajo un lock por usuario).
+ * Shared card pieces (specs/004-virtual-card-immersve): dependencies, errors and the
+ * provider session (tokens encrypted in the database, refreshed under a per-user lock).
  */
 
 export type CardUser = { id: string; email: string | null; walletAddress: Address };
@@ -23,10 +23,10 @@ export type CardDeps = {
     txStatus(hash: Hash): Promise<'confirmed' | 'reverted' | 'pending' | 'not_found'>;
     authorizationUsed(authorizer: Address, nonce: Hex): Promise<boolean>;
     treasuryAddress(): Address;
-    /** true si la tesorería tiene POL para pagar el gas de pagos de prueba y devoluciones. */
+    /** true if the treasury has POL to pay the gas for test payments and refunds. */
     treasuryHasGas(): Promise<boolean>;
   };
-  /** Espejo de saldo y pagos de prueba (ADR 0013, solo testnet). */
+  /** Mirror of balance and test payments (ADR 0013, testnet only). */
   mirrorEnabled: () => boolean;
   authorizationTtlSeconds: number;
   now: () => number;
@@ -64,7 +64,7 @@ export class CardError extends Error {
 
 export const UNAVAILABLE = 'The card service is unavailable. Nothing was charged or moved. Try again later.';
 
-/** Convierte un error del proveedor en "servicio no disponible" (los demás errores siguen igual). */
+/** Turns a provider error into "service unavailable" (other errors stay as they are). */
 export async function guard<T>(fn: () => Promise<T>): Promise<T> {
   try {
     return await fn();
@@ -74,11 +74,11 @@ export async function guard<T>(fn: () => Promise<T>): Promise<T> {
   }
 }
 
-// Se renueva un poco antes de que venza para no usar un token que expira en medio del pedido.
+// Refreshed a little before expiry so a token does not expire in the middle of a request.
 const RENEW_MARGIN_MS = 60 * 1000;
 const FALLBACK_TTL_MS = 10 * 60 * 1000;
 
-/** Vencimiento (ms) leído del JWT de acceso; si no se puede leer, un vencimiento corto. */
+/** Expiry (ms) read from the access JWT; if it cannot be read, a short expiry. */
 export function tokenExpiry(accessToken: string, now: number): number {
   try {
     const payload = JSON.parse(Buffer.from(accessToken.split('.')[1] ?? '', 'base64url').toString('utf8')) as { exp?: unknown };
@@ -94,9 +94,9 @@ export function sealSession(s: { accessToken: string; refreshToken: string }, no
 }
 
 /**
- * Token de acceso vigente del usuario, renovándolo si venció. `null` si no hay sesión o el proveedor
- * ya no acepta el refresh token: el usuario tiene que volver a firmar el login.
- * El refresh token es de un solo uso: la renovación va bajo un lock por usuario.
+ * The user's valid access token, refreshing it if expired. `null` if there is no session or the provider
+ * no longer accepts the refresh token: the user must sign the login again.
+ * The refresh token is single-use: the refresh runs under a per-user lock.
  */
 export async function accessToken(user: CardUser, deps: CardDeps): Promise<{ token: string; account: CardAccount } | null> {
   const account = await getAccount(user.id);
@@ -106,7 +106,7 @@ export async function accessToken(user: CardUser, deps: CardDeps): Promise<{ tok
   return withAdvisoryLock(`card-session:${user.id}`, async () => {
     const current = await getAccount(user.id);
     if (!current || !current.refreshTokenSealed) return null;
-    // Otro pedido ya la renovó mientras esperábamos el lock.
+    // Another request already refreshed it while we waited for the lock.
     if (current.accessExpiresAt - RENEW_MARGIN_MS > deps.now()) return { token: openToken(current.accessTokenSealed), account: current };
     let renewed: { accessToken: string; refreshToken: string };
     try {

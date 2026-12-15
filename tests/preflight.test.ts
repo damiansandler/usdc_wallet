@@ -6,12 +6,12 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { testDbUrl } from './helpers';
 import { migrateUntil } from './migrate-until';
 
-// Spec 005, fase 0, criterio 1: el chequeo previo corre, no cambia nada y detecta cada problema.
-// Usa su propia base (no offramp_test): necesita filas inválidas a propósito.
+// Spec 005, phase 0, criterion 1: the pre-flight check runs, changes nothing and detects every problem.
+// It uses its own database (not offramp_test): it needs deliberately invalid rows.
 
 const FILE = path.resolve(import.meta.dirname, '../specs/005-database-audit/preflight.sql');
 const ADMIN_URL = testDbUrl('postgres');
-// Nombre único por proceso: dos corridas en paralelo no se pisan.
+// Unique name per process: two parallel runs don't step on each other.
 const DB = `offramp_preflight_test_${process.pid}`;
 const URL = testDbUrl(DB);
 
@@ -78,7 +78,7 @@ async function recreate() {
     await c.query(`DROP DATABASE IF EXISTS ${DB} WITH (FORCE)`);
     await c.query(`CREATE DATABASE ${DB}`);
   });
-  // El chequeo previo corre ANTES de la 008: la base de prueba queda en la 007 para poder cargar datos inválidos.
+  // The pre-flight check runs BEFORE 008: the test database stays at 007 so invalid data can be loaded.
   await migrateUntil(URL, '007_mx_withdrawals.sql');
 }
 
@@ -110,18 +110,18 @@ describe('preflight.sql (spec 005, phase 0)', () => {
     const sql = readFileSync(FILE, 'utf8').replace(/--.*$/gm, '').trim();
     expect(sql.startsWith('BEGIN TRANSACTION READ ONLY;')).toBe(true);
     expect(sql.endsWith('ROLLBACK;')).toBe(true);
-    // Nada que escriba: ni DDL ni DML.
+    // Nothing that writes: neither DDL nor DML.
     expect(sql).not.toMatch(/\b(INSERT|UPDATE|DELETE|CREATE|ALTER|DROP|TRUNCATE|GRANT|REVOKE)\b/i);
   });
 
   it('returns one row per expected check, all zero on clean data, and changes nothing', async () => {
     await withDb(URL, async (c) => {
-      // Una fila válida por tabla.
+      // One valid row per table.
       await c.query(`INSERT INTO drips (user_id, address, amount, status, tx_hash) VALUES ('u1', '0xa', 10000, 'confirmed', ${H(1)})`);
       await c.query(purchase(uuid(1), { status: 'deposited', forward: H(2), depositedAt: NOW }));
       await c.query(wd(uuid(2), 'completed', okData({ depositTxHash: H(3).slice(1, -1), providerPayoutId: 'p-1' })));
       await c.query(transfer(uuid(3), 'confirmed', H(4)));
-      await c.query(cardPayment(uuid(4), 'not_collected', 'NULL')); // legítimo: vencido sin transmitir
+      await c.query(cardPayment(uuid(4), 'not_collected', 'NULL')); // legitimate: expired without being broadcast
       await c.query(mx(uuid(5), 'sending', H(5), '600'));
     });
     const before = byCheck(runPreflight());
@@ -133,7 +133,7 @@ describe('preflight.sql (spec 005, phase 0)', () => {
     for (const name of MUST_BE_ZERO) expect({ name, count: checks[name].count }).toEqual({ name, count: 0 });
     expect(checks.postgres_version.detail).toMatch(/^\d+/);
     expect(checks.last_migration.detail).toMatch(/^\d{3}_.*\.sql$/);
-    // Correr el chequeo dos veces no cambia ningún conteo.
+    // Running the check twice does not change any count.
     for (const name of INFO.filter((n) => n.startsWith('rows_'))) expect(checks[name].count).toBe(before[name].count);
     expect(checks.rows_withdrawals.count).toBe(1);
   });
@@ -144,7 +144,7 @@ describe('preflight.sql (spec 005, phase 0)', () => {
       for (let i = 0; i < 2; i++) await c.query(`INSERT INTO drips (user_id, address, amount, status, tx_hash) VALUES ('u1', '0xa', 10000, 'confirmed', ${H(9)})`);
       await c.query(purchase(uuid(1), { status: 'deposited', forward: H(8), depositedAt: NOW }));
       await c.query(purchase(uuid(2), { status: 'forwarding', forward: H(8) }));
-      await c.query(purchase(uuid(3), { status: 'deposited' })); // sin deposited_at
+      await c.query(purchase(uuid(3), { status: 'deposited' })); // no deposited_at
       const dup = { depositTxHash: H(7).slice(1, -1), providerPayoutId: 'p-dup' };
       await c.query(wd(uuid(10), 'completed', okData(dup)));
       await c.query(wd(uuid(11), 'completed', okData(dup)));
@@ -152,14 +152,14 @@ describe('preflight.sql (spec 005, phase 0)', () => {
       await c.query(wd(uuid(13), 'completed', okData({ status: 'failed' })));
       await c.query(wd(uuid(14), 'completed', okData({ amountUsdc: '1e3' })));
       await c.query(wd(uuid(15), 'completed', okData({ amountUsdc: '0' })));
-      await c.query(wd(uuid(16), 'completed', { amountUsdc: '1', idempotencyKey: 'k' })); // sin status en el JSON
-      await c.query(wd(uuid(17), 'completed', okData({ amountUsdc: 12.5 }))); // número, no texto
+      await c.query(wd(uuid(16), 'completed', { amountUsdc: '1', idempotencyKey: 'k' })); // no status in the JSON
+      await c.query(wd(uuid(17), 'completed', okData({ amountUsdc: 12.5 }))); // a number, not text
       await c.query(transfer(uuid(20), 'pending', 'NULL'));
       await c.query(cardPayment(uuid(21), 'collected', 'NULL'));
       await c.query(mx(uuid(31), 'sending', 'NULL'));
       await c.query(mx(uuid(32), 'completed', H(6), '-1'));
       await c.query(wd(uuid(18), 'completed', okData({ amountUsdc: '9223372036855' }))); // desborde
-      await c.query(wd(uuid(19), 'completed', { status: 'completed', idempotencyKey: 'k' })); // sin monto
+      await c.query(wd(uuid(19), 'completed', { status: 'completed', idempotencyKey: 'k' })); // no amount
       await c.query(wd(uuid(22), 'completed', okData({ amountUsdc: null })));
       await c.query(wd(uuid(23), 'completed', okData({ status: null })));
       for (const [n, col] of [[33, 'quote_receive_cents'], [34, 'final_fee_cents'], [35, 'final_receive_cents']] as const) {
@@ -169,7 +169,7 @@ describe('preflight.sql (spec 005, phase 0)', () => {
     });
     const checks = byCheck(runPreflight());
     for (const name of MUST_BE_ZERO) expect({ name, detected: (checks[name].count ?? 0) >= 1 }).toEqual({ name, detected: true });
-    // Cada fila inválida aparece en el chequeo que le corresponde.
+    // Each invalid row shows up in the check that corresponds to it.
     const expectRows: Record<string, string[]> = {
       withdrawals_amount_bad_format: [uuid(14), uuid(17), uuid(19), uuid(22)],
       withdrawals_amount_zero_or_overflow: [uuid(15), uuid(18)],

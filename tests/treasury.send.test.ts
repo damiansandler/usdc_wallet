@@ -1,7 +1,7 @@
 /**
- * Qué sabe la tesorería de una transacción después de transmitirla, contra nodos falsos (sin red).
- * Se simula `fetch` y no viem porque el problema estaba en el medio: viem tapa el mensaje del nodo, y
- * un "already known" (ya la tengo) llegaba como un rechazo. Quien llama la mandaba de nuevo: pago doble.
+ * What the treasury knows about a transaction after broadcasting it, against fake nodes (no network).
+ * `fetch` is mocked rather than viem because the problem was in the middle: viem hides the node's message, and
+ * an "already known" (the node already has it) arrived as a rejection. The caller sent it again: double payment.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { keccak256, type Hash, type Hex } from 'viem';
@@ -11,16 +11,16 @@ import { sendUsdc } from '@/server/treasury';
 const NO_GAS = 'insufficient funds for gas * price + value: balance 0, tx cost 4500000000000000';
 
 /**
- * Qué hace un nodo cuando recibe la transacción: la acepta; la acepta pero su respuesta se pierde (RPC
- * lento o conexión cortada); o contesta con un error.
+ * What a node does when it receives the transaction: accepts it; accepts it but its response is lost (slow
+ * RPC or dropped connection); or answers with an error.
  */
 type Answer = 'accepts' | 'answer lost' | { error: string };
 
-/** Respuestas de cada nodo, en el orden en que la app los consulta. Si le insisten, repite la última. */
+/** Responses of each node, in the order the app queries them. If pressed, it repeats the last one. */
 let nodes: Answer[][];
 let hosts: string[];
 let received: { node: number; hash: Hash }[];
-/** Respuesta a la estimación de gas, que es previa a la firma. */
+/** Response to the gas estimate, which comes before signing. */
 let estimateGas: { result: string } | { error: { code: number; message: string } };
 
 const BLOCK = {
@@ -67,47 +67,47 @@ async function send() {
   return { result, signed: signed as Hash | null };
 }
 
-describe('envío de la tesorería: ¿salió la transacción?', () => {
-  it('un nodo la acepta: salió', async () => {
+describe('treasury send: did the transaction go out?', () => {
+  it('a node accepts it: it went out', async () => {
     nodes = [['accepts']];
     const { result, signed } = await send();
     expect(result).toEqual({ state: 'broadcast', hash: signed });
     expect(received).toEqual([{ node: 0, hash: signed }]);
   });
 
-  it('el nodo que la tomó no contesta y los demás dicen que ya la tienen: salió', async () => {
+  it('the node that took it does not answer and the others say they already have it: it went out', async () => {
     nodes = [['answer lost'], [{ error: 'already known' }], [{ error: 'already known' }]];
     const { result, signed } = await send();
     expect(result).toEqual({ state: 'broadcast', hash: signed });
   });
 
-  it('el nodo que la tomó no contesta y los demás dicen que ese nonce ya se usó: no se sabe', async () => {
+  it('the node that took it does not answer and the others say that nonce was already used: unknown', async () => {
     const error = 'nonce too low: next nonce 6, tx nonce 5';
     nodes = [['answer lost'], [{ error }], [{ error }]];
     const { result, signed } = await send();
     expect(result).toMatchObject({ state: 'unknown', hash: signed });
   });
 
-  it('todos la rechazan al validarla: no salió, y el motivo es el que dio el nodo', async () => {
+  it('all reject it on validation: it did not go out, and the reason is the one the node gave', async () => {
     nodes = [[{ error: NO_GAS }], [{ error: NO_GAS }], [{ error: NO_GAS }]];
     const { result, signed } = await send();
     expect(result).toEqual({ state: 'rejected', hash: signed, error: NO_GAS });
   });
 
-  it('uno no contesta y los demás la rechazan: no se sabe, porque el primero pudo haberla tomado', async () => {
-    // El mismo nodo tampoco puede desdecirse: si se le insiste, su segunda respuesta taparía la duda.
+  it('one does not answer and the others reject it: unknown, because the first may have taken it', async () => {
+    // The same node cannot take it back either: if pressed, its second answer would hide the doubt.
     nodes = [['answer lost', { error: NO_GAS }], [{ error: NO_GAS }], [{ error: NO_GAS }]];
     const { result, signed } = await send();
     expect(result).toMatchObject({ state: 'unknown', hash: signed });
   });
 
-  it('un rechazo que no es de validación no da certeza', async () => {
+  it('a rejection that is not a validation failure gives no certainty', async () => {
     const error = 'replacement transaction underpriced';
     nodes = [[{ error }], [{ error }], [{ error }]];
     expect((await send()).result).toMatchObject({ state: 'unknown', error });
   });
 
-  it('falla antes de firmarla: no salió y ningún nodo la recibió', async () => {
+  it('fails before signing: it did not go out and no node received it', async () => {
     nodes = [['accepts']];
     estimateGas = { error: { code: 3, message: 'execution reverted: ERC20: transfer amount exceeds balance' } };
     const { result, signed } = await send();

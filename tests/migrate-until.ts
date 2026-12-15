@@ -2,8 +2,8 @@ import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import pg from 'pg';
 
-// Migra una base de prueba solo hasta una migración dada (incluida), igual que scripts/migrate.mjs:
-// sirve para probar el estado "antes" de una migración (chequeo previo, datos existentes, rollback).
+// Migrates a test database only up to a given migration (inclusive), just like scripts/migrate.mjs:
+// it lets us test the "before" state of a migration (pre-flight check, existing data, rollback).
 
 const DIR = path.resolve(import.meta.dirname, '../db/migrations');
 

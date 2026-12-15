@@ -22,21 +22,21 @@ import {
 import type { MuralBlockchain } from './wire';
 
 export type MuralProviderOptions = {
-  /** Account de Mural desde la que salen los payouts. */
+  /** Mural Account the payouts are sent from. */
   accountId: string;
-  /** UNVERIFIED: valor para Amoy en el sandbox. El enum de Mural solo tiene POLYGON (no AMOY). */
+  /** UNVERIFIED: value for Amoy in the sandbox. Mural's enum only has POLYGON (not AMOY). */
   blockchain: MuralBlockchain;
   /**
-   * Vencimiento a informar en las cotizaciones. Mural no documenta uno: con el proveedor real
-   * queda sin definir (expiresAt = null). El simulador lo usa con SIM_QUOTE_TTL_SECONDS.
+   * Expiry to report in quotes. Mural does not document one: with the real provider
+   * it stays undefined (expiresAt = null). The simulator uses SIM_QUOTE_TTL_SECONDS.
    */
   quoteTtlSeconds?: number;
   now?: () => number;
 };
 
 /**
- * Implementa OffRampProvider sobre la API de Mural. Toda la traducción de nombres,
- * estados y escalas de monto ocurre acá; funciona igual con el simulador o con HTTP real.
+ * Implements OffRampProvider on top of Mural's API. All translation of names,
+ * statuses and amount scales happens here; it works the same with the simulator or real HTTP.
  */
 export class MuralOffRampProvider implements OffRampProvider {
   constructor(

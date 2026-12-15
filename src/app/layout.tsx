@@ -3,7 +3,7 @@ import { Hanken_Grotesk } from "next/font/google";
 import "./globals.css";
 import Providers from "./providers";
 
-// Tipografía de la dirección B (ADR 0014).
+// Direction B typography (ADR 0014).
 const hanken = Hanken_Grotesk({
   variable: "--font-hanken",
   subsets: ["latin"],
@@ -27,7 +27,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       lang="en"
       className={`${hanken.variable} h-full bg-canvas text-ink antialiased`}
     >
-      {/* suppressHydrationWarning: extensiones (ej. Grammarly) agregan atributos al body antes de React. */}
+      {/* suppressHydrationWarning: extensions (e.g. Grammarly) add attributes to the body before React. */}
       <body suppressHydrationWarning className="min-h-full bg-canvas flex justify-center text-ink selection:bg-tint selection:text-hero">
         <Providers>{children}</Providers>
       </body>

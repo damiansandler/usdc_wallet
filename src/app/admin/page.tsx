@@ -1,6 +1,6 @@
 import AdminApp from '@/components/admin-app';
 
-// Depende de la sesión de Privy en el cliente; el acceso real lo valida /api/admin.
+// Depends on the Privy session in the client; real access is enforced by /api/admin.
 export const instant = false;
 
 export const metadata = { title: 'Admin · Treasury' };

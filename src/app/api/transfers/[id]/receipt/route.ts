@@ -4,12 +4,12 @@ import { getSenderTransfer, TransferError } from '@/server/transfers/flow';
 import { handleError, requireTransferUser } from '@/server/transfers/http';
 import { buildTransferReceiptPdf } from '@/server/transfers/receipt';
 
-/** Comprobante PDF de un envío de USDC confirmado (solo quien lo envió). Spec 006, criterio 6. */
+/** PDF receipt for a confirmed USDC send (only the sender can get it). Spec 006, criterion 6. */
 export async function GET(request: Request, ctx: RouteContext<'/api/transfers/[id]/receipt'>) {
   try {
     const user = await requireTransferUser(request);
     const { id } = await ctx.params;
-    // Se actualiza contra la red antes de decidir: el comprobante existe solo si está confirmado.
+    // Refreshed against the chain before deciding: the receipt exists only if the send is confirmed.
     const t = await getSenderTransfer(user, id, transferDeps());
     if (t.status !== 'confirmed') throw new TransferError('invalid_request', 'The receipt is available once the transfer is confirmed', 409);
     const pdf = await buildTransferReceiptPdf(t, { hideCounterparty: isSharedAccount(user) });

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { addPattern, addSteps, cashSteps, mxSteps } from '@/lib/ui/steps';
 
-// Spec 006 (regla 6): el usuario ve 3 pasos, no los 5 técnicos del retiro a Colombia.
+// Spec 006 (rule 6): the user sees 3 steps, not the 5 technical ones of the cash-out to Colombia.
 const states = (s: ReturnType<typeof cashSteps>) => s.map((x) => x.state);
 const labels = (s: ReturnType<typeof cashSteps>) => s.map((x) => x.label);
 
@@ -60,7 +60,7 @@ describe('add money: 3 user-facing steps', () => {
     expect(st('failed')).toEqual(['failed', 'todo', 'todo']);
   });
 
-  // Criterio 7: cada estado de una compra se muestra con uno de los cuatro patrones (o el comprobante).
+  // Criterion 7: each state of a purchase is shown with one of the four patterns (or the receipt).
   it('maps every purchase state to a pattern', () => {
     expect(addPattern('deposited')).toBe('done');
     expect(addPattern('failed')).toBe('failed');

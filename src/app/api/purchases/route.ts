@@ -2,7 +2,7 @@ import { purchaseDeps } from '@/server/purchases/deps';
 import { listUserPurchases, startPurchase } from '@/server/purchases/flow';
 import { handleError, requirePurchaseUser, toPublic } from '@/server/purchases/http';
 
-/** Compras del usuario. Las abiertas se reconcilian antes de responder. */
+/** The user's purchases. Open ones are reconciled before responding. */
 export async function GET(request: Request) {
   try {
     const user = await requirePurchaseUser(request);
@@ -14,8 +14,8 @@ export async function GET(request: Request) {
 }
 
 /**
- * Inicia una compra y devuelve el link de pago de Coinflow. Body: { amountUsdc }
- * La wallet destino la decide el servidor: el body no la acepta.
+ * Starts a purchase and returns the Coinflow payment link. Body: { amountUsdc }
+ * The server decides the destination wallet: the body does not accept it.
  */
 export async function POST(request: Request) {
   try {

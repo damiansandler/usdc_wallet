@@ -2,22 +2,22 @@
 
 import { useEffect, useRef, useState } from 'react';
 
-// Pila de diálogos abiertos: solo el de arriba responde a Escape y Tab (ej. el PIN sobre el panel de la tarjeta).
+// Stack of open dialogs: only the top one responds to Escape and Tab (e.g. the PIN over the card panel).
 const stack: HTMLElement[] = [];
 
 const FOCUSABLE =
   'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), iframe, [tabindex]:not([tabindex="-1"])';
 
 /**
- * Comportamiento de teclado de un diálogo modal: al abrir lleva el foco adentro, Tab no se escapa
- * a la pantalla de atrás, Escape cierra (si `canClose`) y al cerrar el foco vuelve a donde estaba.
- * El elemento con el ref necesita `tabIndex={-1}` para poder recibir el foco inicial.
+ * Keyboard behavior of a modal dialog: on open it moves focus inside, Tab doesn't escape
+ * to the screen behind, Escape closes (if `canClose`) and on close focus returns to where it was.
+ * The element with the ref needs `tabIndex={-1}` to be able to receive the initial focus.
  */
 export function useDialog<T extends HTMLElement>(onClose: () => void, canClose = true) {
   const ref = useRef<T>(null);
-  // Se lee al renderizar, antes de que un autoFocus de adentro mueva el foco: así se sabe a dónde volver.
+  // Read at render, before an inner autoFocus moves the focus: that is how we know where to return.
   const [before] = useState(() => (typeof document !== 'undefined' && document.activeElement instanceof HTMLElement ? document.activeElement : null));
-  // Refs para no reinstalar los listeners (ni mover el foco) cada vez que cambian las props.
+  // Refs so the listeners aren't reinstalled (nor focus moved) every time props change.
   const returnTo = useRef<HTMLElement | null>(null);
   const close = useRef(onClose);
   const allowed = useRef(canClose);
@@ -29,13 +29,13 @@ export function useDialog<T extends HTMLElement>(onClose: () => void, canClose =
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    // Si el que abrió ya no existe (ej. Send → Send cash reemplaza una pantalla por otra), se vuelve a
-    // donde dejó el foco la pantalla anterior al cerrarse: el botón que abrió todo el flujo.
-    // Se calcula una sola vez: en el montaje de prueba de desarrollo el foco ya está adentro del diálogo.
+    // If the one that opened no longer exists (e.g. Send → Send cash replaces one screen with another), focus goes back to
+    // where the previous screen left it when it closed: the button that opened the whole flow.
+    // Computed only once: in development's test remount, focus is already inside the dialog.
     const active = document.activeElement;
     returnTo.current ??= before?.isConnected ? before : active instanceof HTMLElement && active !== document.body && !el.contains(active) ? active : null;
     stack.push(el);
-    // Si un campo ya tomó el foco con autoFocus, se respeta; si no, el diálogo mismo (el lector lo anuncia).
+    // If a field already took focus with autoFocus, that is respected; otherwise, the dialog itself (the reader announces it).
     if (!el.contains(document.activeElement)) el.focus({ preventScroll: true });
 
     const onKey = (e: KeyboardEvent) => {
@@ -69,8 +69,8 @@ export function useDialog<T extends HTMLElement>(onClose: () => void, canClose =
     return () => {
       document.removeEventListener('keydown', onKey);
       stack.splice(stack.indexOf(el), 1);
-      // Solo si el diálogo ya salió de la página: en desarrollo React desmonta y vuelve a montar de prueba
-      // (el nodo sigue ahí) y mover el foco afuera le robaría el autoFocus al campo de adentro.
+      // Only if the dialog already left the page: in development React unmounts and remounts as a test
+      // (the node is still there) and moving focus out would steal autoFocus from the field inside.
       if (!el.isConnected && returnTo.current?.isConnected) returnTo.current.focus({ preventScroll: true });
     };
   }, [before]);

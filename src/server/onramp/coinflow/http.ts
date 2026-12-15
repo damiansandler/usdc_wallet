@@ -3,11 +3,11 @@ import { config } from '@/server/config';
 import { logEvent } from '@/server/logs';
 
 /**
- * Único punto de salida HTTP hacia Coinflow: timeout, reintentos y registro en `logs/coinflow.jsonl`.
+ * Single HTTP exit point to Coinflow: timeout, retries and logging to `logs/coinflow.jsonl`.
  *
- * Solo se reintentan pedidos seguros de repetir (`retry: true`): lecturas y pedidos con clave de
- * idempotencia. Nunca se registran cuerpos completos: las respuestas de error de Coinflow pueden
- * repetir datos de facturación del usuario. Se registra el estado, el código y las claves.
+ * Only requests that are safe to repeat are retried (`retry: true`): reads and requests with an
+ * idempotency key. Full bodies are never logged: Coinflow error responses may
+ * echo the user's billing data. The status, code and keys are logged.
  */
 
 export class CoinflowHttpError extends Error {
@@ -15,13 +15,13 @@ export class CoinflowHttpError extends Error {
     public status: number,
     public details: string | null,
   ) {
-    // El detalle de Coinflow puede repetir datos de facturación: no va en el mensaje (que se registra).
+    // Coinflow's detail may echo billing data: it does not go in the message (which is logged).
     super(`Coinflow responded ${status}`);
   }
 }
 
 type Req = {
-  /** Nombre corto para el registro (ej. "totals"). */
+  /** Short name for the log (e.g. "totals"). */
   name: string;
   method: 'GET' | 'POST';
   path: string;
@@ -69,7 +69,7 @@ export async function coinflowRequest<T>(req: Req): Promise<T> {
         status: res.status,
         ms: Date.now() - started,
         attempt,
-        // Solo las claves de la respuesta, nunca los valores.
+        // Only the response keys, never the values.
         keys: data && typeof data === 'object' && !Array.isArray(data) ? Object.keys(data).slice(0, 20) : Array.isArray(data) ? `array(${data.length})` : null,
       });
       if (res.ok) return data as T;
@@ -92,7 +92,7 @@ export async function coinflowRequest<T>(req: Req): Promise<T> {
   throw lastError instanceof CoinflowHttpError ? lastError : new CoinflowHttpError(0, 'Coinflow is unreachable');
 }
 
-/** Los ids de pago en la ruta no son secretos, pero se acortan para que el log sea legible. */
+/** Payment ids in the path are not secret, but they are shortened so the log is readable. */
 function redactPath(p: string) {
   return p.replace(/\?.*$/, '?…');
 }

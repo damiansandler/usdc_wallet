@@ -8,7 +8,7 @@ import {
 } from '@/server/onramp/coinflow/mapping';
 
 describe('coinflow mapping', () => {
-  it('agrupa los rechazos en 4 categorías (criterio 6)', () => {
+  it('groups declines into 4 categories (criterion 6)', () => {
     expect(errorCategory('14', 'Invalid card number')).toBe('incorrect_card_details');
     expect(errorCategory(undefined, 'CVV mismatch')).toBe('incorrect_card_details');
     expect(errorCategory('51', 'Insufficient funds')).toBe('insufficient_funds');
@@ -18,7 +18,7 @@ describe('coinflow mapping', () => {
     expect(errorCategory(undefined, undefined)).toBe('card_declined');
   });
 
-  it('traduce los estados de pago de Coinflow', () => {
+  it('maps Coinflow payment statuses', () => {
     expect(stageFromPaymentStatus('SETTLED')).toBe('paid');
     expect(stageFromPaymentStatus('DEPOSITED')).toBe('paid');
     expect(stageFromPaymentStatus('AUTHORIZED')).toBe('processing');
@@ -29,7 +29,7 @@ describe('coinflow mapping', () => {
     expect(stageFromPaymentStatus('SOMETHING_NEW')).toBe('unknown');
   });
 
-  it('traduce los eventos de webhook', () => {
+  it('maps webhook events', () => {
     expect(stageFromWebhook('Settled')).toBe('paid');
     expect(stageFromWebhook('Card Payment Declined')).toBe('failed');
     expect(stageFromWebhook('Card Payment Suspected Fraud')).toBe('failed');
@@ -40,7 +40,7 @@ describe('coinflow mapping', () => {
     expect(stageFromWebhook('Card Payment Chargeback Won')).toBe('unknown');
   });
 
-  it('parsea el webhook y toma el id de pago correcto en reembolsos', () => {
+  it('parses the webhook and takes the right payment id on refunds', () => {
     const settled = parseWebhook({
       eventType: 'Settled',
       data: { id: 'pay_1', signature: '0xabc', webhookInfo: { purchaseId: 'p1' }, subtotal: { cents: 1000 } },
@@ -54,7 +54,7 @@ describe('coinflow mapping', () => {
     expect(parseWebhook('x')).toBeNull();
   });
 
-  it('normaliza un pago de la API', () => {
+  it('normalizes a payment from the API', () => {
     const p = normalizePayment({
       paymentId: 'pay_1',
       cardInfo: { status: 'SETTLED' },
