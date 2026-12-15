@@ -156,7 +156,7 @@ export function SendUsdcSheet({
   const overBalance = amountOk && balance !== null && Number(amount) > Number(balance);
   const belowMin = amountOk && limits !== null && Number(amount) < Number(limits.minUsdc);
   const overDaily = amountOk && limits !== null && Number(amount) > Number(limits.remainingUsdc);
-  const attemptId = `${recipientEmail} ${Number(amount)}`; // "10" and "10.00" are the same send
+  const attemptId = `usdc ${recipientEmail} ${Number(amount)}`; // "10" and "10.00" are the same send
   const amountReady = amountOk && !overBalance && !belowMin && !overDaily;
   // Pick the smaller of the two strings (without passing the result through number, which could give scientific notation).
   const maxAmount =
@@ -167,22 +167,25 @@ export function SendUsdcSheet({
     setStep('review');
   }
 
+  function showStatus(t: Transfer) {
+    attempts.release(attemptId);
+    setTransfer(t);
+    setNow(Date.now());
+    setStep('status');
+  }
+
   async function confirm() {
     setError(null);
-    const idempotencyKey = attempts.keyFor(attemptId);
-    let signedId: string | null = null;
+    const { key: idempotencyKey, signedId: signedBefore } = attempts.start(attemptId);
+    let signedId = signedBefore;
     try {
       setBusy('Preparing your transfer');
       const created = await api<{ transfer: Transfer; typedData: TypedData }>('/api/transfers', {
         method: 'POST',
         body: JSON.stringify({ email: recipientEmail, amountUsdc: amount, idempotencyKey }),
       });
-      setTransfer(created.transfer);
-      if (created.transfer.status !== 'created') {
-        // Already sent with this key (retry): show its status.
-        setStep('status');
-        return;
-      }
+      // Already sent with this key (retry): show its status.
+      if (created.transfer.status !== 'created') return showStatus(created.transfer);
 
       // While Privy shows its confirmation window, the screen is not covered.
       setBusy(WAITING_CONFIRMATION);
@@ -190,25 +193,19 @@ export function SendUsdcSheet({
         uiOptions: usdcPrompt(amount, recipientEmail),
       });
       signedId = created.transfer.id;
+      attempts.signed(attemptId, signedId);
 
       setBusy('Sending your USDC');
       const sent = await api<{ transfer: Transfer }>(`/api/transfers/${created.transfer.id}/submit`, {
         method: 'POST',
         body: JSON.stringify({ signature }),
       });
-      setTransfer(sent.transfer);
-      setNow(Date.now());
-      setStep('status');
+      showStatus(sent.transfer);
     } catch (e) {
       if (signedId) {
         // The request may have arrived even if its answer didn't, or the authorization expired: the server knows.
         const now = await api<{ transfer: Transfer }>(`/api/transfers/${signedId}`).catch(() => null);
-        if (now && now.transfer.status !== 'created') {
-          setTransfer(now.transfer);
-          setNow(Date.now());
-          setStep('status');
-          return;
-        }
+        if (now && now.transfer.status !== 'created') return showStatus(now.transfer);
         setError(messageAfterSigning(e));
         return;
       }
@@ -220,9 +217,7 @@ export function SendUsdcSheet({
     }
   }
 
-  /** Only offered when the transfer failed and no money moved: the next one is a new attempt. */
   function tryAgain() {
-    attempts.release(attemptId);
     setTransfer(null);
     toReview();
   }

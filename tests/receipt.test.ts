@@ -57,6 +57,14 @@ describe('PDF receipt', () => {
     expect(hidden).toContain('sent to a bank account via Bre-B');
   });
 
+  it('the pesos and the rate are an estimate, as on the screens', () => {
+    const { rows, amountCaption } = withdrawalReceiptContent(sample);
+    const value = (label: string) => rows.find((r) => r.label === label)!.value;
+    expect(value('Exchange rate')).toMatch(/^1 USDC = approx\. [\d,.]+ COP$/);
+    expect(value('Recipient gets')).toMatch(/^approx\. /);
+    expect(amountCaption).toMatch(/^approx\. /);
+  });
+
   it('keeps Spanish characters and replaces the ones Helvetica cannot encode', () => {
     expect(clean('José Pérez Ñúñez')).toBe('José Pérez Ñúñez');
     expect(clean('≈ 39 COP — ok')).toBe('~ 39 COP - ok');

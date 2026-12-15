@@ -245,6 +245,14 @@ describe('starting again with the same key', () => {
     expect(again.typedData).toEqual(first.typedData);
   });
 
+  it('the same Bre-B key in another case is the same transfer', async () => {
+    const { deps, user } = setup();
+    const i = input();
+    const first = await startWithdrawal(user, i, deps);
+    const again = await startWithdrawal(user, { ...i, keyValue: '@cbtest' }, deps);
+    expect(again.withdrawal.id).toBe(first.withdrawal.id);
+  });
+
   it('two requests at the same time create only one', async () => {
     const { deps, user } = setup();
     const i = input();

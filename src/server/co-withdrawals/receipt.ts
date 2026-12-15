@@ -25,7 +25,7 @@ export function withdrawalReceiptContent(w: Withdrawal, { hideCounterparty = fal
     { label: 'Date', value: formatDateOf(w.createdAt) },
     { label: 'You sent', value: `${w.amountUsdc} USDC` },
     { label: 'Fees', value: `${w.quote.feeTotalUsdc} USDC` },
-    { label: 'Exchange rate', value: `1 USDC = ${formatCop(w.exchangeRate ?? w.quote.exchangeRate)} COP` },
+    { label: 'Exchange rate', value: `1 USDC = approx. ${formatCop(w.exchangeRate ?? w.quote.exchangeRate)} COP` },
     { label: 'Recipient gets', value: `approx. ${copLabel}`, highlight: true },
     { label: 'Network fee', value: 'Covered by the app' },
     ...recipient,

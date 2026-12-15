@@ -59,6 +59,7 @@ async function toReview() {
 
 beforeEach(() => {
   fake.calls.length = 0;
+  sessionStorage.clear();
   fake.sign = async () => ({ signature: '0xsigned' });
 });
 afterEach(cleanup);
@@ -121,6 +122,27 @@ describe('Colombia: the connection drops after signing', () => {
     expect(await screen.findByText(/^Sending \$10/)).toBeTruthy();
     expect(starts()).toHaveLength(2);
     expect(starts()[1].body.idempotencyKey).toBe(starts()[0].body.idempotencyKey);
+  });
+
+  it('leaving the screen and sending the same again finds the first cash-out', async () => {
+    const state = server({
+      deposit: () => {
+        state.status = 'awaiting_deposit';
+        throw lostConnection();
+      },
+      get: () => {
+        throw lostConnection();
+      },
+    });
+    const first = await toReview();
+    await first.confirm();
+    await screen.findByRole('alert');
+    cleanup();
+    const second = await toReview();
+    await second.confirm();
+    expect(await screen.findByText(/^Sending \$10/)).toBeTruthy();
+    expect(starts()[1].body.idempotencyKey).toBe(starts()[0].body.idempotencyKey);
+    expect(deposits()).toHaveLength(1);
   });
 
   it('cancelling the signature still says nothing was sent', async () => {

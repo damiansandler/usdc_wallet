@@ -81,6 +81,7 @@ async function toReview() {
 
 beforeEach(() => {
   fake.calls.length = 0;
+  sessionStorage.clear();
   fake.sign = async () => ({ signature: '0xsigned' });
 });
 afterEach(cleanup);
@@ -133,6 +134,51 @@ describe('Send USDC: the connection drops after signing', () => {
     await confirm();
     expect(await screen.findByText(/^Sending \$10/)).toBeTruthy();
     expect(sent.size).toBe(1);
+  });
+});
+
+describe('Send USDC: leaving the screen after the connection drops', () => {
+  it('coming back and sending the same again finds the first transfer', async () => {
+    const sent = server(sentButNobodyAnswers);
+    const first = await toReview();
+    await first.confirm();
+    await screen.findByRole('alert');
+    cleanup(); // back to the Send menu, the sheet closed or the page reloaded
+    const second = await toReview();
+    await second.confirm();
+    expect(await screen.findByText(/^Sending \$10/)).toBeTruthy();
+    expect(sent.size).toBe(1);
+    expect(submits()).toHaveLength(1);
+  });
+
+  it('once its state was shown, the same send again is a new one', async () => {
+    const sent = server();
+    const first = await toReview();
+    await first.confirm();
+    await screen.findByText(/^Sending \$10/);
+    cleanup();
+    const second = await toReview();
+    await second.confirm();
+    await screen.findByText(/^Sending \$10/);
+    expect(sent.size).toBe(2);
+  });
+
+  it('cancelling the second signature does not claim that nothing was sent: the first one may still go out', async () => {
+    server({
+      submit: () => {
+        throw lostConnection(); // still being processed: the transfer is `created`
+      },
+    });
+    const { confirm } = await toReview();
+    await confirm();
+    await screen.findByRole('alert');
+    fake.sign = async () => {
+      throw new Error('User rejected the request');
+    };
+    await confirm();
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).not.toMatch(/nothing was sent/i);
+    expect(alert.textContent).toMatch(/won't be sent twice/);
   });
 });
 
