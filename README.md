@@ -34,23 +34,10 @@ Mexico is off in the demo, because the provider confirms it with a code sent by 
 
 ## How it was built
 
-I'm Damian Sandler, a product manager. I don't write code: I directed the project, and an AI coding
-agent (Claude Code) wrote the code, the tests and the technical documentation.
+I built it with my [Agentic Software Factory](https://github.com/damiansandler/agentic-software-factory),
+an open-source way of taking software from idea to production with Claude Code agents.
 
-**My part:** the problem, who it's for, the providers, the limits and fees, the visual direction,
-the approval of every feature before it was built, and testing the result.
-
-The way of working is in the repository too:
-
-1. **Spec first.** A feature starts as an interview and ends as a written spec: flow, business rules,
-   edge cases and acceptance criteria. Nothing is built until I approve it. → [specs/](specs/)
-2. **Tests before code.** The agent turns each criterion into a failing test, then writes the code. A
-   second agent tries to prove that the criterion isn't met.
-3. **Decisions on record.** Lasting decisions keep the options that were rejected, the consequences
-   and who made the call, me or the agent. → [docs/adr/](docs/adr/)
-4. **Automatic checks.** Types, lint, more than 500 tests and the build run on every push.
-
-### Decisions worth reading
+## Decisions worth reading
 
 | Decision | In short |
 |---|---|
