@@ -26,10 +26,10 @@ just because of a delay, so a retry can't pay twice.
 
 ## If the transaction isn't found
 - **Faucet drip:** marked failed after 10 minutes; the user can request again.
-- **USDC transfer:** marked failed only after its authorization expired (15 min + 2 min margin)
-  **and** the USDC contract confirms the nonce wasn't used. If the nonce was used, it is marked
-  confirmed. Wait ~17 minutes and query it again; then the user can *Try again*.
-- **Cash-out deposit:** marked failed after 10 minutes not found; no funds moved.
+- **USDC transfer and cash-out deposit:** marked failed only after its authorization expired (15 min +
+  2 min margin) **and** the USDC contract confirms the nonce wasn't used. If the nonce was used, the
+  money did move and it is taken as confirmed. Wait ~17 minutes and query it again; if it failed, the
+  user can *Try again*.
 - **Purchase forward:** stays `delayed` for review (it is never resent automatically). Check the
   user's wallet on Polygonscan before doing anything by hand.
 

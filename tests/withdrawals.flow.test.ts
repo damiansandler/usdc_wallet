@@ -8,6 +8,7 @@ import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { readSimConfig } from '@/server/offramp/mural/simulated/config';
 import { SimulatedMuralProvider } from '@/server/offramp/mural/simulated/provider';
 import { MemorySimStore } from '@/server/offramp/mural/simulated/store';
+import type { SendResult } from '@/server/treasury';
 import { isValidAuthorizationSignature, typedDataFor, type TransferAuthorization } from '@/server/withdrawals/deposit';
 import { advanceWithdrawal, recipientFromHolder, startWithdrawal, submitDeposit, WithdrawalError, type WithdrawalDeps } from '@/server/withdrawals/flow';
 import { getWithdrawal } from '@/server/withdrawals/store';
@@ -27,15 +28,25 @@ function setup(opts: { env?: Record<string, string>; pendingIsSuccess?: boolean;
   );
   const chain = {
     txState: 'confirmed' as 'confirmed' | 'reverted' | 'pending' | 'not_found',
+    /** The network's answer when the deposit is sent: an error, before or after the transaction is signed. */
+    rejection: null as { signed: boolean; error: string } | null,
+    /** Whether the USDC contract already used the deposit's authorization. */
+    nonceUsed: false as boolean | 'error',
     submitted: [] as { auth: TransferAuthorization; signature: Hex }[],
     async usdcBalanceOf() {
       return opts.onchainBalance ?? 50_000_000n;
     },
-    async submitAuthorization(auth: TransferAuthorization, signature: Hex, onSigned: (h: Hash) => void | Promise<void>) {
+    async submitAuthorization(auth: TransferAuthorization, signature: Hex, onSigned: (h: Hash) => void | Promise<void>): Promise<SendResult> {
+      if (chain.rejection && !chain.rejection.signed) return { state: 'rejected', hash: null, error: chain.rejection.error };
       chain.submitted.push({ auth, signature });
       const hash = keccak256(toHex(`${auth.nonce}${signature}`));
       await onSigned(hash);
-      return { state: 'broadcast' as const, hash };
+      if (chain.rejection) return { state: 'rejected', hash, error: chain.rejection.error };
+      return { state: 'broadcast', hash };
+    },
+    async authorizationUsed() {
+      if (chain.nonceUsed === 'error') throw new Error('RPC down');
+      return chain.nonceUsed;
     },
     async txStatus() {
       return chain.txState;
@@ -161,6 +172,60 @@ describe('withdrawal flow', () => {
     chain.txState = 'confirmed';
     await Promise.all([advanceWithdrawal(withdrawal.id, deps), advanceWithdrawal(withdrawal.id, deps), advanceWithdrawal(withdrawal.id, deps)]);
     expect((await provider.getAccount()).balanceUsdc).toBe('100'); // depósito acreditado y debitado una sola vez
+  });
+});
+
+// ADR 0009: "No funds were moved" invites the user to try again, so saying it by mistake means paying twice.
+describe('a deposit is declared failed only with certainty', () => {
+  async function submitted(prepare: (chain: ReturnType<typeof setup>['chain']) => void) {
+    const s = setup();
+    prepare(s.chain);
+    const { withdrawal } = await startWithdrawal(s.user, { amountUsdc: '10', keyValue: '@CBTEST' }, s.deps);
+    const result = await submitDeposit(s.user, withdrawal.id, await s.sign(withdrawal.authorization!), s.deps).catch((e: unknown) => e);
+    return { ...s, id: withdrawal.id, result, advance: () => advanceWithdrawal(withdrawal.id, s.deps) };
+  }
+
+  it('a rejection without certainty keeps waiting: the deposit may have gone out', async () => {
+    const { chain, result, advance } = await submitted((c) => {
+      c.rejection = { signed: true, error: 'nonce too low: next nonce 6, tx nonce 5' };
+      c.txState = 'not_found';
+    });
+    expect(result).toMatchObject({ status: 'awaiting_deposit', depositTxHash: expect.stringMatching(/^0x/), failureReason: null });
+    chain.txState = 'confirmed';
+    expect((await advance()).status).toBe('executed_pending');
+  });
+
+  it.each([
+    ['the network refuses it when validating it', { signed: true, error: 'insufficient funds for gas * price + value: balance 0' }],
+    ['it fails before the transaction is signed', { signed: false, error: 'The request timed out.' }],
+  ])('%s: no funds were moved, in plain words', async (_name, rejection) => {
+    const { id, result } = await submitted((c) => void (c.rejection = rejection));
+    expect(result).toMatchObject({ code: 'deposit_rejected', message: 'The deposit could not be sent. No funds were moved.' });
+    expect(await getWithdrawal(id)).toMatchObject({ status: 'failed', depositTxHash: null, failureReason: 'The deposit could not be sent.' });
+  });
+
+  it('a deposit the network does not show fails only after its authorization expired unused', async () => {
+    const { clock, advance } = await submitted((c) => void (c.txState = 'not_found'));
+    clock.advance(11 * 60 * 1000); // the authorization lasts 15 minutes: it can still be mined
+    expect((await advance()).status).toBe('awaiting_deposit');
+    clock.advance(5 * 60 * 1000); // just expired: margin for clocks and blocks
+    expect((await advance()).status).toBe('awaiting_deposit');
+    clock.advance(2 * 60 * 1000);
+    expect(await advance()).toMatchObject({ status: 'failed', failureReason: expect.stringMatching(/No funds were moved/) });
+  });
+
+  it('if the contract says the authorization was used, the dollars did leave and the payout goes on', async () => {
+    const { clock, chain, advance } = await submitted((c) => void (c.txState = 'not_found'));
+    chain.nonceUsed = true;
+    clock.advance(18 * 60 * 1000);
+    expect((await advance()).status).toBe('executed_pending');
+  });
+
+  it('if the contract cannot be asked, it keeps waiting', async () => {
+    const { clock, chain, advance } = await submitted((c) => void (c.txState = 'not_found'));
+    chain.nonceUsed = 'error';
+    clock.advance(60 * 60 * 1000);
+    expect((await advance()).status).toBe('awaiting_deposit');
   });
 });
 

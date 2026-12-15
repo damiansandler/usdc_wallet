@@ -1,6 +1,7 @@
 import 'server-only';
 import { randomUUID } from 'node:crypto';
 import { withAdvisoryLock } from '@/server/db';
+import { logEvent } from '@/server/logs';
 import type { Address, Hash, Hex } from 'viem';
 import { AmountError, onchainUnitsToUsdc, toScaled, usdcToOnchainUnits, fromScaled } from '@/server/offramp/amounts';
 import {
@@ -13,6 +14,7 @@ import {
 } from '@/server/offramp/errors';
 import type { OffRampProvider, Recipient, SimulatedOffRampProvider } from '@/server/offramp/types';
 import type { SendResult } from '@/server/treasury';
+import { isCertainRejection } from '@/server/tx-rejection';
 import { isValidAuthorizationSignature, newAuthorization, typedDataFor, type TransferAuthorization } from './deposit';
 import { outcomeFromPayout, TERMINAL } from './status';
 import { getWithdrawal, insertWithdrawal, listWithdrawals, updateWithdrawal, type Withdrawal } from './store';
@@ -44,6 +46,8 @@ export type WithdrawalDeps = {
     usdcBalanceOf(address: Address): Promise<bigint>;
     submitAuthorization(auth: TransferAuthorization, signature: Hex, onSigned: (hash: Hash) => void | Promise<void>): Promise<SendResult>;
     txStatus(hash: Hash): Promise<'confirmed' | 'reverted' | 'pending' | 'not_found'>;
+    /** true si el contrato ya consumió esa autorización (o fue cancelada). */
+    authorizationUsed(authorizer: Address, nonce: Hex): Promise<boolean>;
   };
   /** Solo testnet: el sandbox nunca completa el fiat, así que "pending" se muestra como enviado. */
   pendingIsSuccess: boolean;
@@ -54,7 +58,10 @@ export type WithdrawalDeps = {
 
 export type SessionUser = { id: string; email: string | null; walletAddress: Address };
 
-const DEPOSIT_DROP_AFTER_MS = 10 * 60 * 1000;
+// Un depósito que no aparece en la red se da por descartado recién cuando su autorización venció (más un
+// margen por relojes y bloques) y el contrato confirma que no se usó: antes todavía puede minarse, y
+// decir "no se movió nada" invita al usuario a mandar la plata dos veces (ADR 0009).
+const DROP_MARGIN_MS = 2 * 60 * 1000;
 
 // --------------------------------------------------------------------------- inicio
 
@@ -175,10 +182,13 @@ export async function submitDeposit(user: SessionUser, id: string, signature: He
       // Igual que el faucet: el hash se guarda antes de transmitir.
       await updateWithdrawal(id, { status: 'awaiting_deposit', depositTxHash: hash, depositSubmittedAt: deps.now() });
     });
-    if (result.state === 'rejected') {
-      await updateWithdrawal(id, { status: 'failed', depositTxHash: null, failureReason: `Deposit rejected: ${result.error}` });
+    await logEvent('withdrawals', { event: 'deposit', withdrawalId: id, state: result.state, hash: result.hash, error: 'error' in result ? result.error : undefined });
+    if (result.state === 'rejected' && (!result.hash || isCertainRejection(result.error))) {
+      // Con certeza no salió nada. El motivo va a la pantalla: el texto del nodo queda en el log.
+      await updateWithdrawal(id, { status: 'failed', depositTxHash: null, failureReason: 'The deposit could not be sent.' });
       throw new WithdrawalError('deposit_rejected', 'The deposit could not be sent. No funds were moved.', 502);
     }
+    // Transmitido, o sin certeza de que no salió: queda esperando y lo decide la red.
     return advanceLocked(id, deps);
   });
 }
@@ -211,8 +221,16 @@ async function step(w: Withdrawal, deps: WithdrawalDeps): Promise<Withdrawal> {
         return w; // RPC caído: se reintenta en la próxima consulta
       }
       if (tx === 'reverted') return updateWithdrawal(w.id, { status: 'failed', failureReason: 'The deposit transaction reverted. No funds were moved.' });
-      if (tx === 'not_found' && deps.now() - (w.depositSubmittedAt ?? w.createdAt) > DEPOSIT_DROP_AFTER_MS) {
-        return updateWithdrawal(w.id, { status: 'failed', failureReason: 'The deposit transaction was dropped by the network. No funds were moved.' });
+      const auth = w.authorization!;
+      if (tx === 'not_found' && deps.now() > Number(auth.validBefore) * 1000 + DROP_MARGIN_MS) {
+        let used: boolean;
+        try {
+          used = await deps.chain.authorizationUsed(auth.from, auth.nonce);
+        } catch {
+          return w; // sin poder confirmarlo, sigue esperando
+        }
+        if (!used) return updateWithdrawal(w.id, { status: 'failed', failureReason: 'The deposit transaction was dropped by the network. No funds were moved.' });
+        tx = 'confirmed'; // autorización usada: los dólares salieron, aunque este nodo no vea la transacción
       }
       if (tx !== 'confirmed') return w;
 

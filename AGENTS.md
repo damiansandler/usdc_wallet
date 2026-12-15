@@ -109,6 +109,8 @@ per-user advisory lock). Hidden for admins and rejected by the API (`403`).
 - Every transition goes through `withLock`; the payout runs only inside `advanceLocked`.
 - The deposit is confirmed by the change in the provider balance against
   `providerBalanceBefore`, never by "balance ≥ amount". `PENDING_IS_SUCCESS` lives in `status.ts`.
+- A deposit "not found on chain" fails only after its authorization expired and the contract confirms
+  the nonce wasn't used, as in USDC transfers.
 
 **Purchases (`src/server/purchases/`)** — Forward to the user only after Coinflow and the chain
 agree on the exact amount and hash; a single forward per purchase (conditional `UPDATE`).

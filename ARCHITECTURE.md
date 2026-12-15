@@ -131,6 +131,7 @@ against the chain on every faucet/admin read.
 ### Cash-out to COP (Send → Cash → Colombia) — [ADR 0006](docs/adr/0006-mural-simulated-until-sandbox-access.md)
 1. Validate the Bre-B key (holder name), quote, check balance, **create the payout first**.
 2. User signs an EIP-3009 authorization to the provider's deposit address; treasury broadcasts it.
+   The app says *no funds were moved* only on certainty (see *Sending transactions safely*).
 3. When the provider balance went up by the amount (vs. `providerBalanceBefore`), execute the
    payout. States advance every time the cash-out is queried, under a per-cash-out lock.
 

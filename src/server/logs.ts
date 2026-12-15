@@ -10,7 +10,7 @@ import path from 'node:path';
  * En tests no escribe (para no ensuciar el disco). Un error de disco nunca rompe el flujo.
  */
 export async function logEvent(
-  channel: 'coinflow' | 'coinflow-webhook' | 'purchases' | 'immersve' | 'cards' | 'transak' | 'mx-withdrawals',
+  channel: 'coinflow' | 'coinflow-webhook' | 'purchases' | 'immersve' | 'cards' | 'transak' | 'mx-withdrawals' | 'withdrawals',
   event: Record<string, unknown>,
 ) {
   if (process.env.VITEST) return;
