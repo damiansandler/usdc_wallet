@@ -79,8 +79,9 @@ All treasury transactions go through one function (`sendTreasuryTx` in `treasury
   with the `pending` nonce read from the chain.
 - **Hash before broadcast:** the transaction is signed, its hash computed and handed to an
   `onSigned` callback that **stores it in the database first**; only then is it broadcast.
-- **Three outcomes:** `broadcast`, `unknown` (the RPC didn't answer clearly: it may have gone
-  out) and `rejected` (certain it didn't go out).
+- **Three outcomes:** `broadcast`, `unknown` (at least one RPC left it in doubt: it may have gone
+  out) and `rejected` (certain it didn't go out: it failed before signing, or every RPC that was
+  asked refused it when validating it).
 - **Never failed because of a timeout:** a send stays `pending` and is reconciled against the
   chain later. It becomes `failed` only on certainty (reverted, rejected by validation, or —
   for EIP-3009 — not found after its authorization expired and the contract confirms the nonce

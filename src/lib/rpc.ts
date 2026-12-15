@@ -8,11 +8,12 @@ const PUBLIC_AMOY_RPCS = [
   'https://polygon-amoy.gateway.tenderly.co',
 ];
 
-export function amoyTransport() {
+/** `retryCount`: cuántas veces se le insiste a un mismo nodo antes de pasar al siguiente. */
+export function amoyTransport({ retryCount = 1 } = {}) {
   const custom = process.env.NEXT_PUBLIC_AMOY_RPC_URL;
   const urls = custom ? [custom, ...PUBLIC_AMOY_RPCS] : PUBLIC_AMOY_RPCS;
   return fallback(
-    urls.map((url) => http(url, { timeout: 15_000, retryCount: 1 })),
+    urls.map((url) => http(url, { timeout: 15_000, retryCount })),
     { retryCount: 0 },
   );
 }

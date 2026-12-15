@@ -5,6 +5,7 @@ import { withAdvisoryLock, withTransaction } from '@/server/db';
 import { logEvent } from '@/server/logs';
 import { toScaled } from '@/server/offramp/amounts';
 import type { SendResult } from '@/server/treasury';
+import { isCertainRejection } from '@/server/tx-rejection';
 import { isValidAuthorizationSignature, newAuthorization, typedDataFor, type TransferAuthorization } from '@/server/withdrawals/deposit';
 import {
   activeOfUser,
@@ -97,7 +98,6 @@ const MIN_VALIDITY_MS = 60 * 1000;
 // Una transacción de TRNSK que no aparece después de esto se avisa al admin (nunca se reenvía sola:
 // podría seguir en el mempool y minarse después, y Transak recibiría el doble).
 const BRIDGE_STUCK_MS = 10 * 60 * 1000;
-const DETERMINISTIC_REJECTION = /insufficient funds|intrinsic gas|exceeds block gas limit|execution reverted|invalid signature|invalid sender/i;
 
 /** Marca de un retiro completado por la regla de testnet (Transak staging no detectó el pago). */
 export const ASSUMED_PAID_TESTNET = 'assumed_paid_testnet';
@@ -381,7 +381,7 @@ export async function submitWithdrawal(user: MxUser, id: string, signature: Hex,
     }
     if (result.state === 'rejected') {
       if (!result.hash) throw new MxError('unavailable', UNAVAILABLE, 503); // no se firmó: puede reintentar
-      if (DETERMINISTIC_REJECTION.test(result.error)) {
+      if (isCertainRejection(result.error)) {
         const reason = /insufficient funds/i.test(result.error) ? `${UNAVAILABLE.split('.')[0]}. Nothing was moved.` : 'The network rejected the transfer. No money moved.';
         return (await transition(w.id, 'sending', { status: 'failed', failureReason: reason }, deps.now())) ?? (await getMxWithdrawal(w.id))!;
       }
@@ -585,7 +585,7 @@ async function bridgeStep(w: MxWithdrawal, deps: MxDeps): Promise<MxWithdrawal |
     const saved = await transition(w.id, 'sending', { bridgeTxHash: hash, bridgeSentAt: deps.now(), notice: null }, deps.now(), { bridgeTxHash: null });
     if (!saved) throw new Error(`Withdrawal ${w.id} bridge already sent`);
   }).catch(() => null);
-  if (result?.state === 'rejected' && result.hash && DETERMINISTIC_REJECTION.test(result.error)) {
+  if (result?.state === 'rejected' && result.hash && isCertainRejection(result.error)) {
     return (await transition(w.id, 'sending', { bridgeTxHash: null, bridgeSentAt: null, notice: SLOW }, now, { bridgeTxHash: result.hash })) ?? reread();
   }
   return reread();

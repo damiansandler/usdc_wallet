@@ -6,7 +6,8 @@ transaction status and the `authorizationState` check.
 
 ## Configuration
 `src/lib/rpc.ts` → `amoyTransport()`: viem `fallback` over several public RPCs (15 s timeout,
-1 retry each). If `NEXT_PUBLIC_AMOY_RPC_URL` is set, it goes first.
+1 retry each). If `NEXT_PUBLIC_AMOY_RPC_URL` is set, it goes first. Broadcasting a transaction asks
+each RPC only once: on a retry viem reports just the last error, which would hide a first unclear one.
 
 | Order | RPC |
 |---|---|
@@ -34,8 +35,10 @@ accept a transaction.
   transactions* only shows movements the app made.
 - A transaction an RPC doesn't see isn't proof it wasn't sent: the app never marks a send failed
   just because it's missing (see [ARCHITECTURE.md](../../ARCHITECTURE.md#sending-transactions-safely)).
+- viem replaces the node's message with a generic one: `already known` arrives as *Missing or invalid
+  parameters*. To classify an error read `details`, never `shortMessage` (`nodeMessage` in `treasury.ts`).
 - Public RPCs can be slow or rate-limited; a paid RPC goes in `NEXT_PUBLIC_AMOY_RPC_URL`.
 
 ## How it's tested
-Tests use a fake chain; `tests/live/` (only with `LIVE=1`) talks to Amoy for real and spends
-treasury gas.
+The flows use a fake chain; `tests/treasury.send.test.ts` runs the real viem client against fake RPCs;
+`tests/live/` (only with `LIVE=1`) talks to Amoy for real and spends treasury gas.

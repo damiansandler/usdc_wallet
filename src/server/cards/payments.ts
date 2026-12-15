@@ -5,6 +5,7 @@ import { USDC_DECIMALS } from '@/lib/usdc';
 import { withAdvisoryLock, withAdvisoryTryLock, withTransaction } from '@/server/db';
 import { logEvent } from '@/server/logs';
 import { toScaled } from '@/server/offramp/amounts';
+import { isCertainRejection } from '@/server/tx-rejection';
 import { isValidAuthorizationSignature, newAuthorization, typedDataFor } from '@/server/withdrawals/deposit';
 import { accessToken, CardError, guard, UNAVAILABLE, type CardDeps, type CardUser } from './session';
 import {
@@ -40,8 +41,6 @@ const MIN_VALIDITY_MS = 60 * 1000;
 const DROP_MARGIN_MS = 2 * 60 * 1000;
 // Una devolución cuya transacción no aparece en la red después de este tiempo se reporta para revisión.
 const STUCK_REFUND_MS = 30 * 60 * 1000;
-// Errores de validación del nodo: la transacción no entró a ningún mempool.
-const DETERMINISTIC_REJECTION = /insufficient funds|intrinsic gas|exceeds block gas limit|execution reverted|invalid signature|invalid sender/i;
 
 const lockKey = (userId: string) => `card:${userId}`;
 const fmt = (units: bigint) => formatUnits(units, USDC_DECIMALS);
@@ -353,7 +352,7 @@ async function advanceRefund(p: CardPayment, deps: CardDeps): Promise<CardPaymen
       if (!saved) throw new Error(`Refund of ${p.id} already has a transfer`);
     }).catch((e: unknown) => ({ state: 'rejected' as const, hash: null, error: e instanceof Error ? e.message : String(e) }));
     if (result.state === 'rejected' && !result.hash) return (await getPayment(p.id))!;
-    if (result.state === 'rejected' && result.hash && DETERMINISTIC_REJECTION.test(result.error)) {
+    if (result.state === 'rejected' && result.hash && isCertainRejection(result.error)) {
       // El nodo la rechazó al validarla: no entró a la red. Se libera para volver a enviar.
       await logEvent('cards', { event: 'refund_rejected', payment: p.id, error: result.error });
       return (await transitionPayment(p.id, { refundStatus: 'refunding' }, { refundTxHash: null }, now)) ?? (await getPayment(p.id))!;

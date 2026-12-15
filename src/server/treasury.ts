@@ -5,11 +5,9 @@ import {
   createWalletClient,
   encodeFunctionData,
   erc20Abi,
-  HttpRequestError,
   isAddressEqual,
   keccak256,
   parseEventLogs,
-  TimeoutError,
   TransactionReceiptNotFoundError,
   TransactionNotFoundError,
   type Address,
@@ -22,6 +20,7 @@ import { USDC_AMOY } from '@/lib/usdc';
 import { amoyTransport } from '@/lib/rpc';
 import { config } from './config';
 import { withAdvisoryLock } from './db';
+import { isCertainRejection } from './tx-rejection';
 import {
   TRANSFER_WITH_AUTHORIZATION_ABI,
   transferWithAuthorizationArgs,
@@ -63,7 +62,7 @@ export type SendResult =
   | { state: 'broadcast'; hash: Hash }
   /** No hubo respuesta clara del RPC: la transacción pudo haber salido. Hay que verificarla por hash. */
   | { state: 'unknown'; hash: Hash; error: string }
-  /** Rechazada con certeza (no salió). */
+  /** No salió, con certeza: falló antes de firmarse (sin hash) o la rechazaron todos los nodos al validarla. */
   | { state: 'rejected'; hash: Hash | null; error: string };
 
 /** Transfiere USDC desde la tesorería. Ver `sendTreasuryTx`. */
@@ -130,26 +129,37 @@ function sendTreasuryTx(data: Hex, onSigned: (hash: Hash) => void | Promise<void
       });
       raw = await wallet.signTransaction(request);
     } catch (e) {
-      return { state: 'rejected', hash: null, error: errorMessage(e) };
+      return { state: 'rejected', hash: null, error: nodeMessage(e) };
     }
 
     const hash = keccak256(raw);
     // Se espera a que el hash quede guardado antes de transmitir.
     await onSigned(hash);
-
-    try {
-      await wallet.sendRawTransaction({ serializedTransaction: raw });
-      return { state: 'broadcast', hash };
-    } catch (e) {
-      // Si el nodo ya la conoce, salió bien.
-      if (/already known|already imported|nonce too low/i.test(errorMessage(e))) {
-        const status = await txStatus(hash).catch(() => 'unknown' as const);
-        if (status !== 'not_found') return { state: 'broadcast', hash };
-      }
-      if (isAmbiguous(e)) return { state: 'unknown', hash, error: errorMessage(e) };
-      return { state: 'rejected', hash, error: errorMessage(e) };
-    }
+    return broadcast(raw, hash);
   });
+}
+
+/**
+ * Transmite una transacción ya firmada. Solo dice que no salió si TODOS los nodos consultados la
+ * rechazaron al validarla: si uno no contestó pudo haberla tomado, diga lo que diga el siguiente, y
+ * darla por no enviada haría que quien llama la mande de nuevo (pago doble).
+ */
+async function broadcast(raw: Hex, hash: Hash): Promise<SendResult> {
+  // Un intento por nodo: si se insiste, viem informa solo el último error y la primera duda se pierde.
+  const client = createPublicClient({ chain: polygonAmoy, transport: amoyTransport({ retryCount: 0 }) });
+  const errors: string[] = [];
+  client.transport.onResponse((r) => {
+    if (r.status === 'error') errors.push(nodeMessage(r.error));
+  });
+  try {
+    await client.sendRawTransaction({ serializedTransaction: raw });
+    return { state: 'broadcast', hash };
+  } catch (e) {
+    if (errors.length === 0) errors.push(nodeMessage(e));
+    // Un nodo contestó que ya la tiene: salió.
+    if (errors.some((m) => /already known|already imported/i.test(m))) return { state: 'broadcast', hash };
+    return { state: errors.every(isCertainRejection) ? 'rejected' : 'unknown', hash, error: [...new Set(errors)].join('; ') };
+  }
 }
 
 /**
@@ -215,12 +225,11 @@ export async function txStatus(hash: Hash): Promise<'confirmed' | 'reverted' | '
   }
 }
 
-function isAmbiguous(e: unknown) {
-  if (!(e instanceof BaseError)) return true;
-  return !!e.walk((err) => err instanceof TimeoutError || err instanceof HttpRequestError);
-}
-
-function errorMessage(e: unknown) {
-  if (e instanceof BaseError) return e.shortMessage;
+/**
+ * Lo que dijo el nodo (`details`). El resumen de viem (`shortMessage`) no sirve para decidir: a casi
+ * todos los rechazos, incluido "already known", los llama "Missing or invalid parameters".
+ */
+function nodeMessage(e: unknown) {
+  if (e instanceof BaseError) return e.details || e.shortMessage;
   return e instanceof Error ? e.message : String(e);
 }

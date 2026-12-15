@@ -123,6 +123,8 @@ expired and the contract confirms the nonce wasn't used (`authorizationState`).
   `@solana-program/{system,token,memo}` compatible with kit 5), even though only EVM is used.
 - viem's default Amoy RPC (drpc) sometimes takes >10 s on `eth_sendRawTransaction`. Always use
   `amoyTransport()` (`src/lib/rpc.ts`).
+- viem hides the node's message: `already known` arrives as "Missing or invalid parameters". Classify a
+  failed send by the node's text, and only `isCertainRejection` (`src/server/tx-rejection.ts`) means it didn't go out.
 - The public Amoy RPC rejects `eth_getLogs`: it can't be used for transfer history.
 - `next.config.ts` pins `turbopack.root` because `~/Applications` has another `package-lock.json`.
 - The offramp provider is a module singleton (not on `globalThis`), so hot reload doesn't keep old code.

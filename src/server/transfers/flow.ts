@@ -5,6 +5,7 @@ import { USDC_DECIMALS } from '@/lib/usdc';
 import { withAdvisoryLock, withTransaction } from '@/server/db';
 import { toScaled } from '@/server/offramp/amounts';
 import type { SendResult } from '@/server/treasury';
+import { isCertainRejection } from '@/server/tx-rejection';
 import { isValidAuthorizationSignature, newAuthorization, typedDataFor, type TransferAuthorization } from '@/server/withdrawals/deposit';
 import { listWithdrawals } from '@/server/withdrawals/store';
 import {
@@ -81,8 +82,6 @@ export type LookupStatus = 'found' | 'not_found' | 'self' | 'cannot_receive';
 const DROP_MARGIN_MS = 2 * 60 * 1000;
 // No se transmite una autorización a punto de vencer: se revertiría y la tesorería pagaría el gas.
 const MIN_VALIDITY_MS = 60 * 1000;
-// Errores de validación del nodo: la transacción no entró a ningún mempool (otro nodo la rechazaría igual).
-const DETERMINISTIC_REJECTION = /insufficient funds|intrinsic gas|exceeds block gas limit|execution reverted|invalid signature|invalid sender/i;
 
 const NETWORK_REJECTED = 'The network rejected the transfer.';
 const EXPIRED = 'The authorization expired before it was signed.';
@@ -262,7 +261,7 @@ export async function submitTransfer(sender: Sender, id: string, signature: Hex,
         const failed = await transition(t.id, 'created', { status: 'failed', failureReason: reason }, deps.now());
         return failed ?? (await getTransfer(t.id))!;
       }
-      if (DETERMINISTIC_REJECTION.test(result.error)) {
+      if (isCertainRejection(result.error)) {
         // El nodo la rechazó al validarla: no entró a la red. Se conserva el hash como rastro.
         const failed = await transition(t.id, 'pending', { status: 'failed', failureReason: reason }, deps.now());
         return failed ?? (await getTransfer(t.id))!;
