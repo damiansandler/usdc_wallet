@@ -50,3 +50,4 @@ logs/
 # Claude Code: marca temporal de /build y ajustes locales
 .claude/.build-active
 .claude/settings.local.json
+.claude/worktrees/
