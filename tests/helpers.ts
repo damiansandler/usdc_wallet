@@ -19,6 +19,26 @@ export function payoutInput(overrides: Partial<CreatePayoutInput> & { keyValue?:
   };
 }
 
+/**
+ * Otra base en el mismo servidor de los tests. Sale de la URL configurada (`TEST_DATABASE_URL`, ver
+ * setup.ts) y no de una fija: en CI el servidor pide contraseña y puede estar en otro puerto.
+ */
+export function testDbUrl(database: string) {
+  const url = new URL(process.env.DATABASE_URL!);
+  url.pathname = `/${database}`;
+  return url.toString();
+}
+
+/** Ese mismo servidor para las herramientas de Postgres que se conectan sin URL (`createdb`, `pg_restore`…). */
+export function testDbEnv(): Record<string, string> {
+  const { hostname, port, username, password } = new URL(process.env.DATABASE_URL!);
+  return {
+    PGHOST: hostname,
+    PGPORT: port || '5432',
+    ...(username && { PGUSER: decodeURIComponent(username), PGPASSWORD: decodeURIComponent(password) }),
+  };
+}
+
 /** Consulta hasta que `check` devuelva true o se agote el tiempo. */
 export async function waitFor<T>(fn: () => Promise<T>, check: (v: T) => boolean, timeoutMs = 30_000, everyMs = 50) {
   const start = Date.now();

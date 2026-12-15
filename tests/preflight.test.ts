@@ -3,16 +3,17 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { testDbUrl } from './helpers';
 import { migrateUntil } from './migrate-until';
 
 // Spec 005, fase 0, criterio 1: el chequeo previo corre, no cambia nada y detecta cada problema.
 // Usa su propia base (no offramp_test): necesita filas inválidas a propósito.
 
 const FILE = path.resolve(import.meta.dirname, '../specs/005-database-audit/preflight.sql');
-const ADMIN_URL = 'postgres://localhost:5432/postgres';
+const ADMIN_URL = testDbUrl('postgres');
 // Nombre único por proceso: dos corridas en paralelo no se pisan.
 const DB = `offramp_preflight_test_${process.pid}`;
-const URL = `postgres://localhost:5432/${DB}`;
+const URL = testDbUrl(DB);
 
 const MUST_BE_ZERO = [
   'card_payments_collecting_without_hash',

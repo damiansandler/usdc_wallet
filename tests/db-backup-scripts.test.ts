@@ -1,10 +1,11 @@
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { migrate } from '../scripts/migrate.mjs';
+import { testDbEnv, testDbUrl } from './helpers';
 
 // Spec 005, fase 0, criterio 2: los scripts de backup y de verificación corren en la Mac, revisan
 // sus herramientas, crean la carpeta, cortan ante cualquier error (también de pg_restore) y
@@ -13,11 +14,11 @@ import { migrate } from '../scripts/migrate.mjs';
 const ROOT = path.resolve(import.meta.dirname, '..');
 const BACKUP = path.join(ROOT, 'scripts/db-backup.sh');
 const RESTORE = path.join(ROOT, 'scripts/db-restore-check.sh');
-const ADMIN_URL = 'postgres://localhost:5432/postgres';
+const ADMIN_URL = testDbUrl('postgres');
 // Nombres únicos por proceso: dos corridas en paralelo (p. ej. el revisor y el hook) no se pisan.
 const SRC_DB = `offramp_backupsrc_test_${process.pid}`;
 const RESTORE_DB = `offramp_restore_check_${process.pid}`;
-const SRC_URL = `postgres://localhost:5432/${SRC_DB}`;
+const SRC_URL = testDbUrl(SRC_DB);
 
 let workDir: string;
 
@@ -35,7 +36,7 @@ function run(script: string, args: string[], opts: { input?: string; env?: Recor
   const r = spawnSync('bash', [script, ...args], {
     input: opts.input ?? '',
     encoding: 'utf8',
-    env: { ...process.env, RESTORE_DB, ...opts.env },
+    env: { ...process.env, ...testDbEnv(), RESTORE_DB, ...opts.env },
   });
   return { code: r.status, out: `${r.stdout}${r.stderr}` };
 }
@@ -49,6 +50,16 @@ const dumpIn = (dir: string) => {
   if (!f) throw new Error(`no dump in ${dir}`);
   return path.join(dir, f);
 };
+
+/** PATH con lo básico y sin Postgres. No alcanza con /usr/bin: en Linux `pg_dump` vive ahí mismo. */
+function pathWithoutPostgres() {
+  const bin = path.join(workDir, 'basic-tools');
+  mkdirSync(bin);
+  for (const tool of ['bash', 'dirname', 'grep']) {
+    symlinkSync(['/usr/bin', '/bin'].map((d) => path.join(d, tool)).find((f) => existsSync(f))!, path.join(bin, tool));
+  }
+  return bin;
+}
 
 async function databaseExists(name: string) {
   return (await admin(`SELECT 1 FROM pg_database WHERE datname = '${name}'`)).rowCount === 1;
@@ -101,13 +112,14 @@ describe('db-backup.sh / db-restore-check.sh (spec 005, phase 0)', { timeout: 30
   });
 
   it('stops with an install hint when a tool is missing', () => {
-    const r = backup(path.join(workDir, 'no-tools'), `${SRC_URL}\n`, { PATH: '/usr/bin:/bin', PG_BIN_FALLBACK: '/nonexistent' });
+    const env = { PATH: pathWithoutPostgres(), PG_BIN_FALLBACK: '/nonexistent' };
+    const r = backup(path.join(workDir, 'no-tools'), `${SRC_URL}\n`, env);
     expect(r.code).not.toBe(0);
     expect(r.out).toContain('brew install postgresql@17');
     // Con un dump válido, para que el script llegue al chequeo de herramientas.
     const dir = path.join(workDir, 'tools-restore');
     expect(backup(dir).code).toBe(0);
-    const r2 = run(RESTORE, [dumpIn(dir)], { env: { PATH: '/usr/bin:/bin', PG_BIN_FALLBACK: '/nonexistent' } });
+    const r2 = run(RESTORE, [dumpIn(dir)], { env });
     expect(r2.code).not.toBe(0);
     expect(r2.out).toContain('brew install postgresql@17');
   });

@@ -32,6 +32,12 @@ jobs:
         with:
           node-version: 22
           cache: npm
+      # El script de backup exige un pg_dump igual o más nuevo que el servidor (17); el del runner puede ser anterior.
+      - name: PostgreSQL 17 client tools
+        run: |
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y postgresql-client-17
+          echo /usr/lib/postgresql/17/bin >> "$GITHUB_PATH"
       # La app es un solo proyecto Next.js en la raíz (no hay backend/ ni frontend/).
       - run: npm ci
       - name: Lint

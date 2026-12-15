@@ -3,14 +3,15 @@ import path from 'node:path';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { migrate } from '../scripts/migrate.mjs';
+import { testDbUrl } from './helpers';
 import { migrateUntil } from './migrate-until';
 
 // Spec 005, fase 1, criterios 5 y 8: la 008 conserva todos los datos existentes (solo agrega cosas) y el
 // rollback documentado la deshace sin tocar filas. Base propia, migrada hasta la 007 con datos "de antes".
 
-const ADMIN_URL = 'postgres://localhost:5432/postgres';
+const ADMIN_URL = testDbUrl('postgres');
 const DB = `offramp_m008_test_${process.pid}`;
-const URL = `postgres://localhost:5432/${DB}`;
+const URL = testDbUrl(DB);
 const ROLLBACK = path.resolve(import.meta.dirname, '../specs/005-database-audit/rollback-008.sql');
 const TABLES = ['drips', 'settings', 'withdrawals', 'sim_mural_kv', 'purchases', 'coinflow_webhook_events', 'transfers', 'card_accounts', 'card_payments', 'mx_withdrawals'];
 // Columnas que existían en la 007 (las de la 008 se excluyen al comparar).
