@@ -14,6 +14,7 @@ import { StatusSteps } from '../ui/progress';
 import { useReceiptDownload } from '../ui/use-receipt';
 import { txUrl } from '@/lib/explorer';
 import { usd } from '@/lib/ui/format';
+import { tabMemory } from '@/lib/tab-memory';
 
 type Fees = { card: string; chargebackProtection: string; gas: string; network: string; fx: string; total: string };
 
@@ -53,6 +54,12 @@ const TERMINAL: PurchaseStatus[] = ['deposited', 'failed', 'refunded', 'charged_
 
 type Step = 'amount' | 'pay' | 'status';
 
+/**
+ * Checkouts opened in this tab whose result the user hasn't seen. They're sent with the next purchase so the server
+ * checks they weren't paid. A link can be paid for 30 minutes, plus a margin for a payment that finishes late.
+ */
+const unseen = tabMemory<{ at: number }>('open-checkouts', 45 * 60 * 1000);
+
 /** Add funds: amount (with instant fees) → Coinflow payment screen → status → receipt. */
 export function AddMoneySheet({ onClose }: { onClose: () => void }) {
   const api = useApi();
@@ -69,6 +76,8 @@ export function AddMoneySheet({ onClose }: { onClose: () => void }) {
   const [checkoutUrl, setCheckoutUrl] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  /** The status shown belongs to a payment made before, not to the last tap on Pay. */
+  const [earlier, setEarlier] = useState(false);
   const receipt = useReceiptDownload();
 
   const value = amount.trim();
@@ -129,18 +138,27 @@ export function AddMoneySheet({ onClose }: { onClose: () => void }) {
     setQuoteTry((n) => n + 1);
   }
 
+  function showStatus(p: Purchase, isEarlier = false) {
+    unseen.remove(p.id);
+    setPurchase(p);
+    setEarlier(isEarlier);
+    setStep('status');
+  }
+
   async function startPayment() {
     setBusy('Opening secure checkout');
     setError(null);
     try {
       const r = await api<{ purchase: Purchase; checkoutUrl: string }>('/api/purchases', {
         method: 'POST',
-        body: JSON.stringify({ amountUsdc: value }),
+        body: JSON.stringify({ amountUsdc: value, unfinished: Object.keys(unseen.read()) }),
       });
+      unseen.set(r.purchase.id, { at: Date.now() });
       setPurchase(r.purchase);
       setCheckoutUrl(r.checkoutUrl);
       setStep('pay');
     } catch (e) {
+      if (e instanceof ApiError && e.body.code === 'payment_found') return showStatus(e.body.purchase as Purchase, true);
       setError(message(e));
     } finally {
       setBusy(null);
@@ -156,7 +174,7 @@ export function AddMoneySheet({ onClose }: { onClose: () => void }) {
       if (event.origin !== origin) return;
       const { success, paymentId } = readCoinflowMessage(event.data);
       if (!success && !paymentId) return;
-      setStep('status');
+      showStatus(purchase);
       if (paymentId && !reported.current) {
         reported.current = true;
         api<{ purchase: Purchase }>(`/api/purchases/${purchase.id}/payment`, { method: 'POST', body: JSON.stringify({ paymentId }) })
@@ -168,21 +186,27 @@ export function AddMoneySheet({ onClose }: { onClose: () => void }) {
     return () => window.removeEventListener('message', onMessage);
   }, [api, step, checkoutUrl, purchase]);
 
-  // Tracking: while paying (in case Coinflow doesn't notify) and afterwards, until a final status.
+  // Tracking: while paying (in case Coinflow doesn't notify) and afterwards, until a final status. Also after going
+  // back to the amount: the payment may have gone through, and paying again would charge the card twice.
   useEffect(() => {
-    if ((step !== 'pay' && step !== 'status') || !purchase || TERMINAL.includes(purchase.status)) return;
-    const every = step === 'pay' ? 4000 : purchase.status === 'delayed' || purchase.status === 'in_review' ? 8000 : 2500;
+    if (!purchase || TERMINAL.includes(purchase.status) || (step === 'amount' && busy)) return;
+    let cancelled = false;
+    const every = step === 'amount' ? 8000 : step === 'pay' ? 4000 : purchase.status === 'delayed' || purchase.status === 'in_review' ? 8000 : 2500;
     const id = setTimeout(async () => {
       try {
         const r = await api<{ purchase: Purchase }>(`/api/purchases/${purchase.id}`);
-        setPurchase(r.purchase);
-        if (step === 'pay' && r.purchase.status !== 'created') setStep('status');
+        if (cancelled) return;
+        if (step !== 'status' && r.purchase.status !== 'created') showStatus(r.purchase, step === 'amount');
+        else setPurchase(r.purchase);
       } catch {
-        setPurchase((p) => (p ? { ...p } : p)); // retries on the next cycle
+        if (!cancelled) setPurchase((p) => (p ? { ...p } : p)); // retries on the next cycle
       }
     }, every);
-    return () => clearTimeout(id);
-  }, [api, step, purchase]);
+    return () => {
+      cancelled = true;
+      clearTimeout(id);
+    };
+  }, [api, step, purchase, busy]);
 
   const restart = () => {
     setPurchase(null);
@@ -224,7 +248,7 @@ export function AddMoneySheet({ onClose }: { onClose: () => void }) {
         <SheetFrame title="Funds added" onClose={onClose} hero>
           <DoneScreen
             title="Funds added"
-            subtitle="Paid with your card"
+            subtitle={earlier ? "This is your earlier payment. You weren't charged again." : 'Paid with your card'}
             ticket={{
               label: 'You received',
               amount: usd(p.amountUsdc),

@@ -70,9 +70,11 @@ export type SessionUser = { id: string; email: string | null; walletAddress: Add
 
 export class PurchaseError extends Error {
   constructor(
-    public code: 'invalid_amount' | 'limit' | 'not_found' | 'invalid_state' | 'payment_mismatch' | 'provider',
+    public code: 'invalid_amount' | 'limit' | 'not_found' | 'invalid_state' | 'payment_mismatch' | 'payment_found' | 'provider',
     message: string,
     public httpStatus: 400 | 404 | 409 | 502 = 400,
+    /** `payment_found`: the purchase that already has a payment. */
+    public purchase?: Purchase,
   ) {
     super(message);
   }
@@ -187,11 +189,38 @@ export function publicFees(f: Purchase['fees']) {
 // ============================================================================ start
 
 /**
+ * Checkouts the browser opened and whose result it never saw (the connection dropped, the user went back). If one of
+ * them has a payment, opening another would charge the card twice. The browser says which ones because the demo
+ * account is shared: another visitor's open checkout must not stop this one.
+ */
+async function assertNothingPaid(user: SessionUser, ids: string[], deps: PurchaseDeps) {
+  const unfinished = (await Promise.all(ids.map((id) => getPurchase(id)))).filter((p) => p?.userId === user.id && p.status !== 'failed') as Purchase[];
+  const found = (p: Purchase) => new PurchaseError('payment_found', 'You already paid for this. Your card was not charged again.', 409, p);
+
+  const known = unfinished.find((p) => p.status !== 'created' || p.coinflowPaymentId);
+  if (known) throw found(await advancePurchase(known.id, deps));
+  if (unfinished.length === 0) return;
+
+  // Asked directly, not through `advancePurchase`: that one hides a failed request, and here "couldn't ask" must stop.
+  let payments: CoinflowPayment[];
+  try {
+    const oldest = Math.min(...unfinished.map((p) => p.createdAt));
+    payments = await deps.coinflow.listRecentPayments(deps.now() - oldest + 60_000);
+  } catch (e) {
+    if (e instanceof CoinflowHttpError) throw providerError(e);
+    throw e;
+  }
+  const paid = unfinished.find((p) => payments.some((x) => x.purchaseId === p.id && stageFromPaymentStatus(x.status) !== 'failed'));
+  if (paid) throw found(await advancePurchase(paid.id, deps));
+}
+
+/**
  * Creates the purchase and the payment link. The destination wallet is always the user's Privy wallet
  * (`user.walletAddress`, read on the server): there is no way to pass it from the browser.
  */
-export async function startPurchase(user: SessionUser, amountUsdc: string, deps: PurchaseDeps) {
+export async function startPurchase(user: SessionUser, amountUsdc: string, deps: PurchaseDeps, unfinished: string[] = []) {
   const { amount, cents } = parseAmount(amountUsdc);
+  await assertNothingPaid(user, unfinished, deps);
   // Pre-check (without a lock) so we don't ask Coinflow about an amount that won't fit.
   assertWithinLimit(amount, await remainingToday(pool(), user.id, deps.now()));
   const t = await totals(deps, cents, user.walletAddress);

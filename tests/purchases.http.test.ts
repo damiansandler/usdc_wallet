@@ -72,6 +72,21 @@ describe('purchases API', () => {
     expect((await getPurchase(body.purchase.id))?.walletAddress).toBe('0x1111111111111111111111111111111111111111');
   });
 
+  it('a second checkout is refused while the first one has a payment, and the answer carries that purchase', async () => {
+    const first = await (await createPurchase(json({ amountUsdc: '10' }))).json();
+    const id: string = first.purchase.id;
+    coinflow.listRecentPayments = async () => [{ paymentId: `pay_${randomUUID()}`, status: 'AUTHORIZED', signature: null, subtotalCents: 1000, purchaseId: id }];
+    const res = await createPurchase(json({ amountUsdc: '10', unfinished: [id] }));
+    coinflow.listRecentPayments = async () => [];
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ code: 'payment_found', purchase: { id, amountUsdc: '10.00' } });
+    expect(links).toHaveLength(1);
+  });
+
+  it('rejects a malformed list of unfinished checkouts', async () => {
+    for (const unfinished of ['x', [1], Array(41).fill('x')]) expect((await createPurchase(json({ amountUsdc: '10', unfinished }))).status).toBe(400);
+  });
+
   it('rejects invalid amounts with 400', async () => {
     expect((await createPurchase(json({ amountUsdc: '4' }))).status).toBe(400);
     expect((await quote(json({ amountUsdc: '5.123' }))).status).toBe(400);

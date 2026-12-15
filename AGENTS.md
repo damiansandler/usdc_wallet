@@ -121,6 +121,7 @@ per-user advisory lock). Hidden for admins and rejected by the API (`403`).
 
 **Purchases (`src/server/purchases/`)** — Forward to the user only after Coinflow and the chain
 agree on the exact amount and hash; a single forward per purchase (conditional `UPDATE`).
+Before opening a checkout, the ones this tab left without a result are checked in Coinflow (`assertNothingPaid`).
 
 **Demo account** — Shared by every visitor ([ADR 0016](docs/adr/0016-demo-account-credentials-are-public.md)):
 anything that identifies another person (email, Bre-B key, account holder) is left out of its responses
