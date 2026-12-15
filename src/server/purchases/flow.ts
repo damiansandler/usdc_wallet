@@ -413,21 +413,19 @@ export async function advancePurchase(id: string, deps: PurchaseDeps): Promise<P
 }
 
 async function advanceLocked(id: string, deps: PurchaseDeps): Promise<Purchase> {
-  {
-    let p = await getPurchase(id);
-    if (!p) throw new PurchaseError('not_found', 'Purchase not found', 404);
-    if (TERMINAL.includes(p.status)) return trackTerminalForward(p, deps);
+  let p = await getPurchase(id);
+  if (!p) throw new PurchaseError('not_found', 'Purchase not found', 404);
+  if (TERMINAL.includes(p.status)) return trackTerminalForward(p, deps);
 
-    try {
-      p = await syncWithCoinflow(p, deps);
-      if (TERMINAL.includes(p.status)) return p;
-      p = await settleAndForward(p, deps);
-    } catch (e) {
-      await logEvent('purchases', { event: 'advance_error', purchaseId: id, error: e instanceof Error ? e.message : String(e) });
-      p = (await getPurchase(id))!;
-    }
-    return markDelayed(p, deps);
+  try {
+    p = await syncWithCoinflow(p, deps);
+    if (TERMINAL.includes(p.status)) return p;
+    p = await settleAndForward(p, deps);
+  } catch (e) {
+    await logEvent('purchases', { event: 'advance_error', purchaseId: id, error: e instanceof Error ? e.message : String(e) });
+    p = (await getPurchase(id))!;
   }
+  return markDelayed(p, deps);
 }
 
 /** Reembolso o contracargo con un reenvío ya en camino: se sigue registrando si se confirmó. */

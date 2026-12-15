@@ -37,20 +37,6 @@ export function Button({
   );
 }
 
-/** Enlace con forma de botón (para navegar entre pantallas). */
-export function ButtonLink({
-  variant = 'primary',
-  className = '',
-  children,
-  ...rest
-}: React.AnchorHTMLAttributes<HTMLAnchorElement> & { variant?: Variant }) {
-  return (
-    <a {...rest} className={`b-press inline-flex h-14 items-center justify-center gap-2 rounded-full px-6 text-lead font-semibold ${VARIANTS[variant]} ${className}`}>
-      {children}
-    </a>
-  );
-}
-
 /** Botón redondo solo con ícono (volver, cerrar, actualizar). Siempre con aria-label; 44 px como mínimo táctil. */
 export function IconButton({
   label,

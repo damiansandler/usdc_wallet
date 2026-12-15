@@ -35,5 +35,3 @@ export function toPublic(p: Purchase) {
     depositedAt: p.depositedAt,
   };
 }
-
-export type PublicPurchase = ReturnType<typeof toPublic>;
