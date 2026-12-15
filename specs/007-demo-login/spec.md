@@ -42,8 +42,9 @@ element is one error message on the sign-in screen (see edge case 1).
 2. **Variables not set** (demo off): the normal sign-in screen, no message.
 3. **Balance drained by a visitor:** stays at zero until the PM tops it up. Accepted.
 4. **Demo email listed as admin by mistake:** no automatic sign-in (normal sign-in screen).
-5. **Data typed by visitors** (recipient emails, Bre-B keys) is visible to the next visitor in the
-   activity. Accepted for testnet.
+5. **Data typed by visitors** (recipient emails, Bre-B keys) is never shown to the next visitor:
+   activity and receipts say "a USDC Wallet user" or "a bank account", and there are no recent
+   recipients. (Changed 2026-12-15; it was first accepted for testnet.)
 6. **Already signed in with another account:** `?demo` is ignored and that account stays.
 7. **The visitor abandons while signing in:** nothing to clean up; the next visit starts again.
 

@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { CreatePayoutInput } from '@/server/offramp/types';
+import type { Withdrawal } from '@/server/withdrawals/store';
 
 export function payoutInput(overrides: Partial<CreatePayoutInput> & { keyValue?: string } = {}): CreatePayoutInput {
   const { keyValue = '@CBSIMTEST01', ...rest } = overrides;
@@ -54,4 +55,41 @@ export async function waitFor<T>(fn: () => Promise<T>, check: (v: T) => boolean,
 export function fakeClock(start = Date.parse('2026-01-01T00:00:00Z')) {
   let t = start;
   return { now: () => t, advance: (ms: number) => (t += ms) };
+}
+
+/** Un envío a Colombia terminado, para las rutas que lo muestran. */
+export function breBWithdrawal(userId: string): Withdrawal {
+  const createdAt = Date.now() + 1000;
+  return {
+    id: randomUUID(),
+    userId,
+    email: 'carlos@example.com',
+    walletAddress: '0x1111111111111111111111111111111111111111',
+    amountUsdc: '5.00',
+    rail: 'bre-b',
+    keyValue: '@mama-medellin',
+    holderName: 'Rosa Pérez',
+    recipient: { firstName: 'Rosa', lastName: 'Pérez' },
+    quote: {
+      ok: true, rail: 'bre-b', amountUsdc: '5.00', exchangeRate: '3950', exchangeFeePercent: '1', transactionFeeUsdc: '0',
+      feeTotalUsdc: '0.05', estimatedCop: '19552.5', minAmountUsdc: '0.01', expiresAt: null,
+    },
+    status: 'completed',
+    providerPayoutId: `p-${randomUUID()}`, // único: la base no admite dos retiros con el mismo payout
+    idempotencyKey: randomUUID(),
+    depositAddress: '0x64Aa32E78CaAa86B6154dB5895C6465c38CFeDD5',
+    authorization: null,
+    depositTxHash: `0x${randomUUID().replace(/-/g, '')}${randomUUID().replace(/-/g, '')}`, // único, como en la red real
+    depositSubmittedAt: createdAt,
+    depositCredited: true,
+    providerBalanceBefore: null,
+    fiatStatus: 'pending',
+    copAmount: null,
+    exchangeRate: null,
+    sandbox: true,
+    notice: null,
+    failureReason: null,
+    createdAt,
+    updatedAt: createdAt,
+  };
 }

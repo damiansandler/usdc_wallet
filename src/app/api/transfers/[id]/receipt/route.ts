@@ -1,3 +1,4 @@
+import { isSharedAccount } from '@/server/shared-account';
 import { transferDeps } from '@/server/transfers/deps';
 import { getSenderTransfer, TransferError } from '@/server/transfers/flow';
 import { handleError, requireTransferUser } from '@/server/transfers/http';
@@ -11,7 +12,7 @@ export async function GET(request: Request, ctx: RouteContext<'/api/transfers/[i
     // Se actualiza contra la red antes de decidir: el comprobante existe solo si está confirmado.
     const t = await getSenderTransfer(user, id, transferDeps());
     if (t.status !== 'confirmed') throw new TransferError('invalid_request', 'The receipt is available once the transfer is confirmed', 409);
-    const pdf = await buildTransferReceiptPdf(t);
+    const pdf = await buildTransferReceiptPdf(t, { hideCounterparty: isSharedAccount(user) });
     return new Response(Buffer.from(pdf), {
       headers: {
         'content-type': 'application/pdf',

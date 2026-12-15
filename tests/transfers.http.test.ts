@@ -1,11 +1,12 @@
 /** Rutas de Send → USDC: sesión de Privy y red falsas, base de tests real. */
 import { randomUUID } from 'node:crypto';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { keccak256, toHex, type Address, type Hash, type Hex } from 'viem';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import type { DirectoryUser, TransferDeps } from '@/server/transfers/flow';
 import { typedDataFor, type TransferAuthorization } from '@/server/withdrawals/deposit';
-import { insertWithdrawal, type Withdrawal } from '@/server/withdrawals/store';
+import { insertWithdrawal } from '@/server/withdrawals/store';
+import { breBWithdrawal } from './helpers';
 
 const keys = vi.hoisted(() => ({ sender: '' as `0x${string}` }));
 const session = vi.hoisted(() => ({
@@ -39,6 +40,12 @@ const deps: TransferDeps = {
   now: Date.now,
 };
 vi.mock('@/server/transfers/deps', () => ({ transferDeps: () => deps }));
+const buildReceipt = vi.hoisted(() => vi.fn());
+vi.mock('@/server/transfers/receipt', async (orig) => {
+  const actual = await orig<typeof import('@/server/transfers/receipt')>();
+  buildReceipt.mockImplementation(actual.buildTransferReceiptPdf);
+  return { ...actual, buildTransferReceiptPdf: buildReceipt };
+});
 
 const { POST: createTransfer } = await import('@/app/api/transfers/route');
 const { POST: lookup } = await import('@/app/api/transfers/lookup/route');
@@ -47,6 +54,7 @@ const { GET: getOne } = await import('@/app/api/transfers/[id]/route');
 const { POST: submit } = await import('@/app/api/transfers/[id]/submit/route');
 const { GET: recents } = await import('@/app/api/send/recents/route');
 const { GET: receipt } = await import('@/app/api/transfers/[id]/receipt/route');
+const { activityFor } = await import('@/server/activity');
 
 const post = (body: unknown) => new Request('http://localhost/api', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
 const get = () => new Request('http://localhost/api');
@@ -168,39 +176,6 @@ describe('API de envíos de USDC', () => {
   });
 });
 
-function breBWithdrawal(userId: string): Withdrawal {
-  const createdAt = Date.now() + 1000;
-  return {
-    id: randomUUID(),
-    userId,
-    email: 'carlos@example.com',
-    walletAddress: '0x1111111111111111111111111111111111111111',
-    amountUsdc: '5.00',
-    rail: 'bre-b',
-    keyValue: '@mama-medellin',
-    holderName: 'Rosa Pérez',
-    recipient: { firstName: 'Rosa', lastName: 'Pérez' },
-    quote: { ok: true } as Withdrawal['quote'],
-    status: 'completed',
-    providerPayoutId: `p-${randomUUID()}`, // único: la base no admite dos retiros con el mismo payout
-    idempotencyKey: randomUUID(),
-    depositAddress: '0x64Aa32E78CaAa86B6154dB5895C6465c38CFeDD5',
-    authorization: null,
-    depositTxHash: `0x${randomUUID().replace(/-/g, '')}${randomUUID().replace(/-/g, '')}`, // único, como en la red real
-    depositSubmittedAt: createdAt,
-    depositCredited: true,
-    providerBalanceBefore: null,
-    fiatStatus: 'pending',
-    copAmount: null,
-    exchangeRate: null,
-    sandbox: true,
-    notice: null,
-    failureReason: null,
-    createdAt,
-    updatedAt: createdAt,
-  };
-}
-
 // Spec 006, criterio 6: el envío de USDC también termina con "Download receipt".
 describe('comprobante PDF de un envío de USDC', () => {
   async function sentTransfer() {
@@ -230,3 +205,54 @@ describe('comprobante PDF de un envío de USDC', () => {
   });
 });
 
+// Spec 007: todos los visitantes comparten la cuenta demo y sus credenciales son públicas. El email que
+// escribió uno no puede volver en ninguna respuesta, porque lo leería el siguiente.
+describe('cuenta demo: el destinatario no vuelve en ninguna respuesta', () => {
+  beforeEach(() => {
+    process.env.NEXT_PUBLIC_DEMO_EMAIL = 'demo@example.com';
+    process.env.TREASURY_PRIVATE_KEY = generatePrivateKey(); // la pide la actividad; nada sale a la red
+    chainState.tx = 'confirmed';
+  });
+  afterEach(() => {
+    delete process.env.NEXT_PUBLIC_DEMO_EMAIL;
+  });
+
+  /** Todo lo que la API le contesta a quien mira la cuenta después de un envío de USDC y uno a Colombia. */
+  async function everything() {
+    const created = await (await createTransfer(post({ email: MARIA.email, amountUsdc: '5', idempotencyKey: randomUUID() }))).json();
+    const sent = await (await submit(post({ signature: await sign(created.typedData.message) }), ctx(created.transfer.id))).json();
+    await insertWithdrawal(breBWithdrawal(session.user.id));
+    const again = await (await getOne(get(), ctx(created.transfer.id))).json();
+    await receipt(get(), ctx(created.transfer.id));
+    return { created, sent, again, recents: await (await recents(get())).json(), activity: await activityFor(session.user, 10) };
+  }
+
+  it('ni al enviar, ni al consultarlo, ni en recientes, ni en la actividad, ni en el comprobante', async () => {
+    session.user.email = 'demo@example.com';
+    const all = await everything();
+    expect(JSON.stringify(all)).not.toContain(MARIA.email);
+    expect(JSON.stringify(all)).not.toContain('@mama-medellin');
+    expect(all.again.transfer).toMatchObject({ status: 'confirmed', amountUsdc: '5', recipientEmail: null });
+    expect(all.recents).toEqual({ recipients: [] });
+    expect(all.activity.map((i) => i.description)).toContain('Sent to a USDC Wallet user');
+    expect(buildReceipt).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ hideCounterparty: true }));
+  });
+
+  it('tampoco el email de quien le manda USDC a la cuenta demo', async () => {
+    const created = await (await createTransfer(post({ email: MARIA.email, amountUsdc: '5', idempotencyKey: randomUUID() }))).json();
+    await submit(post({ signature: await sign(created.typedData.message) }), ctx(created.transfer.id));
+    await getOne(get(), ctx(created.transfer.id));
+    const received = async (email: string) =>
+      (await activityFor({ id: MARIA.id, email, walletAddress: MARIA.walletAddress, isAdmin: false }, 10)).find((i) => i.id === `tr_${created.transfer.id}`);
+    expect(await received('demo@example.com')).toMatchObject({ type: 'deposit', description: 'Received from a USDC Wallet user' });
+    expect(await received(MARIA.email!)).toMatchObject({ type: 'deposit', description: 'Received from carlos@example.com' });
+  });
+
+  it('una cuenta común los sigue viendo', async () => {
+    const all = await everything();
+    expect(all.again.transfer.recipientEmail).toBe(MARIA.email);
+    expect(all.recents.recipients).toHaveLength(2);
+    expect(all.activity.map((i) => i.description)).toContain(`Sent to ${MARIA.email}`);
+    expect(buildReceipt).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ hideCounterparty: false }));
+  });
+});

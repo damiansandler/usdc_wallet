@@ -100,7 +100,7 @@ components:
         id: { type: string, format: uuid }
         status: { $ref: '#/components/schemas/TransferStatus' }
         amountUsdc: { type: string, example: '10' }
-        recipientEmail: { type: string, format: email }
+        recipientEmail: { type: [string, 'null'], format: email, description: 'null for the shared demo account: the next visitor would see it (ADR 0016)' }
         txHash: { type: [string, 'null'] }
         failureReason: { type: [string, 'null'], example: Not enough balance }
         submittedAt: { type: [integer, 'null'], description: ms }
@@ -366,7 +366,7 @@ components:
         status: { $ref: '#/components/schemas/WithdrawalStatus' }
         amountUsdc: { type: string, example: '10.00' }
         rail: { type: string, enum: [bre-b] }
-        keyValue: { type: string, description: The Bre-B key }
+        keyValue: { type: [string, 'null'], description: 'The Bre-B key; null for the shared demo account (ADR 0016)' }
         holderName: { type: [string, 'null'] }
         quote:
           type: object
@@ -634,6 +634,7 @@ paths:
   /api/send/recents:
     get:
       summary: The user's latest recipients (USDC and Bre-B), without repeats
+      description: Always empty for the shared demo account, whose recipients belong to other visitors (ADR 0016).
       responses:
         '200':
           description: List (at most 5), newest first

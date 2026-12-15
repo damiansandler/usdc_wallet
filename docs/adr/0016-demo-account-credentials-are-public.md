@@ -30,7 +30,10 @@ app refuses the automatic sign-in if its email is in `ADMIN_EMAILS`.
 ## Consequences
 - Every visitor shares one account: the balance, activity and card left by others, and anyone can
   send the balance away. Accepted; the PM tops it up by hand.
-- What one visitor types (recipient emails, Bre-B keys) is seen by the next one.
+- What one visitor types must not reach the next one, so the API never tells the demo account who the
+  other party of a transfer is: emails, Bre-B keys and account holders are left out
+  (`src/server/shared-account.ts`). It is done on the server because anyone can sign in and read the
+  responses. (Changed 2026-12-15; until then it was accepted.)
 - To turn the demo off: remove the variables in Railway, or rotate the test account in Privy's
   dashboard (a new code revokes the old one).
 - Revisit before any mainnet or production use: a shared account with public credentials is not

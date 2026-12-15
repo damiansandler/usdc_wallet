@@ -1,6 +1,7 @@
 import 'server-only';
 import { AuthError, requireUser } from '@/server/auth';
 import { handleError as baseHandleError } from '@/server/http';
+import { isSharedAccount } from '@/server/shared-account';
 import { fmtUsdc, TransferError, type Sender } from './flow';
 import type { Transfer } from './store';
 
@@ -18,12 +19,12 @@ export function handleError(e: unknown): Response {
 }
 
 /** Vista pública de un envío para quien lo envía: sin direcciones de wallet ni la autorización. */
-export function toPublic(t: Transfer) {
+export function toPublic(t: Transfer, viewer: Sender) {
   return {
     id: t.id,
     status: t.status,
     amountUsdc: fmtUsdc(t.amount),
-    recipientEmail: t.recipientEmail,
+    recipientEmail: isSharedAccount(viewer) ? null : t.recipientEmail,
     txHash: t.txHash,
     failureReason: t.failureReason,
     submittedAt: t.submittedAt,

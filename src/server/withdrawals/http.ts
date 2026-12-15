@@ -2,6 +2,7 @@ import 'server-only';
 import { requireUser } from '@/server/auth';
 import { handleError as baseHandleError } from '@/server/http';
 import { AuthError } from '@/server/auth';
+import { isSharedAccount } from '@/server/shared-account';
 import { WithdrawalError, type SessionUser } from './flow';
 import type { Withdrawal } from './store';
 
@@ -28,14 +29,15 @@ function failedStep(w: Withdrawal): 'payout' | 'deposit' | 'confirmed' | 'execut
 }
 
 /** Vista pública de un retiro (sin datos internos como la autorización). */
-export function toPublic(w: Withdrawal) {
+export function toPublic(w: Withdrawal, viewer: SessionUser) {
+  const hideCounterparty = isSharedAccount(viewer);
   return {
     id: w.id,
     status: w.status,
     amountUsdc: w.amountUsdc,
     rail: w.rail,
-    keyValue: w.keyValue,
-    holderName: w.holderName,
+    keyValue: hideCounterparty ? null : w.keyValue,
+    holderName: hideCounterparty ? null : w.holderName,
     quote: {
       exchangeRate: w.quote.exchangeRate,
       feeTotalUsdc: w.quote.feeTotalUsdc,

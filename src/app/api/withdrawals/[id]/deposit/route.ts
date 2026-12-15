@@ -13,7 +13,7 @@ export async function POST(request: Request, ctx: RouteContext<'/api/withdrawals
       return Response.json({ error: 'signature is required' }, { status: 400 });
     }
     const w = await submitDeposit(user, id, signature as Hex, await withdrawalDeps());
-    return Response.json({ withdrawal: toPublic(w) });
+    return Response.json({ withdrawal: toPublic(w, user) });
   } catch (e) {
     return handleError(e);
   }

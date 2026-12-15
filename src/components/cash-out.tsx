@@ -32,7 +32,8 @@ type Withdrawal = {
   id: string;
   status: WithdrawalStatus;
   amountUsdc: string;
-  keyValue: string;
+  /** Llave y titular: null en la cuenta demo, que comparten todos los visitantes. */
+  keyValue: string | null;
   holderName: string | null;
   quote: { exchangeRate: string; feeTotalUsdc: string; estimatedCop: string };
   copAmount: string | null;
@@ -231,7 +232,8 @@ export function CashOutSheet({
   if (step === 'progress' && withdrawal) {
     const w = withdrawal;
     const cop = formatCop(w.copAmount ?? w.quote.estimatedCop);
-    const recipient = w.holderName ?? w.keyValue;
+    const key = w.keyValue ?? form.keyValue; // en la demo, la que se acaba de escribir acá
+    const recipient = w.holderName ?? holder.name ?? key;
     const rate = formatCop(w.exchangeRate ?? w.quote.exchangeRate);
     const steps = cashSteps(w.status, w.failedStep);
 
@@ -254,7 +256,7 @@ export function CashOutSheet({
                 { label: 'Rate', value: `$1 ≈ ${rate} COP` },
                 { label: 'Fees', value: `$${exactUsd(w.quote.feeTotalUsdc)}` },
                 { label: 'Network fee', value: 'Covered', tone: 'positive' },
-                { label: 'Bre-B key', value: w.keyValue, mono: true },
+                { label: 'Bre-B key', value: key, mono: true },
                 ...(w.depositTxHash
                   ? [{ label: 'Transaction', value: `${w.depositTxHash.slice(0, 6)}…${w.depositTxHash.slice(-6)}`, href: `${EXPLORER}/tx/${w.depositTxHash}`, copy: w.depositTxHash }]
                   : []),

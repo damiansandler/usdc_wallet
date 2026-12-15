@@ -7,7 +7,7 @@ export async function GET(request: Request) {
   try {
     const user = await requireWithdrawalUser(request);
     const list = await listUserWithdrawals(user, await withdrawalDeps());
-    return Response.json({ withdrawals: list.map(toPublic) });
+    return Response.json({ withdrawals: list.map((w) => toPublic(w, user)) });
   } catch (e) {
     return handleError(e);
   }
@@ -31,7 +31,7 @@ export async function POST(request: Request) {
       { amountUsdc: body.amountUsdc, keyValue: body.keyValue },
       await withdrawalDeps(),
     );
-    return Response.json({ withdrawal: toPublic(withdrawal), typedData }, { status: 201 });
+    return Response.json({ withdrawal: toPublic(withdrawal, user), typedData }, { status: 201 });
   } catch (e) {
     return handleError(e);
   }

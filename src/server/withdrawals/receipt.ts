@@ -1,13 +1,25 @@
 import type { Withdrawal } from './store';
 import { renderReceiptPdf, type ReceiptRow } from '@/server/receipt-pdf';
+import { SOME_BANK } from '@/server/shared-account';
 import { formatCop } from '@/lib/format';
 
 export { clean } from '@/server/receipt-pdf';
 
 /** Comprobante PDF de un retiro completado. */
-export async function buildReceiptPdf(w: Withdrawal, opts: { now?: Date } = {}): Promise<Uint8Array> {
+export function buildReceiptPdf(w: Withdrawal, opts: { now?: Date; hideCounterparty?: boolean } = {}): Promise<Uint8Array> {
+  return renderReceiptPdf({ ...withdrawalReceiptContent(w, opts), now: opts.now });
+}
+
+/** Contenido del comprobante (separado para poder probarlo sin leer el PDF). */
+export function withdrawalReceiptContent(w: Withdrawal, { hideCounterparty = false } = {}) {
   const cop = formatCop(w.copAmount ?? w.quote.estimatedCop);
   const copLabel = `${cop} COP`;
+  const recipient: ReceiptRow[] = hideCounterparty
+    ? [{ label: 'Recipient', value: SOME_BANK }]
+    : [
+        { label: 'Recipient', value: w.holderName ?? '-' },
+        { label: 'Bre-B key', value: w.keyValue, style: 'mono' },
+      ];
   const rows: ReceiptRow[] = [
     { label: 'Status', value: w.sandbox ? 'Sent' : 'Delivered' },
     { label: 'Date', value: formatDateOf(w.createdAt) },
@@ -16,27 +28,25 @@ export async function buildReceiptPdf(w: Withdrawal, opts: { now?: Date } = {}):
     { label: 'Exchange rate', value: `1 USDC = ${formatCop(w.exchangeRate ?? w.quote.exchangeRate)} COP` },
     { label: 'Recipient gets', value: `approx. ${copLabel}`, highlight: true },
     { label: 'Network fee', value: 'Covered by the app' },
-    { label: 'Recipient', value: w.holderName ?? '-' },
-    { label: 'Bre-B key', value: w.keyValue, style: 'mono' },
+    ...recipient,
     { label: 'From wallet', value: w.walletAddress, style: 'mono' },
     { label: 'Network', value: 'Polygon - USDC' },
     { label: 'Payout provider', value: 'Mural Pay' },
     { label: 'Reference', value: w.id, style: 'mono' },
   ];
-  return renderReceiptPdf({
+  return {
     title: `Transfer receipt ${w.id}`,
     subject: 'USDC to COP transfer via Bre-B',
     kind: 'TRANSFER RECEIPT',
     reference: w.id,
     headline: w.sandbox ? 'Transfer sent' : 'Transfer delivered',
     amount: copLabel,
-    amountCaption: `approx. sent to ${w.holderName ?? w.keyValue} via Bre-B`,
+    amountCaption: `approx. sent to ${hideCounterparty ? SOME_BANK : (w.holderName ?? w.keyValue)} via Bre-B`,
     detailsTitle: 'TRANSFER DETAILS',
     rows,
     txTitle: 'ON-CHAIN DEPOSIT',
     txHash: w.depositTxHash,
-    now: opts.now,
-  });
+  };
 }
 
 function formatDateOf(ms: number) {

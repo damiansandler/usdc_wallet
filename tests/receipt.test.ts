@@ -1,7 +1,7 @@
 import { writeFileSync } from 'node:fs';
 import { PDFDocument } from 'pdf-lib';
 import { describe, expect, it } from 'vitest';
-import { buildReceiptPdf, clean } from '@/server/withdrawals/receipt';
+import { buildReceiptPdf, clean, withdrawalReceiptContent } from '@/server/withdrawals/receipt';
 import type { Withdrawal } from '@/server/withdrawals/store';
 
 const sample: Withdrawal = {
@@ -45,6 +45,16 @@ describe('PDF receipt', () => {
     expect(doc.getPageCount()).toBe(1);
     expect(doc.getTitle()).toBe(`Transfer receipt ${sample.id}`);
     if (process.env.RECEIPT_OUT) writeFileSync(process.env.RECEIPT_OUT, bytes);
+  });
+
+  it('leaves the recipient out when it is asked to (shared demo account)', () => {
+    const shown = JSON.stringify(withdrawalReceiptContent(sample));
+    expect(shown).toContain('@CBPRUEBA');
+    expect(shown).toContain('José Pérez Ñúñez');
+    const hidden = JSON.stringify(withdrawalReceiptContent(sample, { hideCounterparty: true }));
+    expect(hidden).not.toContain('@CBPRUEBA');
+    expect(hidden).not.toContain('José Pérez');
+    expect(hidden).toContain('sent to a bank account via Bre-B');
   });
 
   it('keeps Spanish characters and replaces the ones Helvetica cannot encode', () => {

@@ -1,3 +1,4 @@
+import { isSharedAccount } from '@/server/shared-account';
 import { withdrawalDeps } from '@/server/withdrawals/deps';
 import { getUserWithdrawal, WithdrawalError } from '@/server/withdrawals/flow';
 import { handleError, requireWithdrawalUser } from '@/server/withdrawals/http';
@@ -12,7 +13,7 @@ export async function GET(request: Request, ctx: RouteContext<'/api/withdrawals/
     if (w.status !== 'completed') {
       throw new WithdrawalError('invalid_state', 'The receipt is available once the transfer is completed', 409);
     }
-    const pdf = await buildReceiptPdf(w);
+    const pdf = await buildReceiptPdf(w, { hideCounterparty: isSharedAccount(user) });
     return new Response(Buffer.from(pdf), {
       headers: {
         'content-type': 'application/pdf',

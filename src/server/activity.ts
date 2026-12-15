@@ -4,6 +4,7 @@ import { USDC_DECIMALS } from '@/lib/usdc';
 import type { SessionUser } from './auth';
 import { recentDrips, userDrips, type Drip } from './db';
 import { reconcilePending } from './reconcile';
+import { isSharedAccount, SOME_BANK } from './shared-account';
 import { treasuryAddress } from './treasury';
 import { withdrawalDeps } from './withdrawals/deps';
 import { listUserWithdrawals } from './withdrawals/flow';
@@ -101,6 +102,7 @@ function withdrawalStatus(w: Withdrawal): ActivityItem['status'] {
 
 export async function activityFor(user: SessionUser, limit: number): Promise<ActivityItem[]> {
   const items: ActivityItem[] = [];
+  const hideCounterparty = isSharedAccount(user);
 
   if (!user.isAdmin) {
     await reconcilePending(user.id);
@@ -137,7 +139,7 @@ export async function activityFor(user: SessionUser, limit: number): Promise<Act
         { id: user.id, email: user.email, walletAddress: user.walletAddress },
         await withdrawalDeps(),
       );
-      items.push(...(await transferActivityFor(user.id, transferDeps(), limit)));
+      items.push(...(await transferActivityFor(user.id, transferDeps(), limit, { hideCounterparty })));
       // Pagos de prueba con la tarjeta (sandbox, ADR 0013) y sus devoluciones.
       items.push(
         ...(await cardActivityFor(user.id, limit).catch(async (e: unknown) => {
@@ -167,7 +169,7 @@ export async function activityFor(user: SessionUser, limit: number): Promise<Act
           type: 'transfer',
           amountUsdc: w.amountUsdc,
           status: withdrawalStatus(w),
-          description: `Cash out to ${w.holderName ?? w.keyValue} · Bre-B`,
+          description: `Cash out to ${hideCounterparty ? SOME_BANK : (w.holderName ?? w.keyValue)} · Bre-B`,
           txHash: w.depositTxHash,
           createdAt: w.createdAt,
           received: wdReceived(w),

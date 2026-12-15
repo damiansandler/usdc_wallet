@@ -12,7 +12,7 @@ export async function POST(request: Request, ctx: RouteContext<'/api/transfers/[
     if (typeof signature !== 'string' || !/^0x[0-9a-fA-F]+$/.test(signature)) {
       return Response.json({ error: 'signature is required', code: 'invalid_request' }, { status: 400 });
     }
-    return Response.json({ transfer: toPublic(await submitTransfer(user, id, signature as Hex, transferDeps())) });
+    return Response.json({ transfer: toPublic(await submitTransfer(user, id, signature as Hex, transferDeps()), user) });
   } catch (e) {
     return handleError(e);
   }

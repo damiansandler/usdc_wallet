@@ -20,7 +20,8 @@ type Transfer = {
   id: string;
   status: TransferStatus;
   amountUsdc: string;
-  recipientEmail: string;
+  /** null en la cuenta demo: la comparten todos los visitantes. */
+  recipientEmail: string | null;
   txHash: string | null;
   failureReason: string | null;
   submittedAt: number | null;
@@ -232,20 +233,21 @@ export function SendUsdcSheet({
     const pendingFor = now - (transfer.submittedAt ?? transfer.createdAt);
     const slow = transfer.status === 'pending' && pendingFor > SLOW_AFTER_MS;
     const amountText = money(transfer.amountUsdc);
+    const to = transfer.recipientEmail ?? recipientEmail; // en la demo, el que se acaba de escribir acá
 
     if (transfer.status === 'confirmed') {
       return (
         <SheetFrame title="USDC sent" onClose={onClose} hero>
           <DoneScreen
             title="USDC sent"
-            subtitle={`to ${transfer.recipientEmail}`}
+            subtitle={`to ${to}`}
             via="person"
             ticket={{
               label: 'They got',
               amount: amountText,
               unit: 'USDC',
               rows: [
-                { label: 'To', value: transfer.recipientEmail },
+                { label: 'To', value: to },
                 { label: 'Fee', value: '$0.00 · network covered' },
                 ...(transfer.txHash
                   ? [{ label: 'Transaction', value: `${transfer.txHash.slice(0, 6)}…${transfer.txHash.slice(-6)}`, href: `${EXPLORER}/tx/${transfer.txHash}`, copy: transfer.txHash }]
@@ -292,7 +294,7 @@ export function SendUsdcSheet({
           <NoticeScreen
             kind="delayed"
             title="Taking longer than usual"
-            body={`Your ${amountText} USDC to ${transfer.recipientEmail} will arrive. You can close this; it keeps going and shows in Activity.`}
+            body={`Your ${amountText} USDC to ${to} will arrive. You can close this; it keeps going and shows in Activity.`}
             details={transfer.txHash ? <TechnicalHash hash={transfer.txHash} /> : undefined}
             actions={
               <Button onClick={onClose} className="w-full">
@@ -308,7 +310,7 @@ export function SendUsdcSheet({
       <SheetFrame title="Send USDC" onClose={onClose} hero>
         <WaitingScreen
           title={`Sending $${amountText}`}
-          subtitle={`To ${transfer.recipientEmail}. This only takes a few seconds.`}
+          subtitle={`To ${to}. This only takes a few seconds.`}
           steps={[
             { label: 'Approved by you', state: 'done' },
             { label: 'Sending', state: 'active', detail: `${Math.max(0, Math.round(pendingFor / 1000))}s` },

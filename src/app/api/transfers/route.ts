@@ -19,7 +19,7 @@ export async function POST(request: Request) {
       { email: body.email, amountUsdc: body.amountUsdc, idempotencyKey: body.idempotencyKey },
       transferDeps(),
     );
-    return Response.json({ transfer: toPublic(transfer), typedData }, { status: 201 });
+    return Response.json({ transfer: toPublic(transfer, user), typedData }, { status: 201 });
   } catch (e) {
     return handleError(e);
   }

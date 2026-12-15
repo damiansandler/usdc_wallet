@@ -7,7 +7,7 @@ export async function GET(request: Request, ctx: RouteContext<'/api/withdrawals/
   try {
     const user = await requireWithdrawalUser(request);
     const { id } = await ctx.params;
-    return Response.json({ withdrawal: toPublic(await getUserWithdrawal(user, id, await withdrawalDeps())) });
+    return Response.json({ withdrawal: toPublic(await getUserWithdrawal(user, id, await withdrawalDeps()), user) });
   } catch (e) {
     return handleError(e);
   }

@@ -40,6 +40,13 @@ describe('USDC transfer receipt', () => {
     expect(text).not.toContain(t.recipientWallet);
   });
 
+  it('leaves the recipient out when it is asked to (shared demo account)', () => {
+    const c = transferReceiptContent(t, { hideCounterparty: true });
+    expect(JSON.stringify(c)).not.toContain(t.recipientEmail);
+    expect(c.amountCaption).toBe('sent to a USDC Wallet user');
+    expect(c.rows).toContainEqual({ label: 'To', value: 'a USDC Wallet user' });
+  });
+
   it('renders a PDF', async () => {
     const bytes = await buildTransferReceiptPdf(t, { now: new Date('2026-11-23T19:20:00Z') });
     expect(Buffer.from(bytes.slice(0, 5)).toString()).toBe('%PDF-');

@@ -107,7 +107,8 @@ See [docs/providers/privy.md](docs/providers/privy.md) and
 6. **Demo link** ([spec](specs/007-demo-login/spec.md), [ADR 0016](docs/adr/0016-demo-account-credentials-are-public.md)):
    `/?demo` signs in automatically with a Privy test account whose credentials are public
    (`NEXT_PUBLIC_DEMO_EMAIL`, `NEXT_PUBLIC_DEMO_CODE`). Off when they are unset or the demo email is
-   an admin; an open session is never replaced. All visitors share that account.
+   an admin; an open session is never replaced. All visitors share that account,
+   so the API never tells it who the other party of a transfer is (`src/server/shared-account.ts`).
 7. **Looking up other users:** USDC transfers find the recipient with Privy's
    `getByEmailAddress` on the server (`findUserByEmail`). The wallet found is used as the
    destination and is never returned by the lookup endpoint.

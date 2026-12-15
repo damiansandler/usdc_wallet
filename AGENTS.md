@@ -115,6 +115,10 @@ per-user advisory lock). Hidden for admins and rejected by the API (`403`).
 **Purchases (`src/server/purchases/`)** — Forward to the user only after Coinflow and the chain
 agree on the exact amount and hash; a single forward per purchase (conditional `UPDATE`).
 
+**Demo account** — Shared by every visitor ([ADR 0016](docs/adr/0016-demo-account-credentials-are-public.md)):
+anything that identifies another person (email, Bre-B key, account holder) is left out of its responses
+with `isSharedAccount` (`src/server/shared-account.ts`).
+
 **USDC transfers (`src/server/transfers/`)** — Recipients are looked up by email in Privy from
 the server. A transfer is marked `failed` for "not found on chain" only after its authorization
 expired and the contract confirms the nonce wasn't used (`authorizationState`).
