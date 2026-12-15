@@ -1,6 +1,6 @@
 # Business
 
-Last updated: 2026-11-14.
+Last updated: 2026-11-14. The problem, the users and the assumptions are in [product.md](product.md).
 
 ## What the product is
 A **USDC wallet** that lets you **add funds by paying with a card** and **send** those
@@ -14,7 +14,7 @@ And **withdraw** your own USDC as Mexican pesos to your own debit card (Transak)
 Today it runs on testnet (Polygon Amoy): no real money.
 
 ## Who it's for
-- **Now:** people in the **United States**.
+- **Now:** people who **send, earn or save in dollars between the US and Latin America**.
 - **Later:** anyone in a **non-sanctioned country**.
 
 ## Business model
