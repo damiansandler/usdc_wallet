@@ -11,7 +11,7 @@ vi.mock('@/server/logs', () => ({
   },
 }));
 
-const { immersveProvider } = await import('@/server/cards/immersve/provider');
+const { immersveProvider } = await import('@/server/providers/immersve/provider');
 
 const PAN = '5288540000003768';
 const SECRETS = [PAN, '417', '2580', 'access-token-xyz', 'juan@example.com', '+64211234567', 'tokenId=eyJsecret', 'JUAN PEREZ'];

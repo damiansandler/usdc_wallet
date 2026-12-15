@@ -6,8 +6,8 @@ import { randomUUID } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { keccak256, parseUnits, toHex, type Address, type Hash, type Hex } from 'viem';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
-import { typedDataFor, type TransferAuthorization } from '@/server/withdrawals/deposit';
-import { insertWithdrawal, type Withdrawal } from '@/server/withdrawals/store';
+import { typedDataFor, type TransferAuthorization } from '@/server/eip3009';
+import { insertWithdrawal, type Withdrawal } from '@/server/co-withdrawals/store';
 import {
   advanceTransfer,
   listUserTransfers,

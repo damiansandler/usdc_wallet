@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { PDFDocument } from 'pdf-lib';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Address } from 'viem';
-import type { CheckoutLinkInput, CoinflowApi } from '@/server/onramp/coinflow/api';
+import type { CheckoutLinkInput, CoinflowApi } from '@/server/providers/coinflow/api';
 import type { PurchaseDeps } from '@/server/purchases/flow';
 
 // ---- Doubles: Privy session, flow dependencies and Next's `after`.

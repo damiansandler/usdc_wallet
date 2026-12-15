@@ -32,11 +32,11 @@ describe('demo: wiring (criteria 1-6)', () => {
 
 describe('demo: Withdraw → Mexico (Transak emails a code the demo account cannot read)', () => {
   it('Home tells the withdraw sheet whether this is the demo account', () => {
-    expect(src('src/components/wallet-app.tsx')).toMatch(/<WithdrawMxSheet[\s\S]*?demo=\{isDemoAccount\(email, process\.env\.NEXT_PUBLIC_DEMO_EMAIL\)\}/);
+    expect(src('src/components/wallet-app.tsx')).toMatch(/<WithdrawMexicoSheet[\s\S]*?demo=\{isDemoAccount\(email, process\.env\.NEXT_PUBLIC_DEMO_EMAIL\)\}/);
   });
 
   it('the Mexico option is disabled with "Not available in demo" in the demo', () => {
-    const mx = src('src/components/withdraw-mx.tsx');
+    const mx = src('src/components/flows/withdraw-mexico.tsx');
     expect(mx).toMatch(/demo \?/);
     expect(mx).toMatch(/<Pill tone="muted"[^>]*>Not available in demo<\/Pill>/);
   });

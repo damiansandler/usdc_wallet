@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { FiatPayoutStatus, PayoutRequest } from '@/server/offramp/types';
-import { outcomeFromPayout } from '@/server/withdrawals/status';
+import { outcomeFromPayout } from '@/server/co-withdrawals/status';
 
 const payout = (fiat: FiatPayoutStatus, status: PayoutRequest['status'] = 'executed', failureReason: string | null = null): PayoutRequest => ({
   id: 'p',

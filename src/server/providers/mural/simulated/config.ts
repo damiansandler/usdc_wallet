@@ -1,4 +1,4 @@
-import type { MuralBlockchain } from '../wire';
+import type { MuralBlockchain } from '@/server/providers/mural/wire';
 
 export const SIM_SCENARIOS = ['none', 'quote_error', 'quote_expired', 'tos_required', 'supporting_details'] as const;
 export type SimScenario = (typeof SIM_SCENARIOS)[number];

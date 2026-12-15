@@ -2,7 +2,7 @@ import 'server-only';
 import type { Address, Hash, Hex } from 'viem';
 import { withAdvisoryLock } from '@/server/db';
 import type { SendResult } from '@/server/treasury';
-import type { TransferAuthorization } from '@/server/withdrawals/deposit';
+import type { TransferAuthorization } from '@/server/eip3009';
 import { openToken, sealToken } from './crypto';
 import { forgetSession, getAccount, updateAccount, type CardAccount } from './store';
 import { CardProviderError, type CardProvider } from './types';

@@ -1,6 +1,6 @@
 import 'server-only';
 import { config } from '@/server/config';
-import { CardProviderError, type CardProvider, type FullCardData, type ProviderCard } from '../types';
+import { CardProviderError, type CardProvider, type FullCardData, type ProviderCard } from '@/server/cards/types';
 import { immersveRequest, ImmersveHttpError } from './http';
 import { expiryLabel, kycFromPrerequisites, simulatorExpiry, unitsToCents } from './mapping';
 

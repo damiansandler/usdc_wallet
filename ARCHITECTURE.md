@@ -53,7 +53,7 @@ Users only hold USDC; they never have POL to pay gas. The treasury pays it in tw
 **How EIP-3009 works here.** Circle's USDC contract has `transferWithAuthorization`:
 1. The server builds an authorization: `from` (the user's Privy wallet), `to` (decided by the
    server), `value` (exact amount), a validity window (15 minutes) and a random `nonce`
-   (`src/server/withdrawals/deposit.ts`).
+   (`src/server/eip3009.ts`).
 2. The browser asks Privy to sign it (EIP-712, `useSignTypedData`). Signing is off-chain: no gas.
 3. The server checks the signature belongs to `from`, then the treasury submits
    `transferWithAuthorization(...)` to the chain and pays the gas
@@ -190,7 +190,10 @@ against the chain on every faucet/admin read.
 ```
 src/app/            pages and API routes (api/faucet, admin, activity, purchases, webhooks,
                     withdrawals, transfers, send)
-src/components/     wallet-app (home, sign-in gate), send / send-usdc / cash-out, add-funds, admin-app
+src/components/     wallet-app (shell and sign-in gate), sign-in, admin-app
+  home/ card/       what each tab shows
+  flows/            one file per money flow: add-money, send, send-usdc, send-colombia, withdraw-mexico
+  ui/               shared pieces (buttons, inputs, waiting and success screens)
 src/lib/            client helpers: api (authenticated fetch), rpc (Amoy fallback), usdc
 src/server/         server only
   auth.ts           Privy token verification, user lookup, admin role
@@ -198,13 +201,19 @@ src/server/         server only
   db.ts             pool, transactions, advisory locks, faucet
   treasury.ts       balances, serialized sends, EIP-3009 relay, tx status
   activity.ts       "Last transactions" for each viewer
-  purchases/        Add funds flow (+ onramp/coinflow/ adapter)
-  withdrawals/      cash-out flow, EIP-3009 helpers, PDF receipt
-  offramp/          Mural adapter and simulator; Transak adapter (offramp/transak/)
+  eip3009.ts        builds and checks the authorizations users sign
+  amounts.ts        cents and on-chain units, without floating point
+  purchases/        Add money flow (Coinflow)
+  co-withdrawals/   Send → Colombia flow (Mural); its API is /api/withdrawals and its table withdrawals
+  offramp/          what a payout provider must offer, in app terms (types, errors, which one is active)
   transfers/        USDC transfers between users
-  cards/            virtual card: login/session, onboarding, mirror and test payments (+ immersve/ adapter)
-  mx-withdrawals/   Withdraw → Mexico flow (+ offramp/transak/ adapter)
+  cards/            virtual card: login/session, onboarding, mirror and test payments (Immersve)
+  mx-withdrawals/   Withdraw → Mexico flow (Transak)
+  providers/        one adapter per external provider (coinflow, immersve, mural with its simulator,
+                    transak): the only place that knows each provider's names and formats
 db/migrations/      schema
 tests/              Vitest (fake providers and chain; tests/live/ only with LIVE=1)
 specs/              one folder per feature: spec, tasks, build decisions, prototype
 ```
+
+Specs are kept as they were approved, so some mention files by the path they had at the time.

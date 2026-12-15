@@ -1,6 +1,6 @@
 import 'server-only';
 import { config } from '@/server/config';
-import { fromScaled } from '@/server/offramp/amounts';
+import { fromScaled } from '@/server/amounts';
 import { MxProviderError, type MxProvider } from '@/server/mx-withdrawals/types';
 import { TransakHttpError, transakRequest } from './http';
 import { orderFromTransak, quoteFromTransak, widgetParams } from './mapping';

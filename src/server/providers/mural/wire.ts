@@ -1,7 +1,7 @@
 /**
  * Mural Pay API formats (subset used for COP payouts).
  * Source: https://developers.muralpay.com/openapi/open-api-spec.json
- * These names must NOT be used outside src/server/offramp/mural/.
+ * These names must NOT be used outside src/server/providers/mural/.
  */
 
 export type MuralBlockchain = 'ETHEREUM' | 'POLYGON' | 'BASE' | 'CELO' | 'PLASMA' | 'TRON';

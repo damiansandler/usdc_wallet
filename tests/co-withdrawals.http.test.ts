@@ -2,7 +2,7 @@
 import { randomUUID } from 'node:crypto';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { RecipientKeyValidation } from '@/server/offramp/types';
-import { insertWithdrawal } from '@/server/withdrawals/store';
+import { insertWithdrawal } from '@/server/co-withdrawals/store';
 import { breBWithdrawal } from './helpers';
 
 const session = vi.hoisted(() => ({
@@ -23,8 +23,8 @@ vi.mock('@/server/offramp', async (orig) => {
 });
 
 const buildReceipt = vi.hoisted(() => vi.fn());
-vi.mock('@/server/withdrawals/receipt', async (orig) => {
-  const actual = await orig<typeof import('@/server/withdrawals/receipt')>();
+vi.mock('@/server/co-withdrawals/receipt', async (orig) => {
+  const actual = await orig<typeof import('@/server/co-withdrawals/receipt')>();
   buildReceipt.mockImplementation(actual.buildReceiptPdf);
   return { ...actual, buildReceiptPdf: buildReceipt };
 });

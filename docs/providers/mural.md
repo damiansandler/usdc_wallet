@@ -3,7 +3,7 @@
 ## What we use it for
 **Cash-out to COP (Send → Bank account → Colombia):** Mural sells the user's USDC and pays Colombian
 pesos via **Bre-B** (a key) or **ACH** (a bank account). Only Bre-B is in the UI.
-Flow in `src/server/withdrawals/`, adapter in `src/server/offramp/`.
+Flow in `src/server/co-withdrawals/`, adapter in `src/server/providers/mural/`.
 
 **Status: simulated.** There is no access to Mural's sandbox yet, so the app runs against
 `SimulatedMuralApi`, which mimics the sandbox ([ADR 0006](../adr/0006-mural-simulated-until-sandbox-access.md)).
@@ -20,15 +20,15 @@ Flow in `src/server/withdrawals/`, adapter in `src/server/offramp/`.
 src/server/offramp/
 ├── types.ts           App types (OffRampProvider, Quote, PayoutRequest, own states)
 ├── errors.ts          App errors (QuoteExpiredError, AgreementRequiredError, …)
-├── amounts.ts         Amounts without floats: cents (2 dec.) and on-chain units (6 dec.)
 ├── factory.ts         Picks the provider according to OFFRAMP_PROVIDER
-├── index.ts           getOffRampProvider() for the app
-└── mural/             The ONLY place that knows Mural names and formats
-    ├── wire.ts        Mural API formats (per its public OpenAPI)
-    ├── api.ts         Interface of the endpoints used + error names
-    ├── mapping.ts     Mural ↔ app types translation
-    ├── provider.ts    MuralOffRampProvider (same for the simulator and real HTTP)
-    └── simulated/     SimulatedMuralApi: mimics the Mural sandbox
+└── index.ts           getOffRampProvider() for the app
+
+src/server/providers/mural/   The ONLY place that knows Mural names and formats
+├── wire.ts            Mural API formats (per its public OpenAPI)
+├── api.ts             Interface of the endpoints used + error names
+├── mapping.ts         Mural ↔ app types translation
+├── provider.ts        MuralOffRampProvider (same for the simulator and real HTTP)
+└── simulated/         SimulatedMuralApi: mimics the Mural sandbox
 ```
 
 `OffRampProvider` offers `validateRecipientKey` (Bre-B, returns the holder), `listBanks` (ACH),
@@ -97,7 +97,7 @@ None yet. State is advanced by querying the provider when the cash-out is read.
   real Mural with `OFFRAMP_PROVIDER=mural`).
 - `tests/simulated.scenarios.test.ts`: simulator scenarios and keys.
 - `tests/mural.mapping.test.ts`: request shape, and no Mural names outside `offramp/mural/`.
-- `tests/withdrawals.flow.test.ts`: the full cash-out with the simulator, a fake chain and real
+- `tests/co-withdrawals.flow.test.ts`: the full cash-out with the simulator, a fake chain and real
   EIP-3009 signatures.
 
 ## Open questions for Mural

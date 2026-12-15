@@ -1,5 +1,5 @@
 import { getOffRampProvider } from '@/server/offramp';
-import { handleError, requireWithdrawalUser } from '@/server/withdrawals/http';
+import { handleError, requireWithdrawalUser } from '@/server/co-withdrawals/http';
 
 /** Estimated USDC → COP quote via Bre-B. Body: { amountUsdc } */
 export async function POST(request: Request) {

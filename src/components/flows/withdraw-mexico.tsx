@@ -7,13 +7,13 @@ import { floor2, message, withDomainType, type TypedData } from '@/lib/ui/flow';
 import { mxCancelCopy, mxFailure, mxNotice, mxPattern } from '@/lib/ui/mx';
 import { mxPrompt } from '@/lib/ui/sign';
 import { mxSteps } from '@/lib/ui/steps';
-import { AvailableBalance, SheetFrame } from './sheet';
-import { Button, Pill } from './ui/button';
-import { AlertIcon, CardIcon, ChevronDownIcon, ChevronRightIcon, Flag, GlobeIcon, InfoIcon, LockIcon, Spinner } from './ui/icons';
-import { AmountInput, TextField } from './ui/inputs';
-import { BusyOverlay, DoneScreen, NoticeScreen, WaitingScreen } from './ui/outcome';
-import { StatusSteps } from './ui/progress';
-import { useReceiptDownload } from './ui/use-receipt';
+import { AvailableBalance, SheetFrame } from '../sheet';
+import { Button, Pill } from '../ui/button';
+import { AlertIcon, CardIcon, ChevronDownIcon, ChevronRightIcon, Flag, GlobeIcon, InfoIcon, LockIcon, Spinner } from '../ui/icons';
+import { AmountInput, TextField } from '../ui/inputs';
+import { BusyOverlay, DoneScreen, NoticeScreen, WaitingScreen } from '../ui/outcome';
+import { StatusSteps } from '../ui/progress';
+import { useReceiptDownload } from '../ui/use-receipt';
 
 const EXPLORER = 'https://amoy.polygonscan.com';
 const usd = (v: string) => Number(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -60,7 +60,7 @@ const WAITING_CONFIRMATION = 'waiting_confirmation';
 
 
 /** `demo`: the shared demo account can't withdraw (Transak asks for a code that goes to an email nobody reads). */
-export function WithdrawMxSheet({ balance, onClose, onCashColombia, demo = false }: { balance: string | null; onClose: () => void; onCashColombia?: () => void; demo?: boolean }) {
+export function WithdrawMexicoSheet({ balance, onClose, onCashColombia, demo = false }: { balance: string | null; onClose: () => void; onCashColombia?: () => void; demo?: boolean }) {
   const api = useApi();
   const { signTypedData } = useSignTypedData();
   const [step, setStep] = useState<Step>('country');

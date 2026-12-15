@@ -4,9 +4,9 @@ import { formatUnits, type Hash, type Hex } from 'viem';
 import { USDC_DECIMALS } from '@/lib/usdc';
 import { withAdvisoryLock, withAdvisoryTryLock, withTransaction } from '@/server/db';
 import { logEvent } from '@/server/logs';
-import { toScaled } from '@/server/offramp/amounts';
+import { toScaled } from '@/server/amounts';
 import { isCertainRejection } from '@/server/tx-rejection';
-import { isValidAuthorizationSignature, newAuthorization, typedDataFor } from '@/server/withdrawals/deposit';
+import { isValidAuthorizationSignature, newAuthorization, typedDataFor } from '@/server/eip3009';
 import { accessToken, CardError, guard, UNAVAILABLE, type CardDeps, type CardUser } from './session';
 import {
   expireStaleCreated,

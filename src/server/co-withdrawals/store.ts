@@ -1,7 +1,7 @@
 import 'server-only';
 import { query } from '@/server/db';
 import type { Quote, Recipient } from '@/server/offramp/types';
-import type { TransferAuthorization } from './deposit';
+import type { TransferAuthorization } from '@/server/eip3009';
 import type { WithdrawalStatus } from './status';
 
 export type Withdrawal = {

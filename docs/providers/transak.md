@@ -5,7 +5,7 @@
 [ADR 0010](../adr/0010-transak-for-withdrawals-to-mexico.md)): the user sells their own USDC on
 Polygon and Transak pays Mexican pesos to **a debit card in the user's own name**. Transak does the
 login (email code), KYC and the card form inside its own iframe; the app never sees card data.
-Adapter in `src/server/offramp/transak/`, flow in `src/server/mx-withdrawals/`.
+Adapter in `src/server/providers/transak/`, flow in `src/server/mx-withdrawals/`.
 
 Off-ramp exists **only through Transak's widget**: the Whitelabel API supports on-ramp only (and
 costs USD 10,000 or a volume commitment).

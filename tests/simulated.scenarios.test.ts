@@ -1,8 +1,8 @@
 /** Simulator-ONLY tests: scenarios forced with SIM_SCENARIO and magic keys. */
 import { describe, expect, it } from 'vitest';
-import { readSimConfig } from '@/server/offramp/mural/simulated/config';
-import { SimulatedMuralProvider } from '@/server/offramp/mural/simulated/provider';
-import { MemorySimStore } from '@/server/offramp/mural/simulated/store';
+import { readSimConfig } from '@/server/providers/mural/simulated/config';
+import { SimulatedMuralProvider } from '@/server/providers/mural/simulated/provider';
+import { MemorySimStore } from '@/server/providers/mural/simulated/store';
 import {
   AgreementRequiredError,
   AmountBelowMinimumError,

@@ -1,7 +1,7 @@
 import 'server-only';
 import type { PoolClient } from 'pg';
 import { query } from '@/server/db';
-import type { TransferAuthorization } from '@/server/withdrawals/deposit';
+import type { TransferAuthorization } from '@/server/eip3009';
 
 /** Mexico withdrawal states (spec 003, "Withdrawal states"). */
 export type MxStatus = 'created' | 'awaiting_signature' | 'sending' | 'processing' | 'on_hold' | 'completed' | 'refunded' | 'failed' | 'cancelled';

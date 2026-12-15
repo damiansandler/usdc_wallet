@@ -1,7 +1,7 @@
 import 'server-only';
 import type { PoolClient } from 'pg';
 import { query } from '@/server/db';
-import type { TransferAuthorization } from '@/server/withdrawals/deposit';
+import type { TransferAuthorization } from '@/server/eip3009';
 
 /**
  * created   = authorization built, awaiting the user's signature. Counts toward the limit until it expires.

@@ -2,11 +2,11 @@
 
 import { useEffect, useState } from 'react';
 import { useApi } from '@/lib/api';
-import { CashOutSheet } from './cash-out';
+import { SendColombiaSheet } from './send-colombia';
 import { SendUsdcSheet } from './send-usdc';
-import { AvailableBalance, initialsOf, SheetFrame, UsdcLogo } from './sheet';
-import { Pill } from './ui/button';
-import { BankIcon, ChevronRightIcon, Flag, SearchIcon } from './ui/icons';
+import { AvailableBalance, initialsOf, SheetFrame, UsdcLogo } from '../sheet';
+import { Pill } from '../ui/button';
+import { BankIcon, ChevronRightIcon, Flag, SearchIcon } from '../ui/icons';
 
 type RecentRecipient =
   | { kind: 'usdc'; email: string; lastAmountUsdc: string; lastAt: number }
@@ -26,7 +26,7 @@ export function SendSheet({ balance, onClose }: { balance: string | null; onClos
   const [screen, setScreen] = useState<Screen>({ name: 'hub' });
 
   if (screen.name === 'colombia') {
-    return <CashOutSheet balance={balance} initialKey={screen.keyValue} onBack={() => setScreen({ name: 'cash' })} onClose={onClose} />;
+    return <SendColombiaSheet balance={balance} initialKey={screen.keyValue} onBack={() => setScreen({ name: 'cash' })} onClose={onClose} />;
   }
   if (screen.name === 'usdc') {
     return (

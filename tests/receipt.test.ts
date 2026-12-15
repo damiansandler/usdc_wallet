@@ -1,8 +1,8 @@
 import { writeFileSync } from 'node:fs';
 import { PDFDocument } from 'pdf-lib';
 import { describe, expect, it } from 'vitest';
-import { buildReceiptPdf, clean, withdrawalReceiptContent } from '@/server/withdrawals/receipt';
-import type { Withdrawal } from '@/server/withdrawals/store';
+import { buildReceiptPdf, clean, withdrawalReceiptContent } from '@/server/co-withdrawals/receipt';
+import type { Withdrawal } from '@/server/co-withdrawals/store';
 
 const sample: Withdrawal = {
   id: '3f2b9c1e-7a4d-4e8b-9c1a-2b3c4d5e6f70',

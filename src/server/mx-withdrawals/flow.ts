@@ -3,10 +3,10 @@ import { randomUUID } from 'node:crypto';
 import { getAddress, type Address, type Hash, type Hex } from 'viem';
 import { withAdvisoryLock, withTransaction } from '@/server/db';
 import { logEvent } from '@/server/logs';
-import { toScaled } from '@/server/offramp/amounts';
+import { toScaled } from '@/server/amounts';
 import type { SendResult } from '@/server/treasury';
 import { isCertainRejection } from '@/server/tx-rejection';
-import { isValidAuthorizationSignature, newAuthorization, typedDataFor, type TransferAuthorization } from '@/server/withdrawals/deposit';
+import { isValidAuthorizationSignature, newAuthorization, typedDataFor, type TransferAuthorization } from '@/server/eip3009';
 import {
   activeOfUser,
   findByKey,

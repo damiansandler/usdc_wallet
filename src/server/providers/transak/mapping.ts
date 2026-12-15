@@ -1,5 +1,5 @@
 import { getAddress, isAddress } from 'viem';
-import { decimalStringToNumber, fromScaled, numberToDecimalString, toScaled } from '@/server/offramp/amounts';
+import { decimalStringToNumber, fromScaled, numberToDecimalString, toScaled } from '@/server/amounts';
 import type { MxDetails, MxOrder, MxOrderStatus, MxQuote } from '@/server/mx-withdrawals/types';
 
 /**

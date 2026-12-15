@@ -17,7 +17,7 @@ describe.skipIf(!live)('Transak staging (live)', () => {
       if (m && !process.env[m[1]]) process.env[m[1]] = m[2].trim().replace(/^["']|["']$/g, '');
     }
     process.env.TRANSAK_ENV = 'staging';
-    const { transakProvider } = await import('@/server/offramp/transak/api');
+    const { transakProvider } = await import('@/server/providers/transak/api');
     const { MxProviderError } = await import('@/server/mx-withdrawals/types');
     const p = transakProvider();
 

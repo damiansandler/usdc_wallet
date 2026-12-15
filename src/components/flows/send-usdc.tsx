@@ -5,12 +5,12 @@ import { useSignTypedData } from '@privy-io/react-auth';
 import { ApiError, useApi } from '@/lib/api';
 import { floor2, message, withDomainType, type TypedData } from '@/lib/ui/flow';
 import { usdcPrompt } from '@/lib/ui/sign';
-import { AvailableBalance, initialsOf, SheetFrame } from './sheet';
-import { Button, Pill } from './ui/button';
-import { AlertIcon, CheckIcon, ChevronRightIcon, InfoIcon, MailIcon, Spinner } from './ui/icons';
-import { AmountInput } from './ui/inputs';
-import { DoneScreen, NoticeScreen, WaitingScreen } from './ui/outcome';
-import { useReceiptDownload } from './ui/use-receipt';
+import { AvailableBalance, initialsOf, SheetFrame } from '../sheet';
+import { Button, Pill } from '../ui/button';
+import { AlertIcon, CheckIcon, ChevronRightIcon, InfoIcon, MailIcon, Spinner } from '../ui/icons';
+import { AmountInput } from '../ui/inputs';
+import { DoneScreen, NoticeScreen, WaitingScreen } from '../ui/outcome';
+import { useReceiptDownload } from '../ui/use-receipt';
 
 const EXPLORER = 'https://amoy.polygonscan.com';
 const money = (v: string) => Number(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });

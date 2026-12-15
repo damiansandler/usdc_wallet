@@ -1,4 +1,4 @@
-import type { KycStatus } from '../types';
+import type { KycStatus } from '@/server/cards/types';
 
 /**
  * Translation of Immersve formats. Only this directory knows its names and states.

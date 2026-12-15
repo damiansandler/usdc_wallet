@@ -1,6 +1,6 @@
 import 'server-only';
 import { config } from '@/server/config';
-import { transakProvider } from '@/server/offramp/transak/api';
+import { transakProvider } from '@/server/providers/transak/api';
 import {
   authorizationUsed,
   sendTestToken,

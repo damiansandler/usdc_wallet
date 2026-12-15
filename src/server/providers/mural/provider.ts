@@ -8,7 +8,7 @@ import type {
   ProviderAccount,
   Quote,
   RecipientKeyValidation,
-} from '../types';
+} from '@/server/offramp/types';
 import type { MuralApi } from './api';
 import {
   accountFromMural,

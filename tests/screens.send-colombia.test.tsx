@@ -23,7 +23,7 @@ vi.mock('@/lib/api', async (original) => {
   return { ...(await original<typeof import('@/lib/api')>()), useApi: () => api };
 });
 
-const { CashOutSheet } = await import('@/components/cash-out');
+const { SendColombiaSheet } = await import('@/components/flows/send-colombia');
 
 const QUOTE = { ok: true, rail: 'bre-b', amountUsdc: '10', exchangeRate: '3950', exchangeFeePercent: '1', transactionFeeUsdc: '0', feeTotalUsdc: '0.1', estimatedCop: '39105', minAmountUsdc: '0.01', expiresAt: null };
 const withdrawal = (status: string) => ({
@@ -50,7 +50,7 @@ const deposits = () => fake.calls.filter((c) => c.path.endsWith('/deposit'));
 
 async function toReview() {
   const user = userEvent.setup();
-  render(<CashOutSheet balance="50" onClose={() => undefined} initialKey="@maria" />);
+  render(<SendColombiaSheet balance="50" onClose={() => undefined} initialKey="@maria" />);
   await screen.findByText('Maria Gomez');
   await user.type(screen.getByRole('textbox', { name: /amount|0|send/i }), '10');
   await user.click(await screen.findByRole('button', { name: 'Continue' }));
@@ -118,7 +118,7 @@ describe('Colombia: checking the Bre-B key', () => {
     let late: (v: unknown) => void = () => undefined;
     fake.answer = (c) => (c.body.keyValue === '@slow' ? new Promise((r) => (late = r)) : normal(c));
     const user = userEvent.setup();
-    render(<CashOutSheet balance="50" onClose={() => undefined} initialKey="@slow" />);
+    render(<SendColombiaSheet balance="50" onClose={() => undefined} initialKey="@slow" />);
     const key = screen.getByPlaceholderText(/@alias/);
     await user.clear(key);
     await user.type(key, '@other');

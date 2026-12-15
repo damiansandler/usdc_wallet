@@ -6,8 +6,8 @@ import {
   numberToDecimalString,
   toScaled,
   usdcToOnchainUnits,
-} from '../../amounts';
-import { MURAL_ERRORS, MuralApiError, type MuralApi } from '../api';
+} from '@/server/amounts';
+import { MURAL_ERRORS, MuralApiError, type MuralApi } from '@/server/providers/mural/api';
 import type {
   MuralAccount,
   MuralBanksInfo,
@@ -19,7 +19,7 @@ import type {
   MuralPayoutRequest,
   MuralTokenFeeResult,
   MuralTokenFeesRequest,
-} from '../wire';
+} from '@/server/providers/mural/wire';
 import type { SimConfig } from './config';
 import { MAGIC_KEYS, outcomeForKey, type FiatOutcome } from './scenarios';
 import type { SimStore } from './store';

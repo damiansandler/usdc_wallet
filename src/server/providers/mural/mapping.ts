@@ -7,7 +7,7 @@ import {
   toScaled,
   fromScaled,
   usdcToCentsString,
-} from '../amounts';
+} from '@/server/amounts';
 import {
   AgreementRequiredError,
   AmountBelowMinimumError,
@@ -19,7 +19,7 @@ import {
   ProviderUnavailableError,
   QuoteExpiredError,
   SupportingDetailsRequiredError,
-} from '../errors';
+} from '@/server/offramp/errors';
 import type {
   CopRail,
   CreatePayoutInput,
@@ -28,7 +28,7 @@ import type {
   PayoutRequest,
   PayoutRequestStatus,
   Quote,
-} from '../types';
+} from '@/server/offramp/types';
 import { MURAL_ERRORS, MuralApiError } from './api';
 import type {
   MuralAccount,

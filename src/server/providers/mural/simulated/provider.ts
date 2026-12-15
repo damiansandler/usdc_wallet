@@ -1,5 +1,5 @@
-import { MuralOffRampProvider } from '../provider';
-import type { SimulatedOffRampProvider } from '../../types';
+import { MuralOffRampProvider } from '@/server/providers/mural/provider';
+import type { SimulatedOffRampProvider } from '@/server/offramp/types';
 import { SimulatedMuralApi, type SimulatedMuralApiOptions } from './api';
 import type { SimConfig } from './config';
 import type { SimStore } from './store';

@@ -7,8 +7,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const logged = vi.hoisted(() => [] as Record<string, unknown>[]);
 vi.mock('@/server/logs', () => ({ logEvent: async (_c: string, e: Record<string, unknown>) => void logged.push(e) }));
 
-const { transakProvider, isTransakUrl } = await import('@/server/offramp/transak/api');
-const { resetTransakToken } = await import('@/server/offramp/transak/http');
+const { transakProvider, isTransakUrl } = await import('@/server/providers/transak/api');
+const { resetTransakToken } = await import('@/server/providers/transak/http');
 const { MxProviderError } = await import('@/server/mx-withdrawals/types');
 
 type Call = { url: string; method: string; headers: Record<string, string>; body: unknown };

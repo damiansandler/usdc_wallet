@@ -5,13 +5,13 @@ import { ApiError, useApi } from '@/lib/api';
 import { addNotice } from '@/lib/ui/add';
 import { message } from '@/lib/ui/flow';
 import { addPattern, addSteps } from '@/lib/ui/steps';
-import { SheetFrame } from './sheet';
-import { Button } from './ui/button';
-import { AlertIcon, ChevronDownIcon, LockIcon } from './ui/icons';
-import { AmountInput } from './ui/inputs';
-import { DoneScreen, NoticeScreen, WaitingScreen } from './ui/outcome';
-import { StatusSteps } from './ui/progress';
-import { useReceiptDownload } from './ui/use-receipt';
+import { SheetFrame } from '../sheet';
+import { Button } from '../ui/button';
+import { AlertIcon, ChevronDownIcon, LockIcon } from '../ui/icons';
+import { AmountInput } from '../ui/inputs';
+import { DoneScreen, NoticeScreen, WaitingScreen } from '../ui/outcome';
+import { StatusSteps } from '../ui/progress';
+import { useReceiptDownload } from '../ui/use-receipt';
 
 const EXPLORER = 'https://amoy.polygonscan.com';
 const usd = (v: string) => Number(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -55,7 +55,7 @@ const TERMINAL: PurchaseStatus[] = ['deposited', 'failed', 'refunded', 'charged_
 type Step = 'amount' | 'pay' | 'status';
 
 /** Add funds: amount (with instant fees) → Coinflow payment screen → status → receipt. */
-export function AddFundsSheet({ onClose }: { onClose: () => void }) {
+export function AddMoneySheet({ onClose }: { onClose: () => void }) {
   const api = useApi();
   const [step, setStep] = useState<Step>('amount');
   const [amount, setAmount] = useState('');

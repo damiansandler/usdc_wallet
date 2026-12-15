@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { CreatePayoutInput } from '@/server/offramp/types';
-import type { Withdrawal } from '@/server/withdrawals/store';
+import type { Withdrawal } from '@/server/co-withdrawals/store';
 
 export function payoutInput(overrides: Partial<CreatePayoutInput> & { keyValue?: string } = {}): CreatePayoutInput {
   const { keyValue = '@CBSIMTEST01', ...rest } = overrides;

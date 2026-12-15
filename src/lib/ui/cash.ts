@@ -20,7 +20,7 @@ export function cashFailureMoney(w: { amountUsdc: string; depositTxHash: string 
   return null;
 }
 
-/** Kind of server notice while the send is still open (src/server/withdrawals/status.ts, flow.ts). */
+/** Kind of server notice while the send is still open (src/server/co-withdrawals/status.ts, flow.ts). */
 export function cashNoticeKind(notice: string | null): 'refund' | 'delayed' | 'waiting' {
   if (!notice) return 'waiting';
   if (/^Refund in progress/i.test(notice)) return 'refund';

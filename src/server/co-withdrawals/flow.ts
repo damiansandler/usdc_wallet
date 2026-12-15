@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { withAdvisoryLock, withAdvisoryTryLock } from '@/server/db';
 import { logEvent } from '@/server/logs';
 import type { Address, Hash, Hex } from 'viem';
-import { AmountError, onchainUnitsToUsdc, toScaled, usdcToOnchainUnits, fromScaled } from '@/server/offramp/amounts';
+import { AmountError, onchainUnitsToUsdc, toScaled, usdcToOnchainUnits, fromScaled } from '@/server/amounts';
 import {
   AgreementRequiredError,
   AmountBelowMinimumError,
@@ -16,7 +16,7 @@ import {
 import type { OffRampProvider, Recipient, SimulatedOffRampProvider } from '@/server/offramp/types';
 import type { SendResult } from '@/server/treasury';
 import { isCertainRejection } from '@/server/tx-rejection';
-import { isValidAuthorizationSignature, newAuthorization, typedDataFor, type TransferAuthorization } from './deposit';
+import { isValidAuthorizationSignature, newAuthorization, typedDataFor, type TransferAuthorization } from '@/server/eip3009';
 import { outcomeFromPayout, TERMINAL } from './status';
 import { findByClientKey, getWithdrawal, insertWithdrawal, listWithdrawals, updateWithdrawal, type Withdrawal } from './store';
 

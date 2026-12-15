@@ -3,11 +3,11 @@ import { randomUUID } from 'node:crypto';
 import { formatUnits, type Address, type Hash, type Hex } from 'viem';
 import { USDC_DECIMALS } from '@/lib/usdc';
 import { withAdvisoryLock, withTransaction } from '@/server/db';
-import { toScaled } from '@/server/offramp/amounts';
+import { toScaled } from '@/server/amounts';
 import type { SendResult } from '@/server/treasury';
 import { isCertainRejection } from '@/server/tx-rejection';
-import { isValidAuthorizationSignature, newAuthorization, typedDataFor, type TransferAuthorization } from '@/server/withdrawals/deposit';
-import { listWithdrawals } from '@/server/withdrawals/store';
+import { isValidAuthorizationSignature, newAuthorization, typedDataFor, type TransferAuthorization } from '@/server/eip3009';
+import { listWithdrawals } from '@/server/co-withdrawals/store';
 import {
   findByIdempotencyKey,
   getTransfer,

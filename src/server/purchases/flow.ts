@@ -5,8 +5,8 @@ import { parseUnits, type Address, type Hash } from 'viem';
 import { USDC_DECIMALS } from '@/lib/usdc';
 import { pool, withAdvisoryLock, withAdvisoryTryLock, withTransaction } from '@/server/db';
 import { logEvent } from '@/server/logs';
-import type { CoinflowApi } from '@/server/onramp/coinflow/api';
-import { CoinflowHttpError } from '@/server/onramp/coinflow/http';
+import type { CoinflowApi } from '@/server/providers/coinflow/api';
+import { CoinflowHttpError } from '@/server/providers/coinflow/http';
 import {
   ERROR_MESSAGES,
   errorCategory,
@@ -16,7 +16,7 @@ import {
   type CoinflowPayment,
   type ErrorCategory,
   type PaymentStage,
-} from '@/server/onramp/coinflow/mapping';
+} from '@/server/providers/coinflow/mapping';
 import type { SendResult } from '@/server/treasury';
 import { isCertainRejection } from '@/server/tx-rejection';
 import {

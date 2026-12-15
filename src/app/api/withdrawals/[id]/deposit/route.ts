@@ -1,7 +1,7 @@
 import type { Hex } from 'viem';
-import { withdrawalDeps } from '@/server/withdrawals/deps';
-import { submitDeposit } from '@/server/withdrawals/flow';
-import { handleError, requireWithdrawalUser, toPublic } from '@/server/withdrawals/http';
+import { withdrawalDeps } from '@/server/co-withdrawals/deps';
+import { submitDeposit } from '@/server/co-withdrawals/flow';
+import { handleError, requireWithdrawalUser, toPublic } from '@/server/co-withdrawals/http';
 
 /** Receives the user's EIP-3009 signature and sends the deposit. Body: { signature } */
 export async function POST(request: Request, ctx: RouteContext<'/api/withdrawals/[id]/deposit'>) {

@@ -1,6 +1,6 @@
 /**
  * Translation between Coinflow's formats and the app's own types.
- * Coinflow names and statuses only live in `src/server/onramp/coinflow/`.
+ * Coinflow names and statuses only live in `src/server/providers/coinflow/`.
  */
 
 /** Purchase stage according to what Coinflow reports (without looking at the chain). */

@@ -2,7 +2,7 @@
 
 ## What we use it for
 **Add funds:** the user pays with a card on Coinflow's hosted screen (iframe) and receives
-USDC. Code in `src/server/onramp/coinflow/` (adapter) and `src/server/purchases/` (flow).
+USDC. Code in `src/server/providers/coinflow/` (adapter) and `src/server/purchases/` (flow).
 
 ## Authentication and sandbox
 - API: `https://api-sandbox.coinflow.cash` (production: `https://api.coinflow.cash`).
@@ -36,7 +36,7 @@ USDC. Code in `src/server/onramp/coinflow/` (adapter) and `src/server/purchases/
 - Verification: the `Authorization` header equals the key (constant-time comparison). Respond 200 in under 5 s; Coinflow retries for up to 36 h and may repeat events (we deduplicate by payment + event).
 
 ## Typical errors
-- Card declines: grouped into 4 messages (`src/server/onramp/coinflow/mapping.ts`).
+- Card declines: grouped into 4 messages (`src/server/providers/coinflow/mapping.ts`).
 - 429 (too many attempts), 423 (user blocked), 451 (verification required): own messages.
 
 ## How it's simulated in tests

@@ -8,13 +8,13 @@ import { floor2, message, messageAfterSigning, withDomainType, type TypedData } 
 import { cashFailureMoney, cashNoticeKind, cleanProviderText, exactUsd } from '@/lib/ui/cash';
 import { cashSteps } from '@/lib/ui/steps';
 import { cashPrompt } from '@/lib/ui/sign';
-import { AvailableBalance, SheetFrame } from './sheet';
-import { Button } from './ui/button';
-import { AlertIcon, BankIcon, CheckIcon, Flag, InfoIcon, Spinner } from './ui/icons';
-import { AmountInput, TextField } from './ui/inputs';
-import { DoneScreen, NoticeScreen, WaitingScreen } from './ui/outcome';
-import { StatusSteps } from './ui/progress';
-import { useReceiptDownload } from './ui/use-receipt';
+import { AvailableBalance, SheetFrame } from '../sheet';
+import { Button } from '../ui/button';
+import { AlertIcon, BankIcon, CheckIcon, Flag, InfoIcon, Spinner } from '../ui/icons';
+import { AmountInput, TextField } from '../ui/inputs';
+import { DoneScreen, NoticeScreen, WaitingScreen } from '../ui/outcome';
+import { StatusSteps } from '../ui/progress';
+import { useReceiptDownload } from '../ui/use-receipt';
 
 const EXPLORER = 'https://amoy.polygonscan.com';
 const usd = (v: string) => Number(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -72,7 +72,7 @@ type Step = 'form' | 'review' | 'progress';
  * Cash-out to COP via Bre-B: form → review → signature → progress. Opened from Send → Bank account → Colombia.
  * `onBack` returns to the country list; `initialKey` pre-fills a key (recent recipient).
  */
-export function CashOutSheet({
+export function SendColombiaSheet({
   balance,
   onClose,
   onBack,

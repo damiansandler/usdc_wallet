@@ -95,7 +95,7 @@ Why it works that way: [docs/adr/](docs/adr/).
 per-user advisory lock). Hidden for admins and rejected by the API (`403`).
 
 **Offramp (Mural)**
-- Mural names, statuses and formats only inside `src/server/offramp/mural/`; the rest of the
+- Mural names, statuses and formats only inside `src/server/providers/mural/`; the rest of the
   app uses `src/server/offramp/types.ts` (checked by `tests/mural.mapping.test.ts`).
 - The simulator is faithful to the sandbox: no "better" behavior; product decisions go in the
   application layer. Invented values carry `// UNVERIFIED` and are configurable with `SIM_*`.
@@ -103,7 +103,7 @@ per-user advisory lock). Hidden for admins and rejected by the API (`403`).
 - New shared-behavior tests go in `offramp.contract.test.ts`; simulator ones in
   `simulated.scenarios.test.ts`.
 
-**Cash-outs (`src/server/withdrawals/`)**
+**Cash-outs (`src/server/co-withdrawals/`)**
 - The client sends an idempotency key per attempt; repeating it returns the same cash-out, never a second payout.
 - A payout with an unclear result (timeout, 5xx) stays open and is asked again; only a clear rejection fails it.
 - The payout is created BEFORE the deposit. The deposit is an EIP-3009 authorization built by

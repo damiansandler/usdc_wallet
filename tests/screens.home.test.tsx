@@ -14,7 +14,7 @@ vi.mock('@/lib/api', async (original) => {
   return { ...(await original<typeof import('@/lib/api')>()), useApi: () => api };
 });
 const { RecentActivity } = await import('@/components/home/activity');
-const { AddFundsSheet } = await import('@/components/add-funds');
+const { AddMoneySheet } = await import('@/components/flows/add-money');
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -72,7 +72,7 @@ describe('Add money', () => {
       if (amountUsdc === '25' && down) throw new TypeError('Failed to fetch');
       return { ...quote, amountUsdc };
     };
-    render(<AddFundsSheet onClose={() => undefined} />);
+    render(<AddMoneySheet onClose={() => undefined} />);
     act(() => screen.getByRole('button', { name: '$25' }).click());
     await pass(1000);
     expect(screen.getByRole('alert').textContent).toMatch(/couldn't reach the server/);
