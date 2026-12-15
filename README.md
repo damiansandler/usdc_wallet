@@ -23,8 +23,10 @@ The link signs you in to a shared test account: nothing to install, no sign-up.
    for the CVV: `123`. (For a new card, use `4242 4242 4242 4242` and any future date.)
 2. **Send pesos to Colombia.** Go to Send → Bank account → Colombia and use any Bre-B key, for
    example `@maria.gomez`. You see the rate and the fees before you confirm.
-3. **Open Activity.** Tap a movement to see its steps, its transaction on the network and its receipt.
-4. **Open Card.** Show its details, freeze it or make a test purchase.
+3. **Send USDC to another user.** Go to Send → USDC and type the email of someone with an account. To
+   try it on your own, first sign in with your email in a private window. It's free and instant.
+4. **Open Activity.** Tap a movement to see its steps, its transaction on the network and its receipt.
+5. **Open Card.** Show its details, freeze it or make a test purchase.
 
 Everyone who opens the link shares the same account, so its balance and activity change. Withdraw →
 Mexico is off in the demo, because the provider confirms it with a code sent by email.
