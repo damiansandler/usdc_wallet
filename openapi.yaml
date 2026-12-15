@@ -561,9 +561,12 @@ paths:
                 properties:
                   purchase: { $ref: '#/components/schemas/Purchase' }
                   checkoutUrl: { type: string, format: uri }
-        '400': { description: Invalid amount or over the allowance }
+        '400': { description: 'Invalid amount, over the allowance, or a malformed `unfinished`' }
         '409':
-          description: An unfinished checkout already has a payment (`payment_found`, with its purchase)
+          description: |
+            An unfinished checkout already has a payment (`payment_found`; with its purchase, unless that purchase
+            is marked failed and the payment needs checking), Coinflow refused the request (429, 423 or 451), or the
+            user's wallet isn't ready.
           content:
             application/json:
               schema:

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError, useApi } from '@/lib/api';
 import { addNotice } from '@/lib/ui/add';
 import { message } from '@/lib/ui/flow';
@@ -138,12 +138,20 @@ export function AddMoneySheet({ onClose }: { onClose: () => void }) {
     setQuoteTry((n) => n + 1);
   }
 
-  function showStatus(p: Purchase, isEarlier = false) {
-    unseen.remove(p.id);
+  /** A checkout is forgotten only when the server knows how it ended up: until then it may have a payment. */
+  const update = useCallback((p: Purchase) => {
+    if (p.status !== 'created') unseen.remove(p.id);
     setPurchase(p);
-    setEarlier(isEarlier);
-    setStep('status');
-  }
+  }, []);
+
+  const showStatus = useCallback(
+    (p: Purchase, isEarlier = false) => {
+      update(p);
+      setEarlier(isEarlier);
+      setStep('status');
+    },
+    [update],
+  );
 
   async function startPayment() {
     setBusy('Opening secure checkout');
@@ -158,7 +166,7 @@ export function AddMoneySheet({ onClose }: { onClose: () => void }) {
       setCheckoutUrl(r.checkoutUrl);
       setStep('pay');
     } catch (e) {
-      if (e instanceof ApiError && e.body.code === 'payment_found') return showStatus(e.body.purchase as Purchase, true);
+      if (e instanceof ApiError && e.body.code === 'payment_found' && e.body.purchase) return showStatus(e.body.purchase as Purchase, true);
       setError(message(e));
     } finally {
       setBusy(null);
@@ -178,35 +186,41 @@ export function AddMoneySheet({ onClose }: { onClose: () => void }) {
       if (paymentId && !reported.current) {
         reported.current = true;
         api<{ purchase: Purchase }>(`/api/purchases/${purchase.id}/payment`, { method: 'POST', body: JSON.stringify({ paymentId }) })
-          .then((r) => setPurchase(r.purchase))
+          .then((r) => update(r.purchase))
           .catch(() => undefined); // the webhook or the Coinflow query will resolve it anyway
       }
     };
     window.addEventListener('message', onMessage);
     return () => window.removeEventListener('message', onMessage);
-  }, [api, step, checkoutUrl, purchase]);
+  }, [api, step, checkoutUrl, purchase, update, showStatus]);
 
-  // Tracking: while paying (in case Coinflow doesn't notify) and afterwards, until a final status. Also after going
-  // back to the amount: the payment may have gone through, and paying again would charge the card twice.
+  // Tracking: once paid, that purchase until a final status. Before that, every checkout this tab left without a result
+  // (Coinflow may not notify, or the user went back after paying): paying again would charge the card twice.
+  const [round, setRound] = useState(0);
   useEffect(() => {
-    if (!purchase || TERMINAL.includes(purchase.status) || (step === 'amount' && busy)) return;
+    if (step === 'amount' && busy) return;
+    if (step === 'status' && (!purchase || TERMINAL.includes(purchase.status))) return;
+    const ids = step === 'status' ? [purchase!.id] : Object.keys(unseen.read()).slice(-3);
+    if (ids.length === 0) return;
     let cancelled = false;
-    const every = step === 'amount' ? 8000 : step === 'pay' ? 4000 : purchase.status === 'delayed' || purchase.status === 'in_review' ? 8000 : 2500;
-    const id = setTimeout(async () => {
-      try {
-        const r = await api<{ purchase: Purchase }>(`/api/purchases/${purchase.id}`);
+    const every = step === 'amount' ? 8000 : step === 'pay' ? 4000 : purchase!.status === 'delayed' || purchase!.status === 'in_review' ? 8000 : 2500;
+    const timer = setTimeout(async () => {
+      for (const id of ids) {
+        const p = await api<{ purchase: Purchase }>(`/api/purchases/${id}`).then((r) => r.purchase, () => null); // retried in the next round
         if (cancelled) return;
-        if (step !== 'status' && r.purchase.status !== 'created') showStatus(r.purchase, step === 'amount');
-        else setPurchase(r.purchase);
-      } catch {
-        if (!cancelled) setPurchase((p) => (p ? { ...p } : p)); // retries on the next cycle
+        if (!p) continue;
+        const current = step === 'pay' && id === purchase?.id;
+        if (step === 'status') update(p);
+        else if (p.status === 'failed' && !current) unseen.remove(p.id);
+        else if (p.status !== 'created') return showStatus(p, !current);
       }
+      setRound((n) => n + 1);
     }, every);
     return () => {
       cancelled = true;
-      clearTimeout(id);
+      clearTimeout(timer);
     };
-  }, [api, step, purchase, busy]);
+  }, [api, step, purchase, busy, round, update, showStatus]);
 
   const restart = () => {
     setPurchase(null);
@@ -221,6 +235,7 @@ export function AddMoneySheet({ onClose }: { onClose: () => void }) {
   if (step === 'status' && purchase) {
     const p = purchase;
     const steps = addSteps(p.status);
+    const lead = earlier ? 'This is your earlier payment, not a new one. ' : '';
     const tryAgainActions = (
       <>
         <Button onClick={restart} className="w-full">
@@ -248,7 +263,7 @@ export function AddMoneySheet({ onClose }: { onClose: () => void }) {
         <SheetFrame title="Funds added" onClose={onClose} hero>
           <DoneScreen
             title="Funds added"
-            subtitle={earlier ? "This is your earlier payment. You weren't charged again." : 'Paid with your card'}
+            subtitle={earlier ? 'This is your earlier payment, not a new one' : 'Paid with your card'}
             ticket={{
               label: 'You received',
               amount: usd(p.amountUsdc),
@@ -277,7 +292,7 @@ export function AddMoneySheet({ onClose }: { onClose: () => void }) {
           <NoticeScreen
             kind="failed"
             title={p.failure ? (ERROR_TITLES[p.failure.category] ?? 'Card declined') : 'Payment failed'}
-            body={p.failure?.message ?? 'The payment did not go through. You were not charged.'}
+            body={`${lead}${p.failure?.message ?? 'The payment did not go through. You were not charged.'}`}
             // A purchase becomes failed before being charged (specs/001-add-funds): no money moved.
             moneyMoved={false}
             actions={tryAgainActions}
@@ -317,7 +332,7 @@ export function AddMoneySheet({ onClose }: { onClose: () => void }) {
           <NoticeScreen
             kind="cancelled"
             title={refunded ? 'Payment refunded' : 'Payment reversed by your bank'}
-            body={refunded ? 'The card payment was refunded to your card.' : 'Your bank disputed the card payment and reversed it.'}
+            body={`${lead}${refunded ? 'The card payment was refunded to your card.' : 'Your bank disputed the card payment and reversed it.'}`}
             details={technical}
             actions={homeAction}
           />
@@ -333,16 +348,19 @@ export function AddMoneySheet({ onClose }: { onClose: () => void }) {
             kind="delayed"
             title={review ? 'Your payment is in review' : 'Taking longer than usual'}
             body={
-              review ? (
-                "Coinflow is reviewing the payment. We'll let you know when it's done. You can close this; it keeps going and shows in Activity."
-              ) : notice && !notice.progressing ? (
-                // A problem that doesn't advance on its own: don't promise that it "keeps going".
-                notice.line
-              ) : (
-                <>
-                  The USDC haven&apos;t reached your wallet yet. {notice?.line ?? "We're still checking."} You can close this; it keeps going and shows in Activity.
-                </>
-              )
+              <>
+                {lead}
+                {review ? (
+                  "Coinflow is reviewing the payment. We'll let you know when it's done. You can close this; it keeps going and shows in Activity."
+                ) : notice && !notice.progressing ? (
+                  // A problem that doesn't advance on its own: don't promise that it "keeps going".
+                  notice.line
+                ) : (
+                  <>
+                    The USDC haven&apos;t reached your wallet yet. {notice?.line ?? "We're still checking."} You can close this; it keeps going and shows in Activity.
+                  </>
+                )}
+              </>
             }
             details={
               <div className="flex flex-col gap-3">
@@ -361,7 +379,7 @@ export function AddMoneySheet({ onClose }: { onClose: () => void }) {
         <WaitingScreen
           title={`Adding $${usd(p.amountUsdc)}`}
           // A server notice while still in progress ("Retrying…") is put in plain words.
-          subtitle={notice?.line ?? "Your payment is processing. Please don't pay again."}
+          subtitle={`${lead}${notice?.line ?? "Your payment is processing. Please don't pay again."}`}
           steps={steps}
           onClose={onClose}
         />

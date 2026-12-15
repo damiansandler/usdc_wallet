@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /** Add money, rendered, with a fake API. Coinflow's screen is an iframe that never loads here. */
-import { act, cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -91,7 +91,7 @@ describe('Add money: the connection drops right after paying', () => {
     cleanup();
     const again = open();
     await pay(again);
-    expect(await screen.findByText(/You weren't charged again/)).toBeTruthy();
+    expect(await screen.findByText(/This is your earlier payment/)).toBeTruthy();
     expect(state.ids).toEqual(['p1']);
   });
 
@@ -125,6 +125,61 @@ describe('Add money: the connection drops right after paying', () => {
     await user.click(await screen.findByRole('button', { name: /^Pay \$26\.27/ }, { timeout: 3000 }));
     expect((await screen.findByRole('alert')).textContent).toMatch(/not responding/);
     expect(state.ids).toEqual(['p1']);
+  });
+});
+
+describe('Add money: what the tab remembers', () => {
+  const coinflowSaysPaid = () =>
+    act(async () => {
+      window.dispatchEvent(new MessageEvent('message', { origin: 'https://sandbox.coinflow.cash', data: JSON.stringify({ data: 'success', info: { paymentId: 'pay_1' } }) }));
+    });
+  const unfinished = () => fake.calls.filter((c) => c.path === '/api/purchases').at(-1)!.body.unfinished;
+
+  it("Coinflow's success message is not enough to forget a checkout: the server has to know about it", async () => {
+    const state = server();
+    const user = open();
+    await pay(user);
+    await checkout();
+    state.offline = true;
+    await coinflowSaysPaid();
+    cleanup();
+    state.offline = false;
+    const again = open();
+    await pay(again);
+    expect(unfinished()).toEqual(['p1']);
+  });
+
+  it('a first payment confirmed late is shown even with the second checkout open, and the second is still remembered', async () => {
+    const state = server();
+    const user = open();
+    await pay(user);
+    await checkout();
+    await user.click(screen.getAllByRole('button', { name: 'Back' })[0]);
+    await user.click(await screen.findByRole('button', { name: /^Pay \$26\.27/ }, { timeout: 3000 }));
+    await waitFor(() => expect(state.ids).toEqual(['p1', 'p2']));
+    await checkout();
+    state.paid.set('p1', 'processing');
+    expect(await screen.findByText(/This is your earlier payment/, {}, { timeout: 8000 })).toBeTruthy();
+    expect(Object.keys(JSON.parse(sessionStorage.getItem('open-checkouts')!))).toEqual(['p2']);
+  }, 15_000);
+
+  it('with the browser storage blocked, going back and paying again is still checked', async () => {
+    const blocked = () => {
+      throw new Error('blocked');
+    };
+    const spies = [vi.spyOn(Storage.prototype, 'getItem').mockImplementation(blocked), vi.spyOn(Storage.prototype, 'setItem').mockImplementation(blocked)];
+    try {
+      server();
+      const user = open();
+      await pay(user);
+      await checkout();
+      await user.click(screen.getAllByRole('button', { name: 'Back' })[0]);
+      await user.click(await screen.findByRole('button', { name: /^Pay \$26\.27/ }, { timeout: 3000 }));
+      await checkout();
+      expect(unfinished()).toEqual(['p1']);
+    } finally {
+      spies.forEach((s) => s.mockRestore());
+    }
   });
 });
 

@@ -124,7 +124,8 @@ Also:
 ## Edge cases
 - **The user closes the payment screen halfway:**
   - The purchase stays `created`.
-  - If they tap **Add funds** again, a new purchase starts.
+  - If they tap **Add funds** again, a new purchase starts, unless Coinflow already has a payment
+    for the one they left (then that one is shown).
 - **The card is declined:** moves to `failed` with one of the 4 messages.
 - **Coinflow says the payment is still processing:** moves to `processing` and no
   retry is offered.

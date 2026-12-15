@@ -547,6 +547,29 @@ describe('Add funds: starting again after a checkout with no known result', () =
     await expect(startPurchase(user, '25', deps, [purchase.id])).rejects.toMatchObject({ code: 'payment_found' });
   });
 
+  it('a declined card followed by a good one on the same checkout counts as paid', async () => {
+    const { coinflow, deps, user } = setup();
+    const { purchase } = await startPurchase(user, '25', deps);
+    coinflow.pay(purchase.id, 2500, 'FAILED', null);
+    const good = coinflow.pay(purchase.id, 2500, 'AUTHORIZED', null);
+    await expect(startPurchase(user, '25', deps, [purchase.id])).rejects.toMatchObject({
+      code: 'payment_found',
+      purchase: { status: 'processing', coinflowPaymentId: good.paymentId },
+    });
+  });
+
+  it('if the purchase was already marked failed, the later payment still stops a new checkout', async () => {
+    const { coinflow, deps, user } = setup();
+    const { purchase } = await startPurchase(user, '25', deps);
+    coinflow.pay(purchase.id, 2500, 'FAILED', null);
+    expect((await advancePurchase(purchase.id, deps)).status).toBe('failed');
+    coinflow.pay(purchase.id, 2500, 'AUTHORIZED', null);
+    const error = await startPurchase(user, '25', deps, [purchase.id]).catch((e) => e);
+    // No purchase in the answer: it would be shown as "you were not charged".
+    expect(error).toMatchObject({ code: 'payment_found', purchase: undefined });
+    expect(coinflow.links).toHaveLength(1);
+  });
+
   it('finds it among several unfinished checkouts', async () => {
     const { coinflow, deps, user } = setup();
     const first = await startPurchase(user, '10', deps);
