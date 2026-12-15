@@ -570,6 +570,15 @@ describe('Add funds: starting again after a checkout with no known result', () =
     expect(coinflow.links).toHaveLength(1);
   });
 
+  it('the same payment that was declined does not stop a retry, even if the list still shows its old status', async () => {
+    const { coinflow, deps, user } = setup();
+    const { purchase } = await startPurchase(user, '25', deps);
+    const declined = coinflow.pay(purchase.id, 2500, 'FAILED', null);
+    expect((await advancePurchase(purchase.id, deps)).status).toBe('failed');
+    coinflow.payments.set(declined.paymentId, { ...declined, status: 'AUTHORIZED' });
+    await expect(startPurchase(user, '25', deps, [purchase.id])).resolves.toMatchObject({ purchase: { status: 'created' } });
+  });
+
   it('finds it among several unfinished checkouts', async () => {
     const { coinflow, deps, user } = setup();
     const first = await startPurchase(user, '10', deps);

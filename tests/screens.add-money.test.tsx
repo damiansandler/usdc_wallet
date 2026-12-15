@@ -163,6 +163,43 @@ describe('Add money: what the tab remembers', () => {
     expect(Object.keys(JSON.parse(sessionStorage.getItem('open-checkouts')!))).toEqual(['p2']);
   }, 15_000);
 
+  it('a declined checkout is still checked on the next purchase: another card may have gone through on it', async () => {
+    const state = server();
+    const user = open();
+    await pay(user);
+    await checkout();
+    state.paid.set('p1', 'failed');
+    await user.click(await screen.findByRole('button', { name: 'Try again' }, { timeout: 6000 }));
+    state.paid.clear();
+    await user.click(await screen.findByRole('button', { name: /^Pay \$26\.27/ }, { timeout: 3000 }));
+    await checkout();
+    expect(unfinished()).toEqual(['p1']);
+  }, 15_000);
+
+  it('a checkout declined while the user is back on the amount is also kept, and no longer polled', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const state = server();
+      const user = open();
+      await pay(user);
+      await checkout();
+      await user.click(screen.getAllByRole('button', { name: 'Back' })[0]);
+      state.paid.set('p1', 'failed');
+      await act(() => vi.advanceTimersByTimeAsync(10_000));
+      const polls = () => fake.calls.filter((c) => c.path === '/api/purchases/p1').length;
+      const before = polls();
+      await act(() => vi.advanceTimersByTimeAsync(30_000));
+      expect(before).toBeGreaterThan(0);
+      expect(polls()).toBe(before);
+      state.paid.clear();
+      await user.click(await screen.findByRole('button', { name: /^Pay \$26\.27/ }, { timeout: 3000 }));
+      await checkout();
+      expect(unfinished()).toEqual(['p1']);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('with the browser storage blocked, going back and paying again is still checked', async () => {
     const blocked = () => {
       throw new Error('blocked');

@@ -58,7 +58,18 @@ type Step = 'amount' | 'pay' | 'status';
  * Checkouts opened in this tab whose result the user hasn't seen. They're sent with the next purchase so the server
  * checks they weren't paid. A link can be paid for 30 minutes, plus a margin for a payment that finishes late.
  */
-const unseen = tabMemory<{ at: number }>('open-checkouts', 45 * 60 * 1000);
+const unseen = tabMemory<{ at: number; failed?: boolean }>('open-checkouts', 45 * 60 * 1000);
+
+/**
+ * Forgets a checkout only when the server knows how it ended up: until then it may have a payment. A failed one is
+ * kept (without following it) because another card may have gone through on the same checkout.
+ */
+function settle(p: Purchase) {
+  const kept = unseen.read()[p.id];
+  if (p.status === 'created' || !kept) return;
+  if (p.status === 'failed') unseen.set(p.id, { ...kept, failed: true });
+  else unseen.remove(p.id);
+}
 
 /** Add funds: amount (with instant fees) → Coinflow payment screen → status → receipt. */
 export function AddMoneySheet({ onClose }: { onClose: () => void }) {
@@ -138,9 +149,8 @@ export function AddMoneySheet({ onClose }: { onClose: () => void }) {
     setQuoteTry((n) => n + 1);
   }
 
-  /** A checkout is forgotten only when the server knows how it ended up: until then it may have a payment. */
   const update = useCallback((p: Purchase) => {
-    if (p.status !== 'created') unseen.remove(p.id);
+    settle(p);
     setPurchase(p);
   }, []);
 
@@ -159,7 +169,7 @@ export function AddMoneySheet({ onClose }: { onClose: () => void }) {
     try {
       const r = await api<{ purchase: Purchase; checkoutUrl: string }>('/api/purchases', {
         method: 'POST',
-        body: JSON.stringify({ amountUsdc: value, unfinished: Object.keys(unseen.read()) }),
+        body: JSON.stringify({ amountUsdc: value, unfinished: Object.keys(unseen.read()).slice(-40) }),
       });
       unseen.set(r.purchase.id, { at: Date.now() });
       setPurchase(r.purchase);
@@ -200,7 +210,8 @@ export function AddMoneySheet({ onClose }: { onClose: () => void }) {
   useEffect(() => {
     if (step === 'amount' && busy) return;
     if (step === 'status' && (!purchase || TERMINAL.includes(purchase.status))) return;
-    const ids = step === 'status' ? [purchase!.id] : Object.keys(unseen.read()).slice(-3);
+    const open = Object.entries(unseen.read()).flatMap(([id, c]) => (c.failed ? [] : [id]));
+    const ids = step === 'status' ? [purchase!.id] : open.slice(-3);
     if (ids.length === 0) return;
     let cancelled = false;
     const every = step === 'amount' ? 8000 : step === 'pay' ? 4000 : purchase!.status === 'delayed' || purchase!.status === 'in_review' ? 8000 : 2500;
@@ -211,7 +222,7 @@ export function AddMoneySheet({ onClose }: { onClose: () => void }) {
         if (!p) continue;
         const current = step === 'pay' && id === purchase?.id;
         if (step === 'status') update(p);
-        else if (p.status === 'failed' && !current) unseen.remove(p.id);
+        else if (p.status === 'failed' && !current) settle(p);
         else if (p.status !== 'created') return showStatus(p, !current);
       }
       setRound((n) => n + 1);
