@@ -18,8 +18,8 @@ The link signs you in to a shared test account: nothing to install, no sign-up.
 
 ## Try it
 
-1. **Add money.** Pick an amount and pay with the test card `4242 4242 4242 4242`, any future date,
-   CVV `123`. You see the fees before you pay.
+1. **Add money.** Pick an amount, see the fees and pay. The test card is already saved and asks only
+   for the CVV: `123`. (For a new card, use `4242 4242 4242 4242` and any future date.)
 2. **Send pesos to Colombia.** Go to Send → Bank account → Colombia and use any Bre-B key, for
    example `@maria.gomez`. You see the rate and the fees before you confirm.
 3. **Open Activity.** Tap a movement to see its steps, its transaction on the network and its receipt.
