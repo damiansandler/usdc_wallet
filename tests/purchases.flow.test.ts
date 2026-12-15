@@ -579,6 +579,15 @@ describe('Add funds: starting again after a checkout with no known result', () =
     await expect(startPurchase(user, '25', deps, [purchase.id])).resolves.toMatchObject({ purchase: { status: 'created' } });
   });
 
+  it('a declined payment that ends up charged under the same id stops a new checkout', async () => {
+    const { coinflow, deps, user } = setup();
+    const { purchase } = await startPurchase(user, '25', deps);
+    const declined = coinflow.pay(purchase.id, 2500, 'FAILED', null);
+    expect((await advancePurchase(purchase.id, deps)).status).toBe('failed');
+    coinflow.payments.set(declined.paymentId, { ...declined, status: 'SETTLED' });
+    await expect(startPurchase(user, '25', deps, [purchase.id])).rejects.toMatchObject({ code: 'payment_found' });
+  });
+
   it('finds it among several unfinished checkouts', async () => {
     const { coinflow, deps, user } = setup();
     const first = await startPurchase(user, '10', deps);

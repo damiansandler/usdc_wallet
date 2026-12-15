@@ -221,9 +221,12 @@ async function assertNothingPaid(user: SessionUser, ids: string[], deps: Purchas
     throw e;
   }
   // Failed purchases too: if a declined card was followed by a good one, the purchase says failed but there is a charge.
-  // The declined payment itself doesn't count, even if the list still shows its previous status.
-  const isCharge = (p: Purchase, x: CoinflowPayment) =>
-    x.purchaseId === p.id && stageFromPaymentStatus(x.status) !== 'failed' && !(p.status === 'failed' && x.paymentId === p.coinflowPaymentId);
+  // The declined payment itself doesn't count while the list shows its previous status, unless it was charged after all.
+  const isCharge = (p: Purchase, x: CoinflowPayment) => {
+    const stage = stageFromPaymentStatus(x.status);
+    if (x.purchaseId !== p.id || stage === 'failed') return false;
+    return stage === 'paid' || p.status !== 'failed' || x.paymentId !== p.coinflowPaymentId;
+  };
   const paid = mine.find((p) => payments.some((x) => isCharge(p, x)));
   if (!paid) return;
   const p = await advancePurchase(paid.id, deps);
