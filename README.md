@@ -3,8 +3,9 @@
 Hold digital dollars, spend them with a card, send them to someone by email, or turn them into
 pesos in Colombia or Mexico.
 
-It's designed for people in the United States, and it started with one goal: learning how a payout
-to Colombia works, from the card payment to the pesos.
+It's for people who send, earn or save in dollars between the US and Latin America. The goal was to
+see whether stablecoins could make remittances faster, simpler and cheaper, and be the base for
+other financial services, in an app that feels like any other. [More about the product](docs/product.md).
 
 ### [Open the live demo →](https://usdcwallet-testnet.up.railway.app/?demo)
 
