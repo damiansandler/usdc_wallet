@@ -16,6 +16,7 @@ import {
   InvalidPayoutStateError,
   PayoutNotFoundError,
   ProviderRequestError,
+  ProviderUnavailableError,
   QuoteExpiredError,
   SupportingDetailsRequiredError,
 } from '../errors';
@@ -259,6 +260,8 @@ export function errorFromMural(e: unknown): unknown {
       return new InvalidPayoutStateError(message, e);
   }
   if (e.httpStatus === 404) return new PayoutNotFoundError(message, e);
+  // No answer about the operation itself: it may have happened.
+  if (e.httpStatus >= 500 || e.httpStatus === 408 || e.httpStatus === 429) return new ProviderUnavailableError(`${name}: ${message}`, e);
   return new ProviderRequestError(`${name}: ${message}`, e);
 }
 

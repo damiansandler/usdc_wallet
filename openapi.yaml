@@ -398,7 +398,7 @@ components:
         code:
           type: string
           enum:
-            [invalid_amount, invalid_key, quote_unavailable, below_minimum, insufficient_balance, provider_rejected,
+            [invalid_request, idempotency_conflict, invalid_amount, invalid_key, quote_unavailable, below_minimum, insufficient_balance, provider_rejected,
              not_found, invalid_state, authorization_expired, invalid_signature, deposit_rejected]
 
     CardState:
@@ -824,13 +824,14 @@ paths:
           application/json:
             schema:
               type: object
-              required: [amountUsdc, keyValue]
+              required: [amountUsdc, keyValue, idempotencyKey]
               properties:
                 amountUsdc: { type: string, example: '10' }
                 keyValue: { type: string, example: '3001234567' }
+                idempotencyKey: { type: string, maxLength: 100, description: 'One per attempt. The same key returns the same cash-out in its current state, so a lost response never becomes a second one.' }
       responses:
         '201':
-          description: Cash-out created, waiting for the signature
+          description: 'Cash-out waiting for the signature (`payout_created`), or the one already started with this key, in its current state. Sign only if it is `payout_created`.'
           content:
             application/json:
               schema:
@@ -841,7 +842,7 @@ paths:
                   typedData: { $ref: '#/components/schemas/TypedData' }
         '400': { description: 'Incomplete body; invalid_amount, invalid_key, below_minimum or insufficient_balance', content: { application/json: { schema: { $ref: '#/components/schemas/WithdrawalError' } } } }
         '403': { description: Admin account }
-        '409': { description: 'The Privy wallet isn''t ready (invalid_state)', content: { application/json: { schema: { $ref: '#/components/schemas/WithdrawalError' } } } }
+        '409': { description: 'The Privy wallet isn''t ready (invalid_state), or the key was used with other details (idempotency_conflict)', content: { application/json: { schema: { $ref: '#/components/schemas/WithdrawalError' } } } }
         '422': { description: 'The provider rejected the payout (provider_rejected); the cash-out is failed and nothing moved', content: { application/json: { schema: { $ref: '#/components/schemas/WithdrawalError' } } } }
         '503': { description: 'No quote available (quote_unavailable); nothing created', content: { application/json: { schema: { $ref: '#/components/schemas/WithdrawalError' } } } }
 

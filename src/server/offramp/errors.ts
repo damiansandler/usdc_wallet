@@ -53,3 +53,6 @@ export class PayoutNotFoundError extends OffRampError {}
 export class InvalidPayoutStateError extends OffRampError {}
 
 export class ProviderRequestError extends OffRampError {}
+
+/** The provider couldn't answer (timeout, 5xx, too many requests): the operation may or may not have happened. */
+export class ProviderUnavailableError extends OffRampError {}

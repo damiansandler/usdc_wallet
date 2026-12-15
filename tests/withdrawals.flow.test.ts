@@ -2,15 +2,18 @@
  * Flujo de retiro de punta a punta con el simulador de Mural, una base SQLite en memoria
  * y una "red" falsa. Las firmas EIP-3009 son reales (claves locales de viem).
  */
+import { randomUUID } from 'node:crypto';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { keccak256, toHex, type Hash, type Hex } from 'viem';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { readSimConfig } from '@/server/offramp/mural/simulated/config';
+import { ProviderRequestError, ProviderUnavailableError } from '@/server/offramp/errors';
+import type { PayoutRequest } from '@/server/offramp/types';
 import { SimulatedMuralProvider } from '@/server/offramp/mural/simulated/provider';
 import { MemorySimStore } from '@/server/offramp/mural/simulated/store';
 import type { SendResult } from '@/server/treasury';
 import { isValidAuthorizationSignature, typedDataFor, type TransferAuthorization } from '@/server/withdrawals/deposit';
-import { advanceWithdrawal, recipientFromHolder, startWithdrawal, submitDeposit, WithdrawalError, type WithdrawalDeps } from '@/server/withdrawals/flow';
+import { advanceWithdrawal, listUserWithdrawals, recipientFromHolder, startWithdrawal, submitDeposit, WithdrawalError, type WithdrawalDeps } from '@/server/withdrawals/flow';
 import { getWithdrawal } from '@/server/withdrawals/store';
 import { fakeClock } from './helpers';
 
@@ -73,7 +76,7 @@ function setup(opts: { env?: Record<string, string>; pendingIsSuccess?: boolean;
 describe('EIP-3009 authorization', () => {
   it('accepts the owner signature and rejects anyone else', async () => {
     const { deps, user, sign } = setup();
-    const { withdrawal } = await startWithdrawal(user, { amountUsdc: '5', keyValue: '@CBTEST' }, deps);
+    const { withdrawal } = await startWithdrawal(user, { amountUsdc: '5', keyValue: '@CBTEST', idempotencyKey: randomUUID() }, deps);
     const auth = withdrawal.authorization!;
     expect(await isValidAuthorizationSignature(auth, await sign(auth))).toBe(true);
     expect(await isValidAuthorizationSignature(auth, await sign(auth, generatePrivateKey()))).toBe(false);
@@ -82,7 +85,7 @@ describe('EIP-3009 authorization', () => {
 
   it('authorizes exactly the amount to the provider deposit address from the user wallet', async () => {
     const { deps, user } = setup();
-    const { withdrawal, typedData } = await startWithdrawal(user, { amountUsdc: '5.67', keyValue: '@CBTEST' }, deps);
+    const { withdrawal, typedData } = await startWithdrawal(user, { amountUsdc: '5.67', keyValue: '@CBTEST', idempotencyKey: randomUUID() }, deps);
     expect(withdrawal.authorization).toMatchObject({ from: user.walletAddress, to: DEPOSIT_ADDRESS, value: '5670000' });
     expect(typedData.domain).toMatchObject({ name: 'USDC', version: '2', chainId: 80002 });
   });
@@ -100,7 +103,7 @@ describe('recipient from the Bre-B holder', () => {
 
   it('the payout uses the holder, not data from the client', async () => {
     const { deps, user } = setup();
-    const { withdrawal } = await startWithdrawal(user, { amountUsdc: '5', keyValue: '@CBTEST' }, deps);
+    const { withdrawal } = await startWithdrawal(user, { amountUsdc: '5', keyValue: '@CBTEST', idempotencyKey: randomUUID() }, deps);
     expect(withdrawal.recipient).toEqual({ firstName: 'Simulated', lastName: 'Holder' });
   });
 });
@@ -110,7 +113,7 @@ describe('withdrawal flow', () => {
 
   it('happy path: quoted → payout created → deposit → executed → sent (sandbox)', async () => {
     const { deps, user, sign, clock, provider } = setup();
-    const { withdrawal } = await startWithdrawal(user, { amountUsdc: '10', keyValue: '@CBTEST' }, deps);
+    const { withdrawal } = await startWithdrawal(user, { amountUsdc: '10', keyValue: '@CBTEST', idempotencyKey: randomUUID() }, deps);
     expect(withdrawal.status).toBe('payout_created');
     expect(withdrawal.holderName).toBe('Simulated Holder');
 
@@ -129,7 +132,7 @@ describe('withdrawal flow', () => {
 
   it('without PENDING_IS_SUCCESS the withdrawal stays executed_pending', async () => {
     const { deps, user, sign, clock } = setup({ pendingIsSuccess: false });
-    const { withdrawal } = await startWithdrawal(user, { amountUsdc: '10', keyValue: '@CBTEST' }, deps);
+    const { withdrawal } = await startWithdrawal(user, { amountUsdc: '10', keyValue: '@CBTEST', idempotencyKey: randomUUID() }, deps);
     await submitDeposit(user, withdrawal.id, await sign(withdrawal.authorization!), deps);
     clock.advance(DELAY * 100);
     expect((await advanceWithdrawal(withdrawal.id, deps)).status).toBe('executed_pending');
@@ -138,7 +141,7 @@ describe('withdrawal flow', () => {
   it('waits while the deposit is not confirmed on-chain', async () => {
     const { deps, user, sign, chain } = setup();
     chain.txState = 'pending';
-    const { withdrawal } = await startWithdrawal(user, { amountUsdc: '10', keyValue: '@CBTEST' }, deps);
+    const { withdrawal } = await startWithdrawal(user, { amountUsdc: '10', keyValue: '@CBTEST', idempotencyKey: randomUUID() }, deps);
     expect((await submitDeposit(user, withdrawal.id, await sign(withdrawal.authorization!), deps)).status).toBe('awaiting_deposit');
     chain.txState = 'confirmed';
     expect((await advanceWithdrawal(withdrawal.id, deps)).status).toBe('executed_pending');
@@ -147,7 +150,7 @@ describe('withdrawal flow', () => {
   it('a reverted deposit fails without executing the payout', async () => {
     const { deps, user, sign, chain, provider } = setup();
     chain.txState = 'reverted';
-    const { withdrawal } = await startWithdrawal(user, { amountUsdc: '10', keyValue: '@CBTEST' }, deps);
+    const { withdrawal } = await startWithdrawal(user, { amountUsdc: '10', keyValue: '@CBTEST', idempotencyKey: randomUUID() }, deps);
     const w = await submitDeposit(user, withdrawal.id, await sign(withdrawal.authorization!), deps);
     expect(w.status).toBe('failed');
     expect(w.failureReason).toMatch(/No funds were moved/);
@@ -156,7 +159,7 @@ describe('withdrawal flow', () => {
 
   it('@sim-fail ends as failed with the provider reason', async () => {
     const { deps, user, sign, clock } = setup();
-    const { withdrawal } = await startWithdrawal(user, { amountUsdc: '10', keyValue: '@sim-fail' }, deps);
+    const { withdrawal } = await startWithdrawal(user, { amountUsdc: '10', keyValue: '@sim-fail', idempotencyKey: randomUUID() }, deps);
     await submitDeposit(user, withdrawal.id, await sign(withdrawal.authorization!), deps);
     clock.advance(DELAY);
     const w = await advanceWithdrawal(withdrawal.id, deps);
@@ -167,7 +170,7 @@ describe('withdrawal flow', () => {
   it('concurrent advances execute the payout only once', async () => {
     const { deps, user, sign, chain, provider } = setup();
     chain.txState = 'pending';
-    const { withdrawal } = await startWithdrawal(user, { amountUsdc: '10', keyValue: '@CBTEST' }, deps);
+    const { withdrawal } = await startWithdrawal(user, { amountUsdc: '10', keyValue: '@CBTEST', idempotencyKey: randomUUID() }, deps);
     await submitDeposit(user, withdrawal.id, await sign(withdrawal.authorization!), deps);
     chain.txState = 'confirmed';
     await Promise.all([advanceWithdrawal(withdrawal.id, deps), advanceWithdrawal(withdrawal.id, deps), advanceWithdrawal(withdrawal.id, deps)]);
@@ -180,7 +183,7 @@ describe('a deposit is declared failed only with certainty', () => {
   async function submitted(prepare: (chain: ReturnType<typeof setup>['chain']) => void) {
     const s = setup();
     prepare(s.chain);
-    const { withdrawal } = await startWithdrawal(s.user, { amountUsdc: '10', keyValue: '@CBTEST' }, s.deps);
+    const { withdrawal } = await startWithdrawal(s.user, { amountUsdc: '10', keyValue: '@CBTEST', idempotencyKey: randomUUID() }, s.deps);
     const result = await submitDeposit(s.user, withdrawal.id, await s.sign(withdrawal.authorization!), s.deps).catch((e: unknown) => e);
     return { ...s, id: withdrawal.id, result, advance: () => advanceWithdrawal(withdrawal.id, s.deps) };
   }
@@ -229,6 +232,126 @@ describe('a deposit is declared failed only with certainty', () => {
   });
 });
 
+// A lost response makes the user press Confirm again: the same key must never become a second transfer.
+describe('starting again with the same key', () => {
+  const input = () => ({ amountUsdc: '10', keyValue: '@CBTEST', idempotencyKey: randomUUID() });
+
+  it('returns the same transfer and the same authorization', async () => {
+    const { deps, user } = setup();
+    const i = input();
+    const first = await startWithdrawal(user, i, deps);
+    const again = await startWithdrawal(user, i, deps);
+    expect(again.withdrawal.id).toBe(first.withdrawal.id);
+    expect(again.typedData).toEqual(first.typedData);
+  });
+
+  it('two requests at the same time create only one', async () => {
+    const { deps, user } = setup();
+    const i = input();
+    const [a, b] = await Promise.all([startWithdrawal(user, i, deps), startWithdrawal(user, i, deps)]);
+    expect(a.withdrawal.id).toBe(b.withdrawal.id);
+    expect(await listUserWithdrawals(user, deps)).toHaveLength(1);
+  });
+
+  it('after the deposit went out, it returns that transfer already in progress', async () => {
+    const { deps, user, sign, chain } = setup();
+    const i = input();
+    const { withdrawal } = await startWithdrawal(user, i, deps);
+    await submitDeposit(user, withdrawal.id, await sign(withdrawal.authorization!), deps);
+    const again = await startWithdrawal(user, i, deps);
+    expect(again.withdrawal).toMatchObject({ id: withdrawal.id, status: 'executed_pending' });
+    expect(chain.submitted).toHaveLength(1);
+  });
+
+  it('with another amount or another recipient it is refused', async () => {
+    const { deps, user } = setup();
+    const i = input();
+    await startWithdrawal(user, i, deps);
+    await expect(startWithdrawal(user, { ...i, amountUsdc: '11' }, deps)).rejects.toMatchObject({ httpStatus: 409 });
+    await expect(startWithdrawal(user, { ...i, keyValue: '@other' }, deps)).rejects.toMatchObject({ httpStatus: 409 });
+  });
+
+  it('a key belongs to its user', async () => {
+    const a = setup();
+    const b = setup();
+    const i = input();
+    const first = await startWithdrawal(a.user, i, a.deps);
+    expect((await startWithdrawal(b.user, i, b.deps)).withdrawal.id).not.toBe(first.withdrawal.id);
+  });
+
+  it('a provider rejection is repeated, not retried behind the user', async () => {
+    const { deps, user } = setup({ env: { SIM_SCENARIO: 'tos_required' } });
+    const i = input();
+    for (let n = 0; n < 2; n++) await expect(startWithdrawal(user, i, deps)).rejects.toMatchObject({ code: 'provider_rejected' });
+    expect(await listUserWithdrawals(user, deps)).toHaveLength(1);
+  });
+});
+
+describe('listing', () => {
+  it('a transfer nobody signed is closed once its authorization expires', async () => {
+    const { deps, user, clock } = setup();
+    await startWithdrawal(user, { amountUsdc: '10', keyValue: '@CBTEST', idempotencyKey: randomUUID() }, deps);
+    expect(await listUserWithdrawals(user, deps)).toMatchObject([{ status: 'payout_created' }]);
+    clock.advance(16 * 60 * 1000);
+    expect(await listUserWithdrawals(user, deps)).toMatchObject([{ status: 'failed', depositTxHash: null }]);
+  });
+
+  it('20 open transfers do not use up the database connections', async () => {
+    const { deps, user } = setup();
+    for (let n = 0; n < 20; n++) await startWithdrawal(user, { amountUsdc: '1', keyValue: '@CBTEST', idempotencyKey: randomUUID() }, deps);
+    expect(await listUserWithdrawals(user, deps)).toHaveLength(20);
+  }, 30_000);
+
+  it('one transfer that cannot be updated does not break the list', async () => {
+    const { deps, user, sign } = setup();
+    const { withdrawal } = await startWithdrawal(user, { amountUsdc: '10', keyValue: '@CBTEST', idempotencyKey: randomUUID() }, deps);
+    const getAccount = deps.provider.getAccount.bind(deps.provider);
+    deps.chain.txStatus = async () => 'pending';
+    await submitDeposit(user, withdrawal.id, await sign(withdrawal.authorization!), deps);
+    deps.chain.txStatus = async () => 'confirmed';
+    deps.provider.getAccount = async () => {
+      throw new Error('provider down');
+    };
+    expect(await listUserWithdrawals(user, deps)).toMatchObject([{ id: withdrawal.id, status: 'awaiting_deposit' }]);
+    deps.provider.getAccount = getAccount;
+    expect(await listUserWithdrawals(user, deps)).toMatchObject([{ id: withdrawal.id, status: 'executed_pending' }]);
+  });
+});
+
+// "It needs a manual refund" makes an operator send the money back: if the payout did go out, the user is paid twice.
+describe('a payout is declared failed only with certainty', () => {
+  async function executing(run: (real: () => Promise<PayoutRequest>) => Promise<PayoutRequest>) {
+    const s = setup();
+    const real = s.provider.executePayout.bind(s.provider);
+    let calls = 0;
+    s.deps.provider.executePayout = (id, o) => (calls++ === 0 ? run(() => real(id, o)) : real(id, o));
+    const { withdrawal } = await startWithdrawal(s.user, { amountUsdc: '10', keyValue: '@CBTEST', idempotencyKey: randomUUID() }, s.deps);
+    s.chain.txState = 'pending';
+    await submitDeposit(s.user, withdrawal.id, await s.sign(withdrawal.authorization!), s.deps);
+    s.chain.txState = 'confirmed';
+    return { ...s, advance: () => advanceWithdrawal(withdrawal.id, s.deps) };
+  }
+
+  it.each([
+    ['the response is lost', new Error('The operation was aborted due to timeout')],
+    ['the provider is down', new ProviderUnavailableError('503')],
+  ])('%s after the payout went out: it continues, and is paid once', async (_name, error) => {
+    const { advance, provider } = await executing(async (real) => {
+      await real();
+      throw error;
+    });
+    expect((await advance()).status).toBe('executed_pending');
+    expect((await provider.getAccount()).balanceUsdc).toBe('100');
+  });
+
+  it('a definite refusal does fail', async () => {
+    const { advance } = await executing(async () => {
+      throw new ProviderRequestError('Recipient blocked');
+    });
+    expect(await advance()).toMatchObject({ status: 'failed', failureReason: expect.stringMatching(/manual refund/) });
+  });
+});
+
 describe('rejections before moving funds', () => {
   it('an unexpected provider error fails the withdrawal before the deposit and is logged', async () => {
     const { deps, user, chain } = setup();
@@ -236,7 +359,7 @@ describe('rejections before moving funds', () => {
     deps.provider.createPayout = async () => {
       throw new TypeError("Cannot read properties of undefined (reading 'line1')");
     };
-    const err = await startWithdrawal(user, { amountUsdc: '10', keyValue: '@CBTEST' }, deps).catch((e) => e);
+    const err = await startWithdrawal(user, { amountUsdc: '10', keyValue: '@CBTEST', idempotencyKey: randomUUID() }, deps).catch((e) => e);
     expect(err).toMatchObject({ code: 'provider_rejected' });
     expect(spy).toHaveBeenCalledWith('Unexpected offramp provider error', expect.any(TypeError));
     expect(chain.submitted).toHaveLength(0);
@@ -245,29 +368,29 @@ describe('rejections before moving funds', () => {
 
   it('invalid Bre-B key', async () => {
     const { deps, user } = setup();
-    await expect(startWithdrawal(user, { amountUsdc: '10', keyValue: '@sim-invalid' }, deps)).rejects.toMatchObject({ code: 'invalid_key' });
+    await expect(startWithdrawal(user, { amountUsdc: '10', keyValue: '@sim-invalid', idempotencyKey: randomUUID() }, deps)).rejects.toMatchObject({ code: 'invalid_key' });
   });
 
   it('amount with more than 2 decimals or not positive', async () => {
     const { deps, user } = setup();
     for (const amountUsdc of ['1.005', '0', '-1', 'abc']) {
-      await expect(startWithdrawal(user, { amountUsdc, keyValue: '@CBTEST' }, deps)).rejects.toMatchObject({ code: 'invalid_amount' });
+      await expect(startWithdrawal(user, { amountUsdc, keyValue: '@CBTEST', idempotencyKey: randomUUID() }, deps)).rejects.toMatchObject({ code: 'invalid_amount' });
     }
   });
 
   it('below the provider minimum', async () => {
     const { deps, user } = setup({ env: { SIM_MIN_AMOUNT_USDC: '5' } });
-    await expect(startWithdrawal(user, { amountUsdc: '4.99', keyValue: '@CBTEST' }, deps)).rejects.toMatchObject({ code: 'below_minimum' });
+    await expect(startWithdrawal(user, { amountUsdc: '4.99', keyValue: '@CBTEST', idempotencyKey: randomUUID() }, deps)).rejects.toMatchObject({ code: 'below_minimum' });
   });
 
   it('more than the on-chain balance', async () => {
     const { deps, user } = setup({ onchainBalance: 1_000_000n });
-    await expect(startWithdrawal(user, { amountUsdc: '2', keyValue: '@CBTEST' }, deps)).rejects.toMatchObject({ code: 'insufficient_balance' });
+    await expect(startWithdrawal(user, { amountUsdc: '2', keyValue: '@CBTEST', idempotencyKey: randomUUID() }, deps)).rejects.toMatchObject({ code: 'insufficient_balance' });
   });
 
   it('provider rejection (terms of service) fails before the deposit', async () => {
     const { deps, user, chain } = setup({ env: { SIM_SCENARIO: 'tos_required' } });
-    const err = await startWithdrawal(user, { amountUsdc: '10', keyValue: '@CBTEST' }, deps).catch((e) => e);
+    const err = await startWithdrawal(user, { amountUsdc: '10', keyValue: '@CBTEST', idempotencyKey: randomUUID() }, deps).catch((e) => e);
     expect(err).toBeInstanceOf(WithdrawalError);
     expect(err.code).toBe('provider_rejected');
     expect(chain.submitted).toHaveLength(0);
@@ -275,7 +398,7 @@ describe('rejections before moving funds', () => {
 
   it('a signature from another wallet is rejected and nothing is sent', async () => {
     const { deps, user, sign, chain } = setup();
-    const { withdrawal } = await startWithdrawal(user, { amountUsdc: '10', keyValue: '@CBTEST' }, deps);
+    const { withdrawal } = await startWithdrawal(user, { amountUsdc: '10', keyValue: '@CBTEST', idempotencyKey: randomUUID() }, deps);
     await expect(submitDeposit(user, withdrawal.id, await sign(withdrawal.authorization!, generatePrivateKey()), deps)).rejects.toMatchObject({
       code: 'invalid_signature',
     });
@@ -285,7 +408,7 @@ describe('rejections before moving funds', () => {
 
   it('an expired authorization cannot be used', async () => {
     const { deps, user, sign, clock } = setup();
-    const { withdrawal } = await startWithdrawal(user, { amountUsdc: '10', keyValue: '@CBTEST' }, deps);
+    const { withdrawal } = await startWithdrawal(user, { amountUsdc: '10', keyValue: '@CBTEST', idempotencyKey: randomUUID() }, deps);
     clock.advance(16 * 60 * 1000);
     await expect(submitDeposit(user, withdrawal.id, await sign(withdrawal.authorization!), deps)).rejects.toMatchObject({
       code: 'authorization_expired',
@@ -294,7 +417,7 @@ describe('rejections before moving funds', () => {
 
   it('another user cannot see or deposit into a withdrawal', async () => {
     const { deps, user, sign } = setup();
-    const { withdrawal } = await startWithdrawal(user, { amountUsdc: '10', keyValue: '@CBTEST' }, deps);
+    const { withdrawal } = await startWithdrawal(user, { amountUsdc: '10', keyValue: '@CBTEST', idempotencyKey: randomUUID() }, deps);
     const other = { ...user, id: 'someone_else' };
     await expect(submitDeposit(other, withdrawal.id, await sign(withdrawal.authorization!), deps)).rejects.toMatchObject({ code: 'not_found' });
   });

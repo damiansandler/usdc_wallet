@@ -27,8 +27,20 @@ export function withDomainType(t: TypedData) {
 /** Mensaje para el usuario a partir de un error de la API o de la firma. */
 export function message(e: unknown) {
   if (e instanceof ApiError) return e.message;
+  // The browser's own text for a lost connection ("Failed to fetch", "Load failed") means nothing to the user.
+  if (e instanceof TypeError && /fetch|load failed|network/i.test(e.message)) return "We couldn't reach the server. Check your connection and try again.";
   if (e instanceof Error) return /reject|denied|cancel/i.test(e.message) ? 'Signature cancelled. Nothing was sent.' : e.message;
   return 'Something went wrong';
+}
+
+/**
+ * Message when the request that sends the money fails after the user signed. Without an answer from the API it
+ * isn't known whether the money left, so it never says "nothing was sent": it says trying again is safe, which
+ * is true because the attempt keeps its idempotency key.
+ */
+export function messageAfterSigning(e: unknown) {
+  if (e instanceof ApiError && e.status < 500) return e.message;
+  return "We couldn't confirm your transfer. Check your connection and confirm again: it won't be sent twice.";
 }
 
 /** Corta a 2 decimales sin redondear ("12.349" → "12.34"): el "Max" nunca supera el saldo. */

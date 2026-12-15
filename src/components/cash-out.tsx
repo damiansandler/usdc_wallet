@@ -1,10 +1,10 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSignTypedData } from '@privy-io/react-auth';
-import { useApi } from '@/lib/api';
+import { ApiError, useApi } from '@/lib/api';
 import { formatCop } from '@/lib/format';
-import { floor2, message, withDomainType, type TypedData } from '@/lib/ui/flow';
+import { floor2, message, messageAfterSigning, withDomainType, type TypedData } from '@/lib/ui/flow';
 import { cashFailureMoney, cashNoticeKind, cleanProviderText, exactUsd } from '@/lib/ui/cash';
 import { cashSteps } from '@/lib/ui/steps';
 import { cashPrompt } from '@/lib/ui/sign';
@@ -88,7 +88,7 @@ export function CashOutSheet({
 
   const [step, setStep] = useState<Step>('form');
   const [form, setForm] = useState<Form>({ ...EMPTY_FORM, keyValue: initialKey ?? '' });
-  const [holder, setHolder] = useState<{ status: 'idle' | 'checking' | 'valid' | 'invalid'; name?: string }>({ status: 'idle' });
+  const [holder, setHolder] = useState<{ status: 'idle' | 'checking' | 'valid' | 'invalid'; name?: string }>({ status: initialKey?.trim() ? 'checking' : 'idle' });
   const [quote, setQuote] = useState<Extract<Quote, { ok: true }> | null>(null);
   const [withdrawal, setWithdrawal] = useState<Withdrawal | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -97,34 +97,56 @@ export function CashOutSheet({
   const [live, setLive] = useState<{ amount: string; cop: string | null; error: string | null } | null>(null);
   const receipt = useReceiptDownload();
 
+  // One key per attempt: confirming again after a lost response finds the same cash-out instead of sending
+  // another one. Changing the amount or the recipient is a new attempt.
+  const attempt = useRef<string | null>(null);
+  // Only the last key check counts: a late answer for the previous key must not validate the new one.
+  const keyCheck = useRef(0);
+
   const setAmount = (v: string) => {
+    attempt.current = null;
     setForm((f) => ({ ...f, amountUsdc: v }));
     setError(null);
   };
   const setKey = (v: string) => {
+    attempt.current = null;
+    keyCheck.current++;
     setForm((f) => ({ ...f, keyValue: v }));
     setHolder({ status: 'idle' });
     setError(null);
   };
 
-  async function verifyKey() {
+  function verifyKey() {
     if (!form.keyValue.trim()) return;
     setHolder({ status: 'checking' });
+    void checkKey(form.keyValue);
+  }
+
+  const checkKey = useCallback(async (keyValue: string) => {
+    const check = ++keyCheck.current;
+    const latest = () => check === keyCheck.current;
     try {
       const r = await api<{ valid: boolean; holderName?: string; reason?: string }>('/api/withdrawals/validate-key', {
         method: 'POST',
-        body: JSON.stringify({ keyValue: form.keyValue }),
+        body: JSON.stringify({ keyValue }),
       });
+      if (!latest()) return;
       if (r.valid && r.holderName) {
         setHolder({ status: 'valid', name: r.holderName });
       } else {
         setHolder({ status: 'invalid' });
       }
     } catch (e) {
+      if (!latest()) return;
       setHolder({ status: 'idle' });
       setError(message(e));
     }
-  }
+  }, [api]);
+
+  // A recent recipient comes with the key already filled in: it's checked without asking for another tap.
+  useEffect(() => {
+    if (initialKey?.trim()) void checkKey(initialKey);
+  }, [checkKey, initialKey]);
 
   const amountOk = /^\d+(\.\d{1,2})?$/.test(form.amountUsdc) && Number(form.amountUsdc) > 0;
 
@@ -174,19 +196,27 @@ export function CashOutSheet({
 
   async function confirm() {
     setError(null);
+    attempt.current ??= crypto.randomUUID();
+    let signedId: string | null = null;
     try {
       setBusy('Preparing your transfer');
       const created = await api<{ withdrawal: Withdrawal; typedData: TypedData }>('/api/withdrawals', {
         method: 'POST',
-        body: JSON.stringify({ amountUsdc: form.amountUsdc, keyValue: form.keyValue }),
+        body: JSON.stringify({ amountUsdc: form.amountUsdc, keyValue: form.keyValue, idempotencyKey: attempt.current }),
       });
       setWithdrawal(created.withdrawal);
+      if (created.withdrawal.status !== 'payout_created') {
+        // This attempt had already been sent: show how it's going, never sign again.
+        setStep('progress');
+        return;
+      }
 
       // Mientras Privy muestra su ventana de confirmación no se tapa la pantalla.
       setBusy(WAITING_CONFIRMATION);
       const { signature } = await signTypedData(withDomainType(created.typedData), {
-        uiOptions: cashPrompt(created.withdrawal.amountUsdc, holder.name ?? form.keyValue),
+        uiOptions: cashPrompt(created.withdrawal.amountUsdc, created.withdrawal.holderName ?? holder.name ?? form.keyValue),
       });
+      signedId = created.withdrawal.id;
 
       setBusy('Sending your USDC');
       const deposited = await api<{ withdrawal: Withdrawal }>(`/api/withdrawals/${created.withdrawal.id}/deposit`, {
@@ -196,6 +226,19 @@ export function CashOutSheet({
       setWithdrawal(deposited.withdrawal);
       setStep('progress');
     } catch (e) {
+      if (signedId) {
+        // The request may have arrived even if its answer didn't: the server knows.
+        const now = await api<{ withdrawal: Withdrawal }>(`/api/withdrawals/${signedId}`).catch(() => null);
+        if (now && now.withdrawal.status !== 'payout_created') {
+          setWithdrawal(now.withdrawal);
+          setStep('progress');
+          return;
+        }
+        setError(messageAfterSigning(e));
+        return;
+      }
+      // The provider refused it and nothing moved: confirming again is a new attempt.
+      if (e instanceof ApiError && e.body.code === 'provider_rejected') attempt.current = null;
       setError(message(e));
     } finally {
       setBusy(null);
@@ -218,6 +261,7 @@ export function CashOutSheet({
   }, [api, step, withdrawal]);
 
   function tryAgain() {
+    attempt.current = null;
     setWithdrawal(null);
     setQuote(null);
     setError(null);

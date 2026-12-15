@@ -30,7 +30,7 @@ vi.mock('@/server/withdrawals/receipt', async (orig) => {
 });
 
 const { POST: validateKey } = await import('@/app/api/withdrawals/validate-key/route');
-const { GET: list } = await import('@/app/api/withdrawals/route');
+const { GET: list, POST: start } = await import('@/app/api/withdrawals/route');
 const { GET: getOne } = await import('@/app/api/withdrawals/[id]/route');
 const { GET: receipt } = await import('@/app/api/withdrawals/[id]/receipt/route');
 
@@ -52,6 +52,14 @@ describe('POST /api/withdrawals/validate-key', () => {
     const res = await validateKey(post({ keyValue: '3009999999' }));
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ valid: false, reason: 'Key not found' });
+  });
+});
+
+describe('POST /api/withdrawals', () => {
+  it('requires an idempotency key: without it, a retry could send the money twice', async () => {
+    const res = await start(post({ amountUsdc: '10', keyValue: '3001234567' }));
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({ code: 'invalid_request' });
   });
 });
 
