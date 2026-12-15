@@ -4,8 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { keccak256, toHex, type Address, type Hash, type Hex } from 'viem';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import type { DirectoryUser, TransferDeps } from '@/server/transfers/flow';
-import { typedDataFor, type TransferAuthorization } from '@/server/withdrawals/deposit';
-import { insertWithdrawal } from '@/server/withdrawals/store';
+import { typedDataFor, type TransferAuthorization } from '@/server/eip3009';
+import { insertWithdrawal } from '@/server/co-withdrawals/store';
 import { breBWithdrawal } from './helpers';
 
 const keys = vi.hoisted(() => ({ sender: '' as `0x${string}` }));

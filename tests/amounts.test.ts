@@ -7,7 +7,7 @@ import {
   onchainUnitsToUsdc,
   usdcToCentsString,
   usdcToOnchainUnits,
-} from '@/server/offramp/amounts';
+} from '@/server/amounts';
 
 describe('usdcToCentsString / centsStringToUsdc', () => {
   it('converts the spec example', () => {

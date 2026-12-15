@@ -21,7 +21,7 @@ describe.skipIf(!live)('EIP-3009 deposit on Amoy (live)', () => {
       if (m && !process.env[m[1]]) process.env[m[1]] = m[2].trim();
     }
     const { sendUsdc, submitTransferWithAuthorization, treasuryAddress, usdcBalanceOf } = await import('@/server/treasury');
-    const { newAuthorization, typedDataFor } = await import('@/server/withdrawals/deposit');
+    const { newAuthorization, typedDataFor } = await import('@/server/eip3009');
     const client = createPublicClient({ chain: polygonAmoy, transport: amoyTransport(), pollingInterval: 1500 });
 
     const tmpKey = generatePrivateKey();

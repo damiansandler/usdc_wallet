@@ -1,7 +1,8 @@
 import type { Hex } from 'viem';
 import { submitWithdrawal } from '@/server/mx-withdrawals/flow';
 import { mxWithdrawalDeps } from '@/server/mx-withdrawals/deps';
-import { handleError, jsonBody, requireMxUser, toPublic } from '@/server/mx-withdrawals/http';
+import { handleError, requireMxUser, toPublic } from '@/server/mx-withdrawals/http';
+import { jsonBody } from '@/server/http';
 
 /** Receives the EIP-3009 signature; the treasury broadcasts the send and pays the gas. Body: { signature } */
 export async function POST(request: Request, ctx: RouteContext<'/api/mx-withdrawals/[id]/submit'>) {

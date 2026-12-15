@@ -1,6 +1,7 @@
 import { attachOrder } from '@/server/mx-withdrawals/flow';
 import { mxWithdrawalDeps } from '@/server/mx-withdrawals/deps';
-import { handleError, jsonBody, requireMxUser, toPublic } from '@/server/mx-withdrawals/http';
+import { handleError, requireMxUser, toPublic } from '@/server/mx-withdrawals/http';
+import { jsonBody } from '@/server/http';
 
 /**
  * The browser reports which order the user confirmed in Transak. Body: { orderId }. The server reads it

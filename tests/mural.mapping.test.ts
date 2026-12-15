@@ -2,8 +2,8 @@ import { readFileSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { ProviderRequestError, ProviderUnavailableError } from '@/server/offramp/errors';
-import { MuralApiError } from '@/server/offramp/mural/api';
-import { DEFAULT_RECIPIENT_ADDRESS, errorFromMural, payoutInputToMural } from '@/server/offramp/mural/mapping';
+import { MuralApiError } from '@/server/providers/mural/api';
+import { DEFAULT_RECIPIENT_ADDRESS, errorFromMural, payoutInputToMural } from '@/server/providers/mural/mapping';
 import { payoutInput } from './helpers';
 
 describe('payout request body sent to Mural', () => {
@@ -59,7 +59,7 @@ describe('payout request body sent to Mural', () => {
 describe('Mural names stay inside the adapter', () => {
   const MURAL_ONLY = ['amountV2', 'fiatAndRailCode', 'fiatPayoutStatus', 'statusV2', 'AWAITING_EXECUTION', 'exchangeRateToleranceMode', 'tokenAmount', 'refundInProgress', 'sourceAccountId'];
   const root = path.resolve(import.meta.dirname, '../src');
-  const adapterDir = path.join(root, 'server/offramp/mural');
+  const adapterDir = path.join(root, 'server/providers/mural');
 
   function files(dir: string): string[] {
     return readdirSync(dir).flatMap((f) => {
@@ -68,7 +68,7 @@ describe('Mural names stay inside the adapter', () => {
     });
   }
 
-  it('no Mural field or status names outside src/server/offramp/mural/', () => {
+  it('no Mural field or status names outside src/server/providers/mural/', () => {
     const offenders = files(root)
       .filter((f) => !f.startsWith(adapterDir))
       .flatMap((f) => {

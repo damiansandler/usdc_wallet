@@ -1,6 +1,7 @@
 import { cardDeps } from '@/server/cards/deps';
 import { getCardState, setNickname } from '@/server/cards/flow';
-import { bad, handleError, jsonBody, requireCardUser } from '@/server/cards/http';
+import { bad, handleError, requireCardUser } from '@/server/cards/http';
+import { jsonBody } from '@/server/http';
 
 /** Card state. Opening it also syncs the card balance to the wallet's USDC (testnet mirror). */
 export async function GET(request: Request) {

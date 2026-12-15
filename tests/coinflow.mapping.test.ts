@@ -5,7 +5,7 @@ import {
   parseWebhook,
   stageFromPaymentStatus,
   stageFromWebhook,
-} from '@/server/onramp/coinflow/mapping';
+} from '@/server/providers/coinflow/mapping';
 
 describe('coinflow mapping', () => {
   it('groups declines into 4 categories (criterion 6)', () => {

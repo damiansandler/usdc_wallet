@@ -1,6 +1,6 @@
-import { withdrawalDeps } from '@/server/withdrawals/deps';
-import { listUserWithdrawals, startWithdrawal } from '@/server/withdrawals/flow';
-import { handleError, requireWithdrawalUser, toPublic } from '@/server/withdrawals/http';
+import { withdrawalDeps } from '@/server/co-withdrawals/deps';
+import { listUserWithdrawals, startWithdrawal } from '@/server/co-withdrawals/flow';
+import { handleError, requireWithdrawalUser, toPublic } from '@/server/co-withdrawals/http';
 
 /** The user's withdrawals (active ones are updated against the chain and the provider). */
 export async function GET(request: Request) {

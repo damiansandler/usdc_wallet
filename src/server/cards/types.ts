@@ -1,6 +1,6 @@
 /**
  * Card provider contract (specs/004-virtual-card-immersve). The rest of the app only uses
- * these types: Immersve's names and formats live in `cards/immersve/`.
+ * these types: Immersve's names and formats live in `providers/immersve/`.
  * All amounts are `bigint`: USDC in 6-decimal units.
  */
 

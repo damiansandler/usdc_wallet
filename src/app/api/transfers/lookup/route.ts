@@ -1,6 +1,7 @@
 import { transferDeps } from '@/server/transfers/deps';
 import { lookupRecipient } from '@/server/transfers/flow';
-import { handleError, jsonBody, requireTransferUser } from '@/server/transfers/http';
+import { handleError, requireTransferUser } from '@/server/transfers/http';
+import { jsonBody } from '@/server/http';
 
 /** Looks up a registered user by email. Body: { email }. Does not return their wallet. */
 export async function POST(request: Request) {

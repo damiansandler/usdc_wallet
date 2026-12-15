@@ -9,10 +9,10 @@
  */
 import { beforeAll, describe, expect, it } from 'vitest';
 import { createOffRampProvider } from '@/server/offramp/factory';
-import { MemorySimStore } from '@/server/offramp/mural/simulated/store';
+import { MemorySimStore } from '@/server/providers/mural/simulated/store';
 import { OffRampError, PayoutNotFoundError } from '@/server/offramp/errors';
 import type { OffRampProvider } from '@/server/offramp/types';
-import { usdcToOnchainUnits } from '@/server/offramp/amounts';
+import { usdcToOnchainUnits } from '@/server/amounts';
 import { payoutInput, waitFor } from './helpers';
 
 const DECIMAL = /^\d+(\.\d+)?$/;

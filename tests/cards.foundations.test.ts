@@ -5,9 +5,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { openToken, sealToken } from '@/server/cards/crypto';
 import { config, ConfigError } from '@/server/config';
-import { centsToUnits, unitsToCents, expiryLabel, simulatorExpiry, kycFromPrerequisites } from '@/server/cards/immersve/mapping';
-import { immersveRequest, ImmersveHttpError, redactUrl } from '@/server/cards/immersve/http';
-import { immersveProvider } from '@/server/cards/immersve/provider';
+import { centsToUnits, unitsToCents, expiryLabel, simulatorExpiry, kycFromPrerequisites } from '@/server/providers/immersve/mapping';
+import { immersveRequest, ImmersveHttpError, redactUrl } from '@/server/providers/immersve/http';
+import { immersveProvider } from '@/server/providers/immersve/provider';
 
 const KEY = 'a'.repeat(64);
 

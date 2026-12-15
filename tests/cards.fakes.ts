@@ -7,7 +7,7 @@ import { keccak256, toHex, type Address, type Hash, type Hex } from 'viem';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import type { CardDeps } from '@/server/cards/session';
 import { CardProviderError, type CardProvider, type FullCardData, type KycStatus } from '@/server/cards/types';
-import type { TransferAuthorization } from '@/server/withdrawals/deposit';
+import type { TransferAuthorization } from '@/server/eip3009';
 
 export const TREASURY: Address = '0x64Aa32E78CaAa86B6154dB5895C6465c38CFeDD5';
 

@@ -1,7 +1,7 @@
 import { randomInt, randomUUID } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { query } from '@/server/db';
-import { usdcToOnchainUnits } from '@/server/offramp/amounts';
+import { usdcToOnchainUnits } from '@/server/amounts';
 
 // Spec 005, phase 1: the amount of a Colombia cash-out is stored as text in the JSON and the database converts it
 // to USDC units (6 decimals) without ever rounding, without accepting odd formats and without overflowing.

@@ -1,6 +1,7 @@
 import { cardDeps } from '@/server/cards/deps';
 import { completeLogin } from '@/server/cards/flow';
-import { bad, handleError, jsonBody, requireCardUser } from '@/server/cards/http';
+import { bad, handleError, requireCardUser } from '@/server/cards/http';
+import { jsonBody } from '@/server/http';
 
 /** Completes the login with the wallet signature. Body: { requestId, message, signature } */
 export async function POST(request: Request) {

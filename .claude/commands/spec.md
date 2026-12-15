@@ -34,5 +34,5 @@ If a product or architecture decision I make here is durable (it will outlive th
 feature: who pays, which provider, a limit, a security rule), propose an ADR for
 docs/adr/ using docs/adr/template.md and link it from the spec.
 
-Show me the spec and wait for my "aprobado" (approved). Only then add the line
+Show me the spec and wait for my approval. Only then add the line
 "Status: approved" at the top of the spec. Don't build anything in this command.

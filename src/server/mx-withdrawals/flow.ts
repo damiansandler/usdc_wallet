@@ -3,10 +3,10 @@ import { randomUUID } from 'node:crypto';
 import { getAddress, type Address, type Hash, type Hex } from 'viem';
 import { withAdvisoryLock, withTransaction } from '@/server/db';
 import { logEvent } from '@/server/logs';
-import { toScaled } from '@/server/offramp/amounts';
+import { toScaled } from '@/server/amounts';
 import type { SendResult } from '@/server/treasury';
 import { isCertainRejection } from '@/server/tx-rejection';
-import { isValidAuthorizationSignature, newAuthorization, typedDataFor, type TransferAuthorization } from '@/server/withdrawals/deposit';
+import { isValidAuthorizationSignature, newAuthorization, typedDataFor, type TransferAuthorization, DROP_MARGIN_MS, MIN_VALIDITY_MS } from '@/server/eip3009';
 import {
   activeOfUser,
   findByKey,
@@ -21,6 +21,7 @@ import {
   type MxWithdrawal,
 } from './store';
 import { MxProviderError, type MxDetails, type MxOrder, type MxProvider, type MxQuote } from './types';
+import { MX_STATES } from '@/lib/mx-states';
 
 /**
  * Withdraw → Mexico (specs/003-cash-out-mexico-transak). The user sells their USDC with Transak and receives
@@ -91,10 +92,6 @@ export type MxDeps = {
 const MIN_POL = 10n ** 16n;
 // USDC (6 decimals) → TRNSK (18 decimals): same amount, exactly.
 const TO_TEST_TOKEN = 10n ** 12n;
-// Same as USDC sends (ADR 0009): a deposit that does not show up is only written off
-// once its authorization expired (plus a margin) and the contract confirms the nonce was not used.
-const DROP_MARGIN_MS = 2 * 60 * 1000;
-const MIN_VALIDITY_MS = 60 * 1000;
 // A TRNSK transaction that does not show up after this is flagged to the admin (never resent automatically:
 // it could still be in the mempool and get mined later, and Transak would receive double).
 const BRIDGE_STUCK_MS = 10 * 60 * 1000;
@@ -108,15 +105,6 @@ const ON_HOLD = 'Transak is reviewing the payout to your card. This can take a w
 const FAILED_AFTER_DEPOSIT = "Transak couldn't complete the order. Your USDC was delivered to Transak; if it doesn't come back to your wallet, contact support with the order number.";
 const CLOSED_BEFORE_BRIDGE = 'Transak closed the order before your USDC reached it. Your USDC is safe; contact support to get it back.';
 const CLOSED_AFTER_DEPOSIT = 'Transak closed the order after receiving your USDC. Contact support with the order number.';
-
-// --------------------------------------------------------------------------- datos personales
-
-export const MX_STATES = [
-  'Aguascalientes', 'Baja California', 'Baja California Sur', 'Campeche', 'Chiapas', 'Chihuahua', 'Ciudad de México',
-  'Coahuila', 'Colima', 'Durango', 'Estado de México', 'Guanajuato', 'Guerrero', 'Hidalgo', 'Jalisco', 'Michoacán',
-  'Morelos', 'Nayarit', 'Nuevo León', 'Oaxaca', 'Puebla', 'Querétaro', 'Quintana Roo', 'San Luis Potosí', 'Sinaloa',
-  'Sonora', 'Tabasco', 'Tamaulipas', 'Tlaxcala', 'Veracruz', 'Yucatán', 'Zacatecas',
-];
 
 /** Validates the data for Transak. Errors name fields and never repeat the values. */
 export function validateDetails(raw: unknown, now: number): MxDetails {

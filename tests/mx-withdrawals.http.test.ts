@@ -5,7 +5,7 @@ import { keccak256, toHex, type Address, type Hash, type Hex } from 'viem';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import type { MxDeps } from '@/server/mx-withdrawals/flow';
 import type { MxOrder, WidgetRequest } from '@/server/mx-withdrawals/types';
-import { typedDataFor, type TransferAuthorization } from '@/server/withdrawals/deposit';
+import { typedDataFor, type TransferAuthorization } from '@/server/eip3009';
 
 const keys = vi.hoisted(() => ({ user: '' as `0x${string}` }));
 const session = vi.hoisted(() => ({

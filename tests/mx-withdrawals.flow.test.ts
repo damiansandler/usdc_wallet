@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { keccak256, toHex, type Address, type Hash, type Hex } from 'viem';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { query } from '@/server/db';
-import { typedDataFor, type TransferAuthorization } from '@/server/withdrawals/deposit';
+import { typedDataFor, type TransferAuthorization } from '@/server/eip3009';
 import {
   advanceMxWithdrawal,
   attachOrder,

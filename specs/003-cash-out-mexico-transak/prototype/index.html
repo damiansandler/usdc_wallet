@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>Prototype · Withdraw to Mexico (Transak)</title>
-<!-- Prototipo descartable: datos falsos, sin backend. Tailwind por CDN solo para esta maqueta. -->
+<!-- Throwaway prototype: fake data, no backend. Tailwind from a CDN only for this mock-up. -->
 <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet" />
@@ -32,7 +32,7 @@ const USDC_LOGO = (c = 'w-10 h-10') => `<span class="${c} rounded-full bg-usdc f
 const SPINNER = (c = 'w-4 h-4') => `<span class="${c} inline-block rounded-full border-2 border-current border-t-transparent spin"></span>`;
 const ME = { email: 'juan.perez@example.com' };
 
-// Datos de cotización inventados a partir de las cotizaciones de staging (nov 2026): 1 USDC ≈ 18.54 MXN.
+// Made-up quote data, based on staging quotes (Nov 2026): 1 USDC ≈ 18.54 MXN.
 const RATE = 18.54, MIN = 10, DAY_MAX = 200;
 const quote = (usdc) => {
   const gross = usdc * RATE;
@@ -41,14 +41,14 @@ const quote = (usdc) => {
 };
 const mxn = (v) => v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-// Escenarios del panel
+// Panel scenarios
 const S = {
   balance: '100.00', usedToday: 0, firstTime: true, quoteError: false, pendingWithdrawal: false,
   insufficientAtSign: false, result: 'completed', savedDetails: false,
 };
 let st = { screen: 'home', amount: '', quoteState: 'idle', tk: 'email', busy: false, step: 0, showErrors: false, editing: false };
 
-// Datos personales que pide la app y se pasan a Transak (userData) para que no los vuelva a pedir.
+// Personal details the app asks for and passes to Transak (userData) so it doesn't ask again.
 const MX_STATES = ['Aguascalientes', 'Baja California', 'Baja California Sur', 'Campeche', 'Chiapas', 'Chihuahua', 'Ciudad de México', 'Coahuila', 'Colima', 'Durango', 'Estado de México', 'Guanajuato', 'Guerrero', 'Hidalgo', 'Jalisco', 'Michoacán', 'Morelos', 'Nayarit', 'Nuevo León', 'Oaxaca', 'Puebla', 'Querétaro', 'Quintana Roo', 'San Luis Potosí', 'Sinaloa', 'Sonora', 'Tabasco', 'Tamaulipas', 'Tlaxcala', 'Veracruz', 'Yucatán', 'Zacatecas'];
 const EMPTY = { firstName: '', lastName: '', phone: '', dob: '', street: '', neighborhood: '', city: '', state: '', postCode: '' };
 const SAMPLE = { firstName: 'Juan', lastName: 'Pérez López', phone: '33 1234 5678', dob: '1990-05-17', street: 'Av. Chapultepec 123, Int. 4', neighborhood: 'Americana', city: 'Guadalajara', state: 'Jalisco', postCode: '44160' };
@@ -208,7 +208,7 @@ const screens = {
   transak() {
     const a = amountNum();
     const q = quote(a);
-    // Pantalla de Transak: es SU interfaz (iframe); acá solo una maqueta aproximada.
+    // Transak's screen: it's THEIR interface (iframe); this is only an approximate mock-up.
     const steps = {
       email: `<p class="font-semibold">Log in to Transak</p>
         <p class="text-sm text-slate-500 mt-1">We sent a code to <b>${ME.email}</b></p>
@@ -316,7 +316,7 @@ const screens = {
   progress() {
     const r = S.result;
     const steps = ['Sending your USDC', 'Transak is processing', 'Pesos sent to your card'];
-    const done = st.step; // cantidad de pasos terminados
+    const done = st.step; // number of finished steps
     let note = '';
     if (r === 'slow' && done < 3) note = banner('amber', 'This is taking longer than usual. Your withdrawal is still on its way — no need to do anything.');
     if (r === 'hold' && done >= 2) note = banner('amber', 'Transak is reviewing the payout to your card. This can take a while; we will update this screen.');
@@ -438,7 +438,7 @@ function scheduleQuote() {
   if (st.quoteState !== 'loading') return;
   qTimer = setTimeout(() => { st.quoteState = S.quoteError ? 'error' : 'ok'; render(); }, 600);
 }
-// Primera vez: la app pide los datos; con datos guardados va directo a Transak.
+// First time: the app asks for the details; with saved details it goes straight to Transak.
 function openTransak() {
   if (!S.savedDetails) return go('details', { showErrors: false });
   go('transak', { tk: S.firstTime ? 'email' : 'confirm' });
@@ -467,7 +467,7 @@ function advance() {
   st.step += 1; render();
 }
 
-// ---------------------------------------------------------------- panel del prototipo
+// ---------------------------------------------------------------- prototype panel
 const JUMPS = [
   ['home', '1 · Home (Withdraw button)'], ['country', '2 · Withdraw: choose country'], ['amount', '3 · Amount + quote'],
   ['details', '4a · Your details (first time)'], ['transak', '4b · Transak screen'], ['sign', '5 · Sign'], ['progress', '6 · Progress'], ['done', '7 · Done + receipt'],

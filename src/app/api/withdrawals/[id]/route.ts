@@ -1,6 +1,6 @@
-import { withdrawalDeps } from '@/server/withdrawals/deps';
-import { getUserWithdrawal } from '@/server/withdrawals/flow';
-import { handleError, requireWithdrawalUser, toPublic } from '@/server/withdrawals/http';
+import { withdrawalDeps } from '@/server/co-withdrawals/deps';
+import { getUserWithdrawal } from '@/server/co-withdrawals/flow';
+import { handleError, requireWithdrawalUser, toPublic } from '@/server/co-withdrawals/http';
 
 /** Withdrawal status (advanced against the chain and the provider on every request). */
 export async function GET(request: Request, ctx: RouteContext<'/api/withdrawals/[id]'>) {

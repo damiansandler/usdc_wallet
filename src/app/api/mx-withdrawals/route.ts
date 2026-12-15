@@ -1,6 +1,7 @@
 import { startWithdrawal } from '@/server/mx-withdrawals/flow';
 import { mxWithdrawalDeps } from '@/server/mx-withdrawals/deps';
-import { handleError, jsonBody, requireMxUser, toPublic, userIp } from '@/server/mx-withdrawals/http';
+import { handleError, requireMxUser, toPublic, userIp } from '@/server/mx-withdrawals/http';
+import { jsonBody } from '@/server/http';
 
 /**
  * Starts a Mexico withdrawal and returns the one-time link to the Transak widget.

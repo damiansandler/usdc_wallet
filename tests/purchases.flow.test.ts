@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import type { Address, Hash } from 'viem';
-import type { CheckoutLinkInput, CoinflowApi, CoinflowTotals } from '@/server/onramp/coinflow/api';
-import type { CoinflowPayment } from '@/server/onramp/coinflow/mapping';
+import type { CheckoutLinkInput, CoinflowApi, CoinflowTotals } from '@/server/providers/coinflow/api';
+import type { CoinflowPayment } from '@/server/providers/coinflow/mapping';
 import {
   advancePurchase,
   applyWebhook,
@@ -152,7 +152,7 @@ describe('Add funds: montos y tope (criterio 2)', () => {
   it('if Coinflow does not create the link, the purchase uses no allowance', async () => {
     const { deps, user, coinflow } = setup();
     coinflow.createCheckoutLink = async () => {
-      const { CoinflowHttpError } = await import('@/server/onramp/coinflow/http');
+      const { CoinflowHttpError } = await import('@/server/providers/coinflow/http');
       throw new CoinflowHttpError(502, null);
     };
     await expect(startPurchase(user, '100', deps)).rejects.toMatchObject({ httpStatus: 502 });

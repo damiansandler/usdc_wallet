@@ -1,11 +1,5 @@
 import { PDFDocument, rgb, StandardFonts, type PDFFont, type PDFPage } from 'pdf-lib';
-
-/**
- * Shared drawing for PDF receipts (withdrawals and purchases). It only uses standard fonts (Helvetica,
- * WinAnsi), so text is stripped of characters that encoding does not support.
- */
-
-const EXPLORER = 'https://amoy.polygonscan.com/tx/';
+import { txUrl } from '@/lib/explorer';
 
 const C = {
   ink: rgb(0.06, 0.09, 0.16), // slate-900
@@ -108,7 +102,7 @@ export async function renderReceiptPdf(s: ReceiptSpec): Promise<Uint8Array> {
     y -= 18;
     text(s.txHash, M, y, 8.5, mono, C.ink);
     y -= 14;
-    text(`${EXPLORER}${s.txHash}`, M, y, 7.5, font, C.usdc);
+    text(txUrl(s.txHash), M, y, 7.5, font, C.usdc);
   }
 
   // ---- Footer

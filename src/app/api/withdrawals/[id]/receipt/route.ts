@@ -1,8 +1,8 @@
 import { isSharedAccount } from '@/server/shared-account';
-import { withdrawalDeps } from '@/server/withdrawals/deps';
-import { getUserWithdrawal, WithdrawalError } from '@/server/withdrawals/flow';
-import { handleError, requireWithdrawalUser } from '@/server/withdrawals/http';
-import { buildReceiptPdf } from '@/server/withdrawals/receipt';
+import { withdrawalDeps } from '@/server/co-withdrawals/deps';
+import { getUserWithdrawal, WithdrawalError } from '@/server/co-withdrawals/flow';
+import { handleError, requireWithdrawalUser } from '@/server/co-withdrawals/http';
+import { buildReceiptPdf } from '@/server/co-withdrawals/receipt';
 
 /** PDF receipt for a completed withdrawal (owner only). */
 export async function GET(request: Request, ctx: RouteContext<'/api/withdrawals/[id]/receipt'>) {

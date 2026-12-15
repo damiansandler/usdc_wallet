@@ -10,8 +10,7 @@ import { waitForTx } from '@/lib/usdc';
 import { SheetFrame } from '../sheet';
 import { Button } from '../ui/button';
 import { CheckIcon, CopyIcon, DropIcon, ExternalIcon, ShareIcon, ShieldIcon, Spinner } from '../ui/icons';
-
-const EXPLORER = 'https://amoy.polygonscan.com';
+import { txUrl, addressUrl } from '@/lib/explorer';
 
 /**
  * Receive (and the menu's "Manage wallet"): address QR, Copy / Share, the Polygon network note
@@ -102,7 +101,7 @@ export function ReceiveSheet({
         <details className="mt-3 w-full max-w-sm text-center">
           <summary className="inline-flex min-h-11 cursor-pointer list-none items-center px-2 text-sm font-semibold text-muted hover:text-ink">Technical details</summary>
           <a
-            href={`${EXPLORER}/address/${address}`}
+            href={addressUrl(address)}
             target="_blank"
             rel="noopener noreferrer"
             className="inline-flex min-h-11 items-center gap-1.5 px-2 text-sm font-semibold text-hero hover:underline"
@@ -251,7 +250,7 @@ export function FaucetRow({
       </div>
       {txHash && (
         <a
-          href={`${EXPLORER}/tx/${txHash}`}
+          href={txUrl(txHash)}
           target="_blank"
           rel="noopener noreferrer"
           className="mt-3 flex min-h-11 items-center justify-between border-t border-line pt-3 text-meta font-medium text-muted hover:text-ink"

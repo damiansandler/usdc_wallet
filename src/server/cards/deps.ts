@@ -2,7 +2,7 @@ import 'server-only';
 import { parseEther } from 'viem';
 import { config } from '@/server/config';
 import { authorizationUsed, sendUsdc, submitTransferWithAuthorization, treasuryAddress, treasuryBalances, txStatus, usdcBalanceOf } from '@/server/treasury';
-import { immersveProvider } from './immersve/provider';
+import { immersveProvider } from '@/server/providers/immersve/provider';
 import type { CardDeps } from './session';
 
 // Minimum treasury gas to accept a test payment or a refund (each one is a transaction).

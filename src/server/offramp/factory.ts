@@ -1,6 +1,6 @@
-import { readSimConfig } from './mural/simulated/config';
-import { SimulatedMuralProvider } from './mural/simulated/provider';
-import type { SimStore } from './mural/simulated/store';
+import { readSimConfig } from '@/server/providers/mural/simulated/config';
+import { SimulatedMuralProvider } from '@/server/providers/mural/simulated/provider';
+import type { SimStore } from '@/server/providers/mural/simulated/store';
 import type { OffRampProvider } from './types';
 
 export type OffRampProviderName = 'simulated' | 'mural';
@@ -21,7 +21,7 @@ export async function createOffRampProvider(opts: CreateProviderOptions = {}): P
   const name = (env.OFFRAMP_PROVIDER || 'simulated') as OffRampProviderName;
 
   if (name === 'simulated') {
-    const store = opts.simStore ?? new (await import('./mural/simulated/postgres-store')).PostgresSimStore();
+    const store = opts.simStore ?? new (await import('@/server/providers/mural/simulated/postgres-store')).PostgresSimStore();
     return new SimulatedMuralProvider(store, readSimConfig(env), { now: opts.now });
   }
   if (name === 'mural') {

@@ -2,7 +2,7 @@ import type { Address } from 'viem';
 
 /**
  * Mexico withdrawal provider, in the app's terms. Transak's names, states and formats
- * live only in `src/server/offramp/transak/` (spec 003, technical notes).
+ * live only in `src/server/providers/transak/` (spec 003, technical notes).
  */
 
 /** Personal data passed to Transak so it does not ask for it again. Never stored or logged. */

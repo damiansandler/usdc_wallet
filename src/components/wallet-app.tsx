@@ -8,9 +8,9 @@ import { getUsdcBalance } from '@/lib/usdc';
 import { useApi, type FaucetStatus } from '@/lib/api';
 import { APP_NAME } from '@/lib/brand';
 import { DEMO_UNAVAILABLE, demoCredentials, demoStatus, isDemoAccount, runDemoLogin, shouldStartDemo, stripDemoParam, wantsDemo, type DemoResult, type DemoStatus } from '@/lib/demo';
-import { AddFundsSheet } from './add-funds';
-import { SendSheet } from './send';
-import { WithdrawMxSheet } from './withdraw-mx';
+import { AddMoneySheet } from './flows/add-money';
+import { SendSheet } from './flows/send';
+import { WithdrawMexicoSheet } from './flows/withdraw-mexico';
 import { SignInScreen } from './sign-in';
 import { CardSection } from './card/card-section';
 import { CardWidget } from './card/card-widget';
@@ -375,7 +375,7 @@ function AppShell({ view, address, email, onLogout }: { view: AppView; address: 
         />
       )}
       {sheet === 'add' && (
-        <AddFundsSheet
+        <AddMoneySheet
           onClose={() => {
             setSheet(null);
             afterMovement();
@@ -383,7 +383,7 @@ function AppShell({ view, address, email, onLogout }: { view: AppView; address: 
         />
       )}
       {sheet === 'withdraw' && (
-        <WithdrawMxSheet
+        <WithdrawMexicoSheet
           balance={balance}
           demo={isDemoAccount(email, process.env.NEXT_PUBLIC_DEMO_EMAIL)}
           onCashColombia={() => setSheet('send')}

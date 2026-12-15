@@ -26,6 +26,8 @@ Verify that no commit about to be pushed contains the values of `PRIVY_APP_SECRE
 Compare without ever printing the values (for example, counting matches with
 `git grep -c -F -f <temporary file>` over `git rev-list origin/main..HEAD` and deleting
 the temporary file). If there is any match, stop and tell me without showing the value.
+If the permission rules don't let you read `.env.local`, don't work around them: look for text shaped
+like a key in those commits instead (file and commit only, never the value) and tell me in the summary.
 
 ## 4. Publish
 - If the branch isn't `main`: `git switch main`, `git merge --no-ff <branch>` with a message

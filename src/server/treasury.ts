@@ -25,7 +25,7 @@ import {
   TRANSFER_WITH_AUTHORIZATION_ABI,
   transferWithAuthorizationArgs,
   type TransferAuthorization,
-} from './withdrawals/deposit';
+} from './eip3009';
 
 const publicClient = createPublicClient({ chain: polygonAmoy, transport: amoyTransport() });
 

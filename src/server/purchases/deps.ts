@@ -1,5 +1,5 @@
 import 'server-only';
-import { HttpCoinflowApi } from '@/server/onramp/coinflow/api';
+import { HttpCoinflowApi } from '@/server/providers/coinflow/api';
 import { sendUsdc, treasuryAddress, txStatus, usdcTransferTo } from '@/server/treasury';
 import type { PurchaseDeps } from './flow';
 

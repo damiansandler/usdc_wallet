@@ -1,11 +1,11 @@
 /**
  * Transak adapter (spec 003, technical notes): statuses, orders, quote and widget parameters.
- * Transak's names do not leave src/server/offramp/transak/.
+ * Transak's names do not leave src/server/providers/transak/.
  */
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { orderFromTransak, quoteFromTransak, statusFromTransak, summarizeForLog, widgetParams } from '@/server/offramp/transak/mapping';
+import { orderFromTransak, quoteFromTransak, statusFromTransak, summarizeForLog, widgetParams } from '@/server/providers/transak/mapping';
 
 const ORDER = {
   id: 'a1b2c3',
@@ -163,7 +163,7 @@ describe('logging', () => {
 describe('Transak names stay in the adapter', () => {
   const TRANSAK_ONLY = ['AWAITING_PAYMENT_FROM_USER', 'PENDING_DELIVERY_FROM_TRANSAK', 'isBuyOrSell', 'walletRedirection', 'productsAvailed', 'partnerOrderId', 'cryptoCurrencyCode', 'totalFeeInFiat'];
   const root = path.resolve(import.meta.dirname, '../src');
-  const adapterDir = path.join(root, 'server/offramp/transak');
+  const adapterDir = path.join(root, 'server/providers/transak');
   function files(dir: string): string[] {
     return readdirSync(dir).flatMap((f) => {
       const p = path.join(dir, f);
@@ -171,7 +171,7 @@ describe('Transak names stay in the adapter', () => {
     });
   }
 
-  it('no Transak field or status names outside src/server/offramp/transak/', () => {
+  it('no Transak field or status names outside src/server/providers/transak/', () => {
     const offenders = files(root)
       .filter((f) => !f.startsWith(adapterDir))
       .flatMap((f) => TRANSAK_ONLY.filter((n) => readFileSync(f, 'utf8').includes(n)).map((n) => `${path.relative(root, f)}: ${n}`));

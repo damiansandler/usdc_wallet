@@ -98,7 +98,7 @@ export type Drip = {
 type DripRow = Omit<Drip, 'id' | 'created_at'> & { id: string; created_at: Date };
 const toDrip = (r: DripRow): Drip => ({ ...r, id: Number(r.id), amount: String(r.amount), created_at: r.created_at.getTime() });
 
-const DAY_MS = 24 * 60 * 60 * 1000;
+export const DAY_MS = 24 * 60 * 60 * 1000;
 
 async function usage(db: Pick<PoolClient, 'query'>, userId: string, now: number) {
   const rows = (

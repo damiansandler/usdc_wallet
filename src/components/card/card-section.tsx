@@ -16,6 +16,7 @@ import { CardArt, CardDetailsList } from './card-art';
 import { GetCardFlow } from './get-card';
 import { PinFlow } from './pin-flow';
 import { expiryLabel, formatMoney, type CardPayment, type CardState, type SecureDetails } from './types';
+import { ErrorBox } from '@/components/ui/error-box';
 
 const REVEAL_SECONDS = 60;
 
@@ -619,14 +620,5 @@ function TestPurchase({ card, available, onDone, onClose }: { card: NonNullable<
       )}
       {result && !result.ok && <ErrorBox text={result.text} />}
     </SheetFrame>
-  );
-}
-
-function ErrorBox({ text }: { text: string }) {
-  return (
-    <p role="alert" className="mt-4 flex gap-2 rounded-2xl bg-danger-tint px-3.5 py-3 text-sm font-medium text-danger">
-      <AlertIcon className="mt-0.5 w-4 h-4 shrink-0" strokeWidth={2.2} />
-      {text}
-    </p>
   );
 }

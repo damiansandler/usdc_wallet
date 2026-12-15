@@ -1,7 +1,7 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { query } from '@/server/db';
-import { insertWithdrawal, updateWithdrawal, type Withdrawal } from '@/server/withdrawals/store';
+import { insertWithdrawal, updateWithdrawal, type Withdrawal } from '@/server/co-withdrawals/store';
 
 // Spec 005, phase 1: the database itself rejects anything that could duplicate or corrupt an operation.
 // Each test uses its own ids and hashes: offramp_test is emptied only once per run.

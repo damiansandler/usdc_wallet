@@ -1,5 +1,5 @@
 import { getOffRampProvider } from '@/server/offramp';
-import { handleError, requireWithdrawalUser } from '@/server/withdrawals/http';
+import { handleError, requireWithdrawalUser } from '@/server/co-withdrawals/http';
 
 /** Validates a Bre-B key and returns the holder. Body: { keyValue } */
 export async function POST(request: Request) {
