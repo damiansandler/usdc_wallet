@@ -26,7 +26,7 @@ export function cashNoticeKind(notice: string | null): 'refund' | 'delayed' | 'w
   if (/^Refund in progress/i.test(notice)) return 'refund';
   // Under review, or the provider has no balance to pay (it can last): delay pattern.
   if (/^On hold/i.test(notice) || /balance to cover/i.test(notice)) return 'delayed';
-  return 'waiting'; // esperas normales ("Waiting for the provider…")
+  return 'waiting'; // normal waits ("Waiting for the provider…")
 }
 
 /** The simulator marks its texts with "(simulated)": it's a test notice, it isn't shown (spec 006, rule 2). */

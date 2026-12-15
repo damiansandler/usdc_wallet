@@ -345,7 +345,7 @@ export function AddMoneySheet({ onClose }: { onClose: () => void }) {
     );
   }
 
-  // ------------------------------------------------------------------ pago (Coinflow)
+  // ------------------------------------------------------------------ payment (Coinflow)
   if (step === 'pay' && checkoutUrl) {
     return (
       <SheetFrame

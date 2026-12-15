@@ -18,6 +18,7 @@ import { useReceiptDownload } from '../ui/use-receipt';
 import { txUrl } from '@/lib/explorer';
 import { usd } from '@/lib/ui/format';
 import { ErrorBox } from '@/components/ui/error-box';
+import { useAttempts } from '@/lib/use-attempts';
 
 type WithdrawalStatus =
   | 'quoted'
@@ -97,19 +98,16 @@ export function SendColombiaSheet({
   const [live, setLive] = useState<{ amount: string; cop: string | null; error: string | null } | null>(null);
   const receipt = useReceiptDownload();
 
-  // One key per attempt: confirming again after a lost response finds the same cash-out instead of sending
-  // another one. Changing the amount or the recipient is a new attempt.
-  const attempt = useRef<string | null>(null);
+  const attempts = useAttempts();
+  const attemptId = `colombia ${form.keyValue.trim().toLowerCase()} ${Number(form.amountUsdc)}`; // "10" and "10.00" are the same send
   // Only the last key check counts: a late answer for the previous key must not validate the new one.
   const keyCheck = useRef(0);
 
   const setAmount = (v: string) => {
-    attempt.current = null;
     setForm((f) => ({ ...f, amountUsdc: v }));
     setError(null);
   };
   const setKey = (v: string) => {
-    attempt.current = null;
     keyCheck.current++;
     setForm((f) => ({ ...f, keyValue: v }));
     setHolder({ status: 'idle' });
@@ -194,22 +192,24 @@ export function SendColombiaSheet({
     }
   }
 
+  function showProgress(w: Withdrawal) {
+    attempts.release(attemptId);
+    setWithdrawal(w);
+    setStep('progress');
+  }
+
   async function confirm() {
     setError(null);
-    attempt.current ??= crypto.randomUUID();
-    let signedId: string | null = null;
+    const { key: idempotencyKey, signedId: signedBefore } = attempts.start(attemptId);
+    let signedId = signedBefore;
     try {
       setBusy('Preparing your transfer');
       const created = await api<{ withdrawal: Withdrawal; typedData: TypedData }>('/api/withdrawals', {
         method: 'POST',
-        body: JSON.stringify({ amountUsdc: form.amountUsdc, keyValue: form.keyValue, idempotencyKey: attempt.current }),
+        body: JSON.stringify({ amountUsdc: form.amountUsdc, keyValue: form.keyValue, idempotencyKey }),
       });
-      setWithdrawal(created.withdrawal);
-      if (created.withdrawal.status !== 'payout_created') {
-        // This attempt had already been sent: show how it's going, never sign again.
-        setStep('progress');
-        return;
-      }
+      // This attempt had already been sent: show how it's going, never sign again.
+      if (created.withdrawal.status !== 'payout_created') return showProgress(created.withdrawal);
 
       // While Privy shows its confirmation window, the screen is not covered.
       setBusy(WAITING_CONFIRMATION);
@@ -217,28 +217,24 @@ export function SendColombiaSheet({
         uiOptions: cashPrompt(created.withdrawal.amountUsdc, created.withdrawal.holderName ?? holder.name ?? form.keyValue),
       });
       signedId = created.withdrawal.id;
+      attempts.signed(attemptId, signedId);
 
       setBusy('Sending your USDC');
       const deposited = await api<{ withdrawal: Withdrawal }>(`/api/withdrawals/${created.withdrawal.id}/deposit`, {
         method: 'POST',
         body: JSON.stringify({ signature }),
       });
-      setWithdrawal(deposited.withdrawal);
-      setStep('progress');
+      showProgress(deposited.withdrawal);
     } catch (e) {
       if (signedId) {
         // The request may have arrived even if its answer didn't: the server knows.
         const now = await api<{ withdrawal: Withdrawal }>(`/api/withdrawals/${signedId}`).catch(() => null);
-        if (now && now.withdrawal.status !== 'payout_created') {
-          setWithdrawal(now.withdrawal);
-          setStep('progress');
-          return;
-        }
+        if (now && now.withdrawal.status !== 'payout_created') return showProgress(now.withdrawal);
         setError(messageAfterSigning(e));
         return;
       }
       // The provider refused it and nothing moved: confirming again is a new attempt.
-      if (e instanceof ApiError && e.body.code === 'provider_rejected') attempt.current = null;
+      if (e instanceof ApiError && e.body.code === 'provider_rejected') attempts.release(attemptId);
       setError(message(e));
     } finally {
       setBusy(null);
@@ -261,7 +257,6 @@ export function SendColombiaSheet({
   }, [api, step, withdrawal]);
 
   function tryAgain() {
-    attempt.current = null;
     setWithdrawal(null);
     setQuote(null);
     setError(null);
@@ -386,7 +381,7 @@ export function SendColombiaSheet({
         <WaitingScreen
           title={`Sending $${usd(w.amountUsdc)}`}
           // A normal provider wait ("Waiting for the provider…") is told here, with no delay pattern.
-          subtitle={w.notice ? `${cleanProviderText(w.notice)}.` : `${cop} COP on its way to ${recipient}.`}
+          subtitle={w.notice ? `${cleanProviderText(w.notice)}.` : `≈ ${cop} COP on its way to ${recipient}.`}
           steps={steps}
           onClose={onClose}
         />

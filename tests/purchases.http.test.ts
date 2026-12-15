@@ -58,7 +58,7 @@ beforeEach(() => {
 });
 
 describe('purchases API', () => {
-  it('la cuenta admin recibe 403 (criterio 11)', async () => {
+  it('the admin account gets 403 (criterion 11)', async () => {
     session.user.isAdmin = true;
     expect((await createPurchase(json({ amountUsdc: '10' }))).status).toBe(403);
     expect((await quote(json({ amountUsdc: '10' }))).status).toBe(403);
@@ -91,13 +91,13 @@ describe('purchases API', () => {
 });
 
 describe('Coinflow webhook (criterion 13)', () => {
-  it('sin clave configurada responde 503', async () => {
+  it('without a configured key it answers 503', async () => {
     delete process.env.COINFLOW_WEBHOOK_KEY;
     expect((await webhook(json({ eventType: 'Settled', data: { id: 'x' } }, { authorization: 'k' }))).status).toBe(503);
     expect(afterQueue).toHaveLength(0);
   });
 
-  it('con clave incorrecta responde 401 y no procesa', async () => {
+  it('with the wrong key it answers 401 and processes nothing', async () => {
     process.env.COINFLOW_WEBHOOK_KEY = 'test-webhook-key';
     expect((await webhook(json({ eventType: 'Settled', data: { id: 'x' } }, { authorization: 'wrong-webhook-k' }))).status).toBe(401);
     expect((await webhook(json({ eventType: 'Settled', data: { id: 'x' } }))).status).toBe(401);

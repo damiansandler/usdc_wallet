@@ -82,7 +82,7 @@ export async function startWithdrawal(
   return withAdvisoryLock(`withdrawal-start:${user.id}:${clientKey}`, async () => {
     const previous = await findByClientKey(user.id, clientKey);
     if (!previous) return authorizeDeposit(await quoteWithdrawal(user, { amountUsdc, keyValue, clientKey }, deps), deps);
-    if (previous.amountUsdc !== amountUsdc || previous.keyValue !== keyValue) {
+    if (previous.amountUsdc !== amountUsdc || previous.keyValue.toLowerCase() !== keyValue.toLowerCase()) {
       throw new WithdrawalError('idempotency_conflict', 'This transfer was already started with different details', 409);
     }
     const w = await advanceWithdrawal(previous.id, deps);

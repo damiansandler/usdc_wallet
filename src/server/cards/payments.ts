@@ -41,7 +41,7 @@ const STUCK_REFUND_MS = 30 * 60 * 1000;
 const lockKey = (userId: string) => `card:${userId}`;
 const fmt = (units: bigint) => formatUnits(units, USDC_DECIMALS);
 
-// --------------------------------------------------------------------------- espejo
+// --------------------------------------------------------------------------- mirror
 
 /**
  * Updates in-progress payments and leaves the card balance equal to the wallet's. Never throws:
@@ -160,7 +160,7 @@ export async function startPayment(user: CardUser, input: { merchant: string; am
   return { payment, typedData: typedDataFor(payment.authorization) };
 }
 
-// --------------------------------------------------------------------------- firma y cobro
+// --------------------------------------------------------------------------- signature and charge
 
 /**
  * Receives the signature, asks Immersve to approve the payment and, only if it approves, the treasury broadcasts
@@ -248,7 +248,7 @@ async function broadcastLocked(p: CardPayment, deps: CardDeps): Promise<CardPaym
   return advanceLocked(after, deps);
 }
 
-// --------------------------------------------------------------------------- devoluciones
+// --------------------------------------------------------------------------- refunds
 
 /** Refunds a collected payment: Immersve credits the card and the treasury returns the USDC (once only). */
 export async function refundPayment(user: CardUser, id: string, deps: CardDeps): Promise<CardPayment> {

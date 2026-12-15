@@ -91,7 +91,7 @@ const settled = (pay: CoinflowPayment, cents: number) => ({
   data: { id: pay.paymentId, signature: pay.signature, subtotal: { cents }, webhookInfo: { purchaseId: pay.purchaseId } },
 });
 
-describe('Add funds: montos y tope (criterio 2)', () => {
+describe('Add funds: amounts and cap (criterion 2)', () => {
   it('validates the amount', () => {
     expect(() => parseAmount('4.99')).toThrow(PurchaseError);
     expect(() => parseAmount('5.001')).toThrow(/2 decimals/);
@@ -160,7 +160,7 @@ describe('Add funds: montos y tope (criterio 2)', () => {
   });
 });
 
-describe('Add funds: flujo completo', () => {
+describe('Add funds: full flow', () => {
   it('payment approved → treasury receives → forward to the Privy wallet → deposited (criteria 5 and 12)', async () => {
     const { deps, user, coinflow, chain } = setup();
     const { purchase, checkoutUrl } = await startPurchase(user, '10', deps);
@@ -220,7 +220,7 @@ describe('Add funds: flujo completo', () => {
   });
 });
 
-describe('Add funds: webhooks (criterio 13)', () => {
+describe('Add funds: webhooks (criterion 13)', () => {
   it('validates the key in constant time', () => {
     expect(webhookAuthorized('secret-key', 'secret-key')).toBe(true);
     expect(webhookAuthorized('secret-kez', 'secret-key')).toBe(false);
@@ -356,14 +356,14 @@ describe('Add funds: replaced forward attempt', () => {
     chain.sendUsdc = realSend;
     clock.advance(4 * 60 * 1000);
     await advancePurchase(purchase.id, deps); // releases attempt 1
-    await advancePurchase(purchase.id, deps); // intento 2: transmite
+    await advancePurchase(purchase.id, deps); // attempt 2: it broadcasts
     expect(chain.sends).toHaveLength(1);
     // Attempt 1 "revives" and tries to save its hash: it cannot.
     expect(await saveForwardHash(purchase.id, 1, `0x${'12'.repeat(32)}`, Date.now())).toBe(false);
   });
 });
 
-describe('Add funds: demoras y webhooks perdidos (criterios 16 y 17)', () => {
+describe('Add funds: delays and lost webhooks (criteria 16 and 17)', () => {
   it('a paid purchase nobody reported is still found after more than an hour', async () => {
     const { deps, user, coinflow, chain, clock } = setup();
     const { purchase } = await startPurchase(user, '10', deps);

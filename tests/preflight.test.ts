@@ -158,7 +158,7 @@ describe('preflight.sql (spec 005, phase 0)', () => {
       await c.query(cardPayment(uuid(21), 'collected', 'NULL'));
       await c.query(mx(uuid(31), 'sending', 'NULL'));
       await c.query(mx(uuid(32), 'completed', H(6), '-1'));
-      await c.query(wd(uuid(18), 'completed', okData({ amountUsdc: '9223372036855' }))); // desborde
+      await c.query(wd(uuid(18), 'completed', okData({ amountUsdc: '9223372036855' }))); // overflow
       await c.query(wd(uuid(19), 'completed', { status: 'completed', idempotencyKey: 'k' })); // no amount
       await c.query(wd(uuid(22), 'completed', okData({ amountUsdc: null })));
       await c.query(wd(uuid(23), 'completed', okData({ status: null })));

@@ -151,7 +151,7 @@ describe('db-backup.sh / db-restore-check.sh (spec 005, phase 0)', { timeout: 30
     expect(backup(dir).code).toBe(0);
     const dump = dumpIn(dir);
     const bytes = readFileSync(dump);
-    writeFileSync(dump, bytes.subarray(0, Math.floor(bytes.length / 2))); // archivo truncado
+    writeFileSync(dump, bytes.subarray(0, Math.floor(bytes.length / 2))); // truncated file
     const r = run(RESTORE, [dump]);
     expect(r.code).not.toBe(0);
     expect(r.out).toContain('RESTORE FAILED');

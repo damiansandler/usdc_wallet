@@ -1,5 +1,5 @@
 /**
- * End-to-end cash-out flow with the Mural simulator, an in-memory SQLite database
+ * End-to-end cash-out flow with the Mural simulator, the test Postgres database
  * and a fake "network". EIP-3009 signatures are real (viem local keys).
  */
 import { randomUUID } from 'node:crypto';
@@ -243,6 +243,14 @@ describe('starting again with the same key', () => {
     const again = await startWithdrawal(user, i, deps);
     expect(again.withdrawal.id).toBe(first.withdrawal.id);
     expect(again.typedData).toEqual(first.typedData);
+  });
+
+  it('the same Bre-B key in another case is the same transfer', async () => {
+    const { deps, user } = setup();
+    const i = input();
+    const first = await startWithdrawal(user, i, deps);
+    const again = await startWithdrawal(user, { ...i, keyValue: '@cbtest' }, deps);
+    expect(again.withdrawal.id).toBe(first.withdrawal.id);
   });
 
   it('two requests at the same time create only one', async () => {

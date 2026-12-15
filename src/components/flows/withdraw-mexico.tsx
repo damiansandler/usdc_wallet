@@ -114,7 +114,7 @@ export function WithdrawMexicoSheet({ balance, onClose, onCashColombia, demo = f
     };
   }, [api, amount, wantsQuote]);
 
-  // ------------------------------------------------------------------ inicio y Transak
+  // ------------------------------------------------------------------ start and Transak
 
   async function start(withDetails: boolean) {
     setFirstTime(withDetails);

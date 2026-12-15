@@ -47,11 +47,15 @@ Stop and ask me ONLY if:
 Before stopping to ask me, remove the marker: `rm -f .claude/.build-active`.
 
 ## 4. When finished
-1. Run the full tests, lint and build. All green.
-2. Update README.md, ARCHITECTURE.md, docs/status.md, docs/providers/ and
+1. Cross-flow review: list the rules the build touched (idempotency, limits, states, what a failure says,
+   what the demo account sees) and every bug fixed along the way. Invoke the `refuter` once more with that list
+   and ask for a **cross-flow review**. Fix what breaks a hard rule, with its test; write the rest in
+   `decisions.md`.
+2. Run the full tests, lint and build. All green.
+3. Update README.md, ARCHITECTURE.md, docs/status.md, docs/providers/ and
    docs/runbooks/ if the feature changed what they describe.
-3. Remove the marker: `rm -f .claude/.build-active`.
-4. Push the branch: `git push -u origin <branch>`.
-5. Give me a short summary: what was done, what is ⚠️, and "How to test it":
+4. Remove the marker: `rm -f .claude/.build-active`.
+5. Push the branch: `git push -u origin <branch>`.
+6. Give me a short summary: what was done, what is ⚠️, and "How to test it":
    the commands to start the app and the steps to verify each acceptance
    criterion.

@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useSignTypedData } from '@privy-io/react-auth';
 import { ApiError, useApi } from '@/lib/api';
-import { floor2, message, withDomainType, type TypedData, WAITING_CONFIRMATION } from '@/lib/ui/flow';
+import { floor2, message, messageAfterSigning, withDomainType, type TypedData, WAITING_CONFIRMATION } from '@/lib/ui/flow';
 import { usdcPrompt } from '@/lib/ui/sign';
 import { AvailableBalance, initialsOf, SheetFrame } from '../sheet';
 import { Button, Pill } from '../ui/button';
@@ -13,6 +13,7 @@ import { DoneScreen, NoticeScreen, WaitingScreen } from '../ui/outcome';
 import { useReceiptDownload } from '../ui/use-receipt';
 import { txUrl } from '@/lib/explorer';
 import { ErrorBox } from '@/components/ui/error-box';
+import { useAttempts } from '@/lib/use-attempts';
 
 const money = (v: string) => Number(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
@@ -39,7 +40,6 @@ const SLOW_AFTER_MS = 2 * 60 * 1000;
 const normalize = (v: string) => v.replace(/\s+/g, '').toLowerCase();
 const isEmail = (v: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalize(v));
 const isWalletAddress = (v: string) => /^0x[0-9a-f]{40}$/i.test(v.trim());
-const newKey = () => crypto.randomUUID();
 
 /** Send → USDC: recipient email → amount → review → signature (Privy) → status. */
 export function SendUsdcSheet({
@@ -66,7 +66,7 @@ export function SendUsdcSheet({
   );
   const [amount, setAmount] = useState('');
   const [limits, setLimits] = useState<Limits | null>(null);
-  const [idempotencyKey, setIdempotencyKey] = useState(newKey);
+  const attempts = useAttempts();
   const [transfer, setTransfer] = useState<Transfer | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -156,6 +156,7 @@ export function SendUsdcSheet({
   const overBalance = amountOk && balance !== null && Number(amount) > Number(balance);
   const belowMin = amountOk && limits !== null && Number(amount) < Number(limits.minUsdc);
   const overDaily = amountOk && limits !== null && Number(amount) > Number(limits.remainingUsdc);
+  const attemptId = `usdc ${recipientEmail} ${Number(amount)}`; // "10" and "10.00" are the same send
   const amountReady = amountOk && !overBalance && !belowMin && !overDaily;
   // Pick the smaller of the two strings (without passing the result through number, which could give scientific notation).
   const maxAmount =
@@ -163,51 +164,50 @@ export function SendUsdcSheet({
 
   function toReview() {
     setError(null);
-    setIdempotencyKey(newKey()); // one key per attempt: a double tap on Confirm reuses the same one
     setStep('review');
+  }
+
+  function showStatus(t: Transfer) {
+    attempts.release(attemptId);
+    setTransfer(t);
+    setNow(Date.now());
+    setStep('status');
   }
 
   async function confirm() {
     setError(null);
-    let createdId: string | null = null;
+    const { key: idempotencyKey, signedId: signedBefore } = attempts.start(attemptId);
+    let signedId = signedBefore;
     try {
       setBusy('Preparing your transfer');
       const created = await api<{ transfer: Transfer; typedData: TypedData }>('/api/transfers', {
         method: 'POST',
         body: JSON.stringify({ email: recipientEmail, amountUsdc: amount, idempotencyKey }),
       });
-      setTransfer(created.transfer);
-      createdId = created.transfer.id;
-      if (created.transfer.status !== 'created') {
-        // Already sent with this key (retry): show its status.
-        setStep('status');
-        return;
-      }
+      // Already sent with this key (retry): show its status.
+      if (created.transfer.status !== 'created') return showStatus(created.transfer);
 
       // While Privy shows its confirmation window, the screen is not covered.
       setBusy(WAITING_CONFIRMATION);
       const { signature } = await signTypedData(withDomainType(created.typedData), {
         uiOptions: usdcPrompt(amount, recipientEmail),
       });
+      signedId = created.transfer.id;
+      attempts.signed(attemptId, signedId);
 
       setBusy('Sending your USDC');
       const sent = await api<{ transfer: Transfer }>(`/api/transfers/${created.transfer.id}/submit`, {
         method: 'POST',
         body: JSON.stringify({ signature }),
       });
-      setTransfer(sent.transfer);
-      setNow(Date.now());
-      setStep('status');
+      showStatus(sent.transfer);
     } catch (e) {
-      // The authorization expired while signing: the transfer failed; show the failure screen.
-      if (e instanceof ApiError && e.body.code === 'authorization_expired' && createdId) {
-        const id = createdId;
-        const r = await api<{ transfer: Transfer }>(`/api/transfers/${id}`).catch(() => null);
-        if (r) {
-          setTransfer(r.transfer);
-          setStep('status');
-          return;
-        }
+      if (signedId) {
+        // The request may have arrived even if its answer didn't, or the authorization expired: the server knows.
+        const now = await api<{ transfer: Transfer }>(`/api/transfers/${signedId}`).catch(() => null);
+        if (now && now.transfer.status !== 'created') return showStatus(now.transfer);
+        setError(messageAfterSigning(e));
+        return;
       }
       setError(errorText(e));
       // A limit rejection updates the allowance shown.

@@ -59,6 +59,7 @@ async function toReview() {
 
 beforeEach(() => {
   fake.calls.length = 0;
+  sessionStorage.clear();
   fake.sign = async () => ({ signature: '0xsigned' });
 });
 afterEach(cleanup);
@@ -95,6 +96,51 @@ describe('Colombia: the connection drops after signing', () => {
     expect(await screen.findByText(/^Sending \$10/)).toBeTruthy();
     expect(starts()).toHaveLength(2);
     expect(starts()[0].body.idempotencyKey).toBeTruthy();
+    expect(starts()[1].body.idempotencyKey).toBe(starts()[0].body.idempotencyKey);
+    expect(deposits()).toHaveLength(1);
+  });
+
+  it('going back and typing the same amount again is still the same attempt', async () => {
+    const state = server({
+      deposit: () => {
+        state.status = 'awaiting_deposit';
+        throw lostConnection();
+      },
+      get: () => {
+        throw lostConnection();
+      },
+    });
+    const { user, confirm } = await toReview();
+    await confirm();
+    await screen.findByRole('alert');
+    await user.click(screen.getAllByRole('button', { name: 'Back' })[0]);
+    const amount = await screen.findByRole('textbox', { name: /amount|0|send/i });
+    await user.clear(amount);
+    await user.type(amount, '10');
+    await user.click(await screen.findByRole('button', { name: 'Continue' }));
+    await confirm();
+    expect(await screen.findByText(/^Sending \$10/)).toBeTruthy();
+    expect(starts()).toHaveLength(2);
+    expect(starts()[1].body.idempotencyKey).toBe(starts()[0].body.idempotencyKey);
+  });
+
+  it('leaving the screen and sending the same again finds the first cash-out', async () => {
+    const state = server({
+      deposit: () => {
+        state.status = 'awaiting_deposit';
+        throw lostConnection();
+      },
+      get: () => {
+        throw lostConnection();
+      },
+    });
+    const first = await toReview();
+    await first.confirm();
+    await screen.findByRole('alert');
+    cleanup();
+    const second = await toReview();
+    await second.confirm();
+    expect(await screen.findByText(/^Sending \$10/)).toBeTruthy();
     expect(starts()[1].body.idempotencyKey).toBe(starts()[0].body.idempotencyKey);
     expect(deposits()).toHaveLength(1);
   });

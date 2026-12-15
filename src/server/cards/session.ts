@@ -84,7 +84,7 @@ export function tokenExpiry(accessToken: string, now: number): number {
     const payload = JSON.parse(Buffer.from(accessToken.split('.')[1] ?? '', 'base64url').toString('utf8')) as { exp?: unknown };
     if (typeof payload.exp === 'number' && payload.exp > 0) return payload.exp * 1000;
   } catch {
-    // formato desconocido: vencimiento corto
+    // unknown format: short expiry
   }
   return now + FALLBACK_TTL_MS;
 }
