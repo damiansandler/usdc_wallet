@@ -29,6 +29,7 @@ Why it works that way: [docs/adr/](docs/adr/).
 | What's done, configuration, pending work | `docs/status.md` |
 | One file per external provider | `docs/providers/` |
 | What to do when something breaks | `docs/runbooks/` |
+| How the agents work here, with a real case | `docs/ai-workflow.md` |
 | Product analytics: events, screens, user properties, conventions | `docs/analytics/tracking-plan.html` ([ADR 0015](docs/adr/0015-product-analytics-amplitude.md)) |
 | Feature specs, build plans and build decisions | `specs/NNN-name/` (`spec.md`, `tasks.md`, `decisions.md`) |
 | API contract | `openapi.yaml` |
@@ -65,7 +66,8 @@ Why it works that way: [docs/adr/](docs/adr/).
   real personal data).
 - **Idempotency:** every call that moves money carries an idempotency key; repeated webhooks
   and messages are discarded by event id. Double-send guards are non-negotiable.
-- **Webhooks:** verify the signature before processing anything. No valid signature, discard it.
+- **Webhooks:** verify who sent it before processing anything (the provider's signature or, as Coinflow does, its
+  secret key, compared in constant time). If it doesn't check out, discard it.
 - **Amounts:** USDC as `bigint` with 6 decimals (`parseUnits` / `formatUnits`); cents as
   integers. Never floating-point numbers on the server.
 - **States:** every operation has an explicit state and valid transitions; a failed step can
