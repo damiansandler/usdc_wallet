@@ -124,6 +124,8 @@ export class HttpCoinflowApi implements CoinflowApi {
       path: `/api/merchant/payments?since=${now - sinceMs}&until=${now}&limit=100&page=1`,
       retry: true,
     });
-    return (Array.isArray(raw) ? raw : []).map(normalizePayment).filter((p): p is CoinflowPayment => !!p);
+    // An unexpected answer is not "no payments": taking it as such would allow charging the card again.
+    if (!Array.isArray(raw)) throw new CoinflowHttpError(502, 'Payment list response without a list');
+    return raw.map(normalizePayment).filter((p): p is CoinflowPayment => !!p);
   }
 }

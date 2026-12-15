@@ -70,9 +70,11 @@ export type SessionUser = { id: string; email: string | null; walletAddress: Add
 
 export class PurchaseError extends Error {
   constructor(
-    public code: 'invalid_amount' | 'limit' | 'not_found' | 'invalid_state' | 'payment_mismatch' | 'provider',
+    public code: 'invalid_amount' | 'limit' | 'not_found' | 'invalid_state' | 'payment_mismatch' | 'payment_found' | 'provider',
     message: string,
     public httpStatus: 400 | 404 | 409 | 502 = 400,
+    /** `payment_found`: the purchase that already has a payment. */
+    public purchase?: Purchase,
   ) {
     super(message);
   }
@@ -187,11 +189,58 @@ export function publicFees(f: Purchase['fees']) {
 // ============================================================================ start
 
 /**
+ * Checkouts the browser opened and whose result it never saw (the connection dropped, the user went back). If one of
+ * them has a payment, opening another would charge the card twice. The browser says which ones because the demo
+ * account is shared: another visitor's open checkout must not stop this one.
+ */
+async function assertNothingPaid(user: SessionUser, ids: string[], deps: PurchaseDeps) {
+  const mine = (await Promise.all(ids.map((id) => getPurchase(id)))).filter((p): p is Purchase => p?.userId === user.id);
+  const found = (p?: Purchase) =>
+    new PurchaseError(
+      'payment_found',
+      p
+        ? "An earlier checkout already has a payment. We didn't open another one."
+        : "We found a payment on an earlier checkout and are still checking it. Please don't pay again.",
+      409,
+      p,
+    );
+
+  for (const known of mine.filter((p) => p.status !== 'failed' && (p.status !== 'created' || p.coinflowPaymentId))) {
+    const p = await advancePurchase(known.id, deps);
+    if (p.status !== 'failed') throw found(p);
+  }
+  if (mine.length === 0) return;
+
+  // Asked directly, not through `advancePurchase`: that one hides a failed request, and here "couldn't ask" must stop.
+  let payments: CoinflowPayment[];
+  try {
+    const oldest = Math.min(...mine.map((p) => p.createdAt));
+    payments = await deps.coinflow.listRecentPayments(deps.now() - oldest + 60_000);
+  } catch (e) {
+    if (e instanceof CoinflowHttpError) throw providerError(e);
+    throw e;
+  }
+  // Failed purchases too: if a declined card was followed by a good one, the purchase says failed but there is a charge.
+  // The declined payment itself doesn't count while the list shows its previous status, unless it was charged after all.
+  const isCharge = (p: Purchase, x: CoinflowPayment) => {
+    const stage = stageFromPaymentStatus(x.status);
+    if (x.purchaseId !== p.id || stage === 'failed') return false;
+    return stage === 'paid' || p.status !== 'failed' || x.paymentId !== p.coinflowPaymentId;
+  };
+  const paid = mine.find((p) => payments.some((x) => isCharge(p, x)));
+  if (!paid) return;
+  const p = await advancePurchase(paid.id, deps);
+  // Shown as failed it would say "you were not charged", so it goes without the purchase.
+  throw found(p.status === 'failed' ? undefined : p);
+}
+
+/**
  * Creates the purchase and the payment link. The destination wallet is always the user's Privy wallet
  * (`user.walletAddress`, read on the server): there is no way to pass it from the browser.
  */
-export async function startPurchase(user: SessionUser, amountUsdc: string, deps: PurchaseDeps) {
+export async function startPurchase(user: SessionUser, amountUsdc: string, deps: PurchaseDeps, unfinished: string[] = []) {
   const { amount, cents } = parseAmount(amountUsdc);
+  await assertNothingPaid(user, unfinished, deps);
   // Pre-check (without a lock) so we don't ask Coinflow about an amount that won't fit.
   assertWithinLimit(amount, await remainingToday(pool(), user.id, deps.now()));
   const t = await totals(deps, cents, user.walletAddress);
@@ -455,7 +504,9 @@ async function syncWithCoinflow(p: Purchase, deps: PurchaseDeps): Promise<Purcha
     // While the link can be used, on every request; after that, every 5 minutes up to 24 h.
     await updatePurchase(p.id, { coinflowCheckedAt: deps.now() }, deps.now());
     const recent = await deps.coinflow.listRecentPayments(26 * 60 * 60 * 1000);
-    payment = recent.find((x) => paymentMatches(p, x)) ?? null;
+    const matches = recent.filter((x) => paymentMatches(p, x));
+    // A declined attempt must not hide a later one that went through.
+    payment = matches.find((x) => stageFromPaymentStatus(x.status) !== 'failed') ?? matches[0] ?? null;
     if (payment && !(await bindPaymentId(p.id, payment.paymentId, deps.now()))) payment = null;
   }
   if (!payment) return (await getPurchase(p.id))!;

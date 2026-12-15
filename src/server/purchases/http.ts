@@ -13,7 +13,9 @@ export async function requirePurchaseUser(request: Request): Promise<SessionUser
 }
 
 export function handleError(e: unknown): Response {
-  if (e instanceof PurchaseError) return Response.json({ error: e.message, code: e.code }, { status: e.httpStatus });
+  if (e instanceof PurchaseError) {
+    return Response.json({ error: e.message, code: e.code, ...(e.purchase ? { purchase: toPublic(e.purchase) } : {}) }, { status: e.httpStatus });
+  }
   return baseHandleError(e);
 }
 

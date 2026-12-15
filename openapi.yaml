@@ -535,7 +535,11 @@ paths:
                   purchases: { type: array, items: { $ref: '#/components/schemas/Purchase' } }
     post:
       summary: Starts a purchase and returns the Coinflow payment link
-      description: The server decides the destination wallet (the user's Privy wallet); the body doesn't accept it.
+      description: |
+        The server decides the destination wallet (the user's Privy wallet); the body doesn't accept it.
+        `unfinished` lists the checkouts this browser opened and whose result it never saw. The server asks
+        Coinflow about them first: if one was paid, it answers 409 with that purchase instead of opening another
+        checkout, so the card isn't charged twice. If Coinflow can't be asked, nothing is opened (502).
       requestBody:
         required: true
         content:
@@ -545,6 +549,7 @@ paths:
               required: [amountUsdc]
               properties:
                 amountUsdc: { type: string, example: '25' }
+                unfinished: { type: array, maxItems: 40, items: { type: string, format: uuid } }
       responses:
         '201':
           description: Purchase created
@@ -556,7 +561,21 @@ paths:
                 properties:
                   purchase: { $ref: '#/components/schemas/Purchase' }
                   checkoutUrl: { type: string, format: uri }
-        '400': { description: Invalid amount or over the allowance }
+        '400': { description: 'Invalid amount, over the allowance, or a malformed `unfinished`' }
+        '409':
+          description: |
+            An unfinished checkout already has a payment (`payment_found`; with its purchase, unless that purchase
+            is marked failed and the payment needs checking), Coinflow refused the request (429, 423 or 451), or the
+            user's wallet isn't ready.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [error, code]
+                properties:
+                  error: { type: string }
+                  code: { type: string }
+                  purchase: { $ref: '#/components/schemas/Purchase' }
         '403': { description: Admin account }
         '502': { description: Coinflow didn't respond }
 

@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { Address, Hash } from 'viem';
 import type { CheckoutLinkInput, CoinflowApi, CoinflowTotals } from '@/server/providers/coinflow/api';
 import type { CoinflowPayment } from '@/server/providers/coinflow/mapping';
+import { CoinflowHttpError } from '@/server/providers/coinflow/http';
 import {
   advancePurchase,
   applyWebhook,
@@ -518,5 +519,126 @@ describe('Add funds: delays and lost webhooks (criteria 16 and 17)', () => {
     const p = await advancePurchase(purchase.id, deps);
     expect(chain.sends).toHaveLength(1);
     expect(p.forwardTxHash).toBe(chain.sends[0].hash);
+  });
+});
+
+// The connection drops right after paying: the browser never sees the result, the user goes back and pays again.
+describe('Add funds: starting again after a checkout with no known result', () => {
+  it('if Coinflow already has the payment, it returns that purchase and opens no other checkout', async () => {
+    const { coinflow, deps, user } = setup();
+    const { purchase } = await startPurchase(user, '25', deps);
+    coinflow.pay(purchase.id, 2500, 'AUTHORIZED');
+    const again = startPurchase(user, '25', deps, [purchase.id]);
+    await expect(again).rejects.toMatchObject({ code: 'payment_found', httpStatus: 409, purchase: { id: purchase.id, status: 'processing' } });
+    expect(coinflow.links).toHaveLength(1);
+  });
+
+  it('also when the new amount is different', async () => {
+    const { coinflow, deps, user } = setup();
+    const { purchase } = await startPurchase(user, '25', deps);
+    coinflow.pay(purchase.id, 2500);
+    await expect(startPurchase(user, '10', deps, [purchase.id])).rejects.toMatchObject({ code: 'payment_found' });
+  });
+
+  it('a payment in a state we do not know yet counts as a payment', async () => {
+    const { coinflow, deps, user } = setup();
+    const { purchase } = await startPurchase(user, '25', deps);
+    coinflow.pay(purchase.id, 2500, 'SOMETHING_NEW', null);
+    await expect(startPurchase(user, '25', deps, [purchase.id])).rejects.toMatchObject({ code: 'payment_found' });
+  });
+
+  it('a declined card followed by a good one on the same checkout counts as paid', async () => {
+    const { coinflow, deps, user } = setup();
+    const { purchase } = await startPurchase(user, '25', deps);
+    coinflow.pay(purchase.id, 2500, 'FAILED', null);
+    const good = coinflow.pay(purchase.id, 2500, 'AUTHORIZED', null);
+    await expect(startPurchase(user, '25', deps, [purchase.id])).rejects.toMatchObject({
+      code: 'payment_found',
+      purchase: { status: 'processing', coinflowPaymentId: good.paymentId },
+    });
+  });
+
+  it('if the purchase was already marked failed, the later payment still stops a new checkout', async () => {
+    const { coinflow, deps, user } = setup();
+    const { purchase } = await startPurchase(user, '25', deps);
+    coinflow.pay(purchase.id, 2500, 'FAILED', null);
+    expect((await advancePurchase(purchase.id, deps)).status).toBe('failed');
+    coinflow.pay(purchase.id, 2500, 'AUTHORIZED', null);
+    const error = await startPurchase(user, '25', deps, [purchase.id]).catch((e) => e);
+    // No purchase in the answer: it would be shown as "you were not charged".
+    expect(error).toMatchObject({ code: 'payment_found', purchase: undefined });
+    expect(coinflow.links).toHaveLength(1);
+  });
+
+  it('the same payment that was declined does not stop a retry, even if the list still shows its old status', async () => {
+    const { coinflow, deps, user } = setup();
+    const { purchase } = await startPurchase(user, '25', deps);
+    const declined = coinflow.pay(purchase.id, 2500, 'FAILED', null);
+    expect((await advancePurchase(purchase.id, deps)).status).toBe('failed');
+    coinflow.payments.set(declined.paymentId, { ...declined, status: 'AUTHORIZED' });
+    await expect(startPurchase(user, '25', deps, [purchase.id])).resolves.toMatchObject({ purchase: { status: 'created' } });
+  });
+
+  it('a declined payment that ends up charged under the same id stops a new checkout', async () => {
+    const { coinflow, deps, user } = setup();
+    const { purchase } = await startPurchase(user, '25', deps);
+    const declined = coinflow.pay(purchase.id, 2500, 'FAILED', null);
+    expect((await advancePurchase(purchase.id, deps)).status).toBe('failed');
+    coinflow.payments.set(declined.paymentId, { ...declined, status: 'SETTLED' });
+    await expect(startPurchase(user, '25', deps, [purchase.id])).rejects.toMatchObject({ code: 'payment_found' });
+  });
+
+  it('finds it among several unfinished checkouts', async () => {
+    const { coinflow, deps, user } = setup();
+    const first = await startPurchase(user, '10', deps);
+    const second = await startPurchase(user, '10', deps, [first.purchase.id]);
+    coinflow.pay(first.purchase.id, 1000);
+    const again = startPurchase(user, '10', deps, [first.purchase.id, second.purchase.id]);
+    await expect(again).rejects.toMatchObject({ code: 'payment_found', purchase: { id: first.purchase.id } });
+  });
+
+  it('if the webhook already moved it, it is returned without asking Coinflow', async () => {
+    const { coinflow, deps, user } = setup();
+    const { purchase } = await startPurchase(user, '25', deps);
+    await applyWebhook(settled(coinflow.pay(purchase.id, 2500), 2500), deps);
+    coinflow.listRecentPayments = async () => {
+      throw new Error('must not ask');
+    };
+    await expect(startPurchase(user, '25', deps, [purchase.id])).rejects.toMatchObject({ code: 'payment_found' });
+  });
+
+  it('if it was never paid, or the card was declined, a new checkout opens', async () => {
+    const { coinflow, deps, user } = setup();
+    const { purchase } = await startPurchase(user, '25', deps);
+    const second = await startPurchase(user, '25', deps, [purchase.id]);
+    coinflow.pay(second.purchase.id, 2500, 'FAILED', null);
+    const third = await startPurchase(user, '25', deps, [purchase.id, second.purchase.id]);
+    expect(new Set([purchase.id, second.purchase.id, third.purchase.id]).size).toBe(3);
+  });
+
+  it('if Coinflow cannot be asked, nothing is opened', async () => {
+    const { coinflow, deps, user } = setup();
+    const { purchase } = await startPurchase(user, '25', deps);
+    coinflow.listRecentPayments = async () => {
+      throw new CoinflowHttpError(503, 'down');
+    };
+    await expect(startPurchase(user, '25', deps, [purchase.id])).rejects.toMatchObject({ code: 'provider', httpStatus: 502 });
+    expect(coinflow.links).toHaveLength(1);
+  });
+
+  it("ignores ids that don't exist or belong to someone else, and tells nothing about them", async () => {
+    const { coinflow, deps, user } = setup();
+    const other = { ...user, id: `did:privy:${randomUUID()}` };
+    const { purchase } = await startPurchase(other, '25', deps);
+    coinflow.pay(purchase.id, 2500);
+    await expect(startPurchase(user, '25', deps, [purchase.id, randomUUID(), 'not-a-uuid'])).resolves.toMatchObject({ purchase: { status: 'created' } });
+  });
+
+  it('a second purchase the user really wants is not blocked', async () => {
+    const { coinflow, deps, user } = setup();
+    const { purchase } = await startPurchase(user, '25', deps);
+    coinflow.pay(purchase.id, 2500);
+    // The browser saw the result of the first one, so it doesn't list it.
+    await expect(startPurchase(user, '25', deps)).resolves.toMatchObject({ purchase: { status: 'created' } });
   });
 });
