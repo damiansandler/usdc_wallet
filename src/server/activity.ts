@@ -43,7 +43,7 @@ export type ActivityItem = {
   title?: string;
   txHash: string | null;
   createdAt: number;
-  /** Withdrawals: what the recipient received and the rate (display only; `approx` while it is still the quote). */
+  /** Withdrawals: what the recipient received and the rate (display only; `approx` when it is an estimate). */
   received?: Received;
 };
 
@@ -51,9 +51,12 @@ export type Received = { amount: string; unit: 'COP' | 'MXN'; approx: boolean; r
 
 const cents = (c: bigint) => `${c / 100n}.${String(c % 100n).padStart(2, '0')}`;
 
-/** Colombia: the pesos delivered if the provider reported them; otherwise the quote's (an estimate). */
+/**
+ * Colombia: the provider's pesos if it reported them, otherwise the quote's. Always an estimate: the provider reports an
+ * amount as soon as the payout is created, before the final rate is set.
+ */
 export function wdReceived(w: Pick<Withdrawal, 'copAmount' | 'exchangeRate'> & { quote: Pick<Withdrawal['quote'], 'estimatedCop' | 'exchangeRate'> }): Received {
-  return { amount: w.copAmount ?? w.quote.estimatedCop, unit: 'COP', approx: w.copAmount === null, rate: w.exchangeRate ?? w.quote.exchangeRate };
+  return { amount: w.copAmount ?? w.quote.estimatedCop, unit: 'COP', approx: true, rate: w.exchangeRate ?? w.quote.exchangeRate };
 }
 
 /** Mexico: Transak's final figures if available; otherwise the quote's. */

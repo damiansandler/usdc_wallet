@@ -14,7 +14,7 @@ export type ActivityItem = {
   title?: string;
   txHash: string | null;
   createdAt: number;
-  /** Withdrawals: what the recipient received and the rate (`approx` if it is the quote). */
+  /** Withdrawals: what the recipient received and the rate (`approx` if it is an estimate). */
   received?: { amount: string; unit: 'COP' | 'MXN'; approx: boolean; rate: string | null };
 };
 
