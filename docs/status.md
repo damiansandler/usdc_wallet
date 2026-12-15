@@ -68,7 +68,7 @@ Product vision, actors, rules and open questions: `docs/business.md`.
 - **Coinflow pricing:** negotiate our own contract (IC++ with markup, chargeback protection, no or low monthly minimum at the start).
 - **Privy:** move to production, MFA on the account, own domain.
 - **Network:** migrate from Amoy to Polygon mainnet (USDC `0x3c499c542cef5e3811e1192ce70d8cc03d5c3359`).
-- **Real Mural:** test the sandbox; answer the open questions in the README.
+- **Real Mural:** test the sandbox; answer the open questions in `docs/providers/mural.md`.
 
 ### Debt against the template rules
 - Logging to `logs/` only exists for Coinflow; Mural is missing once it's real.

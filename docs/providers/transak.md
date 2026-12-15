@@ -35,7 +35,7 @@ costs USD 10,000 or a volume commitment).
 | `TRANSAK_ENV` | `staging` (default) or `production`; anything else is an error |
 | `TRANSAK_REFERRER_DOMAIN` | Domain the iframe is opened from (default `localhost`; the Railway domain when deployed) |
 | `TRANSAK_TESTNET_BRIDGE` | `true` on testnet (ADR 0011); refused with `TRANSAK_ENV=production` |
-| `WITHDRAW_MIN_USDC`, `WITHDRAW_MAX_USDC_PER_DAY` | Default 10 and 200 |
+| `WITHDRAW_MIN_USDC`, `WITHDRAW_MAX_USDC_PER_DAY` | Default 20 and 200 |
 
 (The build couldn't edit `.env.example`, which the permission settings protect: add these there by hand.)
 

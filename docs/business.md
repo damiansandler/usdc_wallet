@@ -110,6 +110,6 @@ To be defined with `/spec` (provider and local payment method to be confirmed).
 - **Mexico (third parties / SPEI):** no provider pays a third party in MXN or uses SPEI today (Transak and MoonPay pay only to the seller's card). MoonPay Enterprise plans SPEI for Q4 2026.
 - **Expansion to other countries:** which specific countries and what identity verification is needed.
 - **Coinflow in production:** whether it enables direct settlement into the user's wallet, whether it accepts the company depending on where it is incorporated, and the final price.
-- **Real Mural:** whether it accepts the recipient details we send for Bre-B and how it detects deposits (see the README).
+- **Real Mural:** whether it accepts the recipient details we send for Bre-B and how it detects deposits (see [mural.md](providers/mural.md)).
 - **Regulation:** which licenses or registrations are needed depending on the model (consult a lawyer).
 - **Future monetization:** if an own fee is charged later, how much and how it is shown.

@@ -1,62 +1,100 @@
-# USDC Wallet · Polygon Amoy
+# USDC Wallet
 
-A USDC wallet prototype on **Polygon Amoy (testnet)**. Users sign up with their email, get
-their own wallet, top it up with a card, send USDC to other users by email, and cash out to
-Colombian pesos via Bre-B.
+Hold digital dollars, spend them with a card, send them to someone by email, or turn them into
+pesos in Colombia or Mexico.
 
-> Everything runs on **testnet** with sandbox providers: the USDC and POL have no real value
-> and no real pesos are delivered. This is a disposable prototype to learn the Colombian
-> payments flow, not a production system.
+It's designed for people in the United States, and it started with one goal: learning how a payout
+to Colombia works, from the card payment to the pesos.
 
-**Live:** https://usdcwallet-testnet.up.railway.app
+### [Open the live demo →](https://usdcwallet-testnet.up.railway.app/?demo)
+
+The link signs you in to a shared test account: nothing to install, no sign-up.
+
+![Home: balance, virtual card and recent activity](docs/images/home.png)
+
+> **Test networks only.** The app runs on Polygon Amoy and on the providers' test environments, so
+> no real money moves. It's a working prototype, not a production system. What is missing for real
+> money is written down in [Before production](docs/status.md#before-production-real-money).
+
+## Try it
+
+1. **Add money.** Pick an amount and pay with the test card `4242 4242 4242 4242`, any future date,
+   CVV `123`. You see the fees before you pay.
+2. **Send pesos to Colombia.** Go to Send → Bank account → Colombia and use any Bre-B key, for
+   example `@maria.gomez`. You see the rate and the fees before you confirm.
+3. **Open Activity.** Tap a movement to see its steps, its transaction on the network and its receipt.
+4. **Open Card.** Show its details, freeze it or make a test purchase.
+
+Everyone who opens the link shares the same account, so its balance and activity change. Withdraw →
+Mexico is off in the demo, because the provider confirms it with a code sent by email.
+
+| Add money | Send to Colombia | Card | Activity |
+|:---:|:---:|:---:|:---:|
+| <img src="docs/images/add-money.png" width="210" alt="Add money: 25 USDC with a card, with the fees and the total"> | <img src="docs/images/send-to-colombia.png" width="210" alt="Review of a transfer to Colombia: pesos, fees and rate"> | <img src="docs/images/card.png" width="210" alt="The virtual card and its settings"> | <img src="docs/images/activity.png" width="210" alt="Activity grouped by day"> |
+
+## How it was built
+
+I'm Damian Sandler, a product manager. I don't write code: I directed the project, and an AI coding
+agent (Claude Code) wrote the code, the tests and the technical documentation.
+
+**My part:** the problem, who it's for, the providers, the limits and fees, the visual direction,
+the approval of every feature before it was built, and testing the result.
+
+The way of working is in the repository too:
+
+1. **Spec first.** A feature starts as an interview and ends as a written spec: flow, business rules,
+   edge cases and acceptance criteria. Nothing is built until I approve it. → [specs/](specs/)
+2. **Tests before code.** The agent turns each criterion into a failing test, then writes the code. A
+   second agent tries to prove that the criterion isn't met.
+3. **Decisions on record.** Lasting decisions keep the options that were rejected, the consequences
+   and who made the call, me or the agent. → [docs/adr/](docs/adr/)
+4. **Automatic checks.** Types, lint, more than 500 tests and the build run on every push.
+
+### Decisions worth reading
+
+| Decision | In short |
+|---|---|
+| [Send to people, not to addresses](docs/adr/0004-usdc-transfers-only-to-registered-users-by-email.md) | You type an email. A mistyped wallet address loses the money; a mistyped email almost always finds nobody. |
+| [Users never pay network fees](docs/adr/0002-treasury-sponsors-gas-with-eip-3009.md) | Someone who holds dollars shouldn't need a second currency to move them. The user signs, the app pays. |
+| [A delay is never a failure](docs/adr/0009-never-fail-a-send-because-of-a-delay.md) | If a slow payment says "failed", people pay twice. The app says it only when the network proves it. |
+| [Simulate Colombia instead of waiting](docs/adr/0006-mural-simulated-until-sandbox-access.md) | Without access to the provider's test environment, the flow runs on a simulator that copies its documented behavior. |
+| [A card that can't go to production yet](docs/adr/0013-testnet-card-mirrors-wallet-balance.md) | The card spends the wallet's balance on the test network. The record says why that isn't enough for real payments. |
 
 ## Features
 
-| Feature | What it does | Spec |
-|---|---|---|
-| **Sign-in** | Email + one-time code (Privy). A wallet is created on first sign-in. | — |
-| **Add funds** | Buy USDC with a card in Coinflow's hosted checkout; the USDC lands in your wallet. | [001](specs/001-add-funds/spec.md) |
-| **Send → USDC** | Send USDC to another registered user by typing their email. No fee. | [002](specs/002-send-usdc/spec.md) |
-| **Send → Bank account** | Convert USDC to Colombian pesos and pay a Bre-B key (Mural, simulated). Mexico: soon. | [002](specs/002-send-usdc/spec.md) |
-| **Virtual card** | A test Mastercard from Immersve's public sandbox that spends the USDC balance (testnet mirror): ID check, PIN, freeze, card details with Copy, test payments and refunds. | [004](specs/004-virtual-card-immersve/spec.md) |
-| **Withdraw → Mexico** | Sell your own USDC for Mexican pesos to your own debit card, through Transak's iframe (staging). Testnet bridge to Transak's test token. | [003](specs/003-cash-out-mexico-transak/spec.md) |
-| **Activity** | *Last transactions* and `/transactions`: deposits and transfers made by the app. | — |
-| **Test faucet** | 0.01 USDC per request, up to 1 USDC per user every 24 h. | — |
-| **Admin `/admin`** | Treasury balances (USDC, POL), faucet settings and pause, transfer limits, recent faucet sends. | — |
-
-## Key concepts
-
-- **The treasury is the admin's wallet.** One Privy wallet (the account in `ADMIN_EMAILS`)
-  holds the faucet's USDC, receives Coinflow settlements and forwards them to buyers.
-  Its private key lives on the server as `TREASURY_PRIVATE_KEY`.
-- **The treasury pays all the gas.** Users never need POL. When a user moves their own USDC
-  (a transfer or a cash-out deposit), they sign an EIP-3009 authorization in Privy and the
-  treasury broadcasts it, paying the gas. The USDC goes straight from the user's wallet to the
-  destination. The treasury needs POL; `/admin` warns below 0.05 POL.
-- **Authentication is verified on the server.** The browser sends the Privy access token on
-  every call; the server verifies it and reads the user's email and wallet from Privy. The
-  admin role comes from `ADMIN_EMAILS`, never from the UI.
-- **The server decides every destination and amount.** The browser only signs.
-- **Nothing is marked failed because of a delay.** Every transaction's hash is stored before
-  broadcasting and its final state is decided against the chain.
-
-How each flow works, step by step: **[ARCHITECTURE.md](ARCHITECTURE.md)**.
-Why it was built this way: **[docs/adr/](docs/adr/)**.
-
-## Providers
-
-| Provider | Used for | Status | Docs |
+| Feature | What it does | Runs on | Spec |
 |---|---|---|---|
-| **Privy** | Email login, embedded wallets, user lookup by email | Development app | [privy.md](docs/providers/privy.md) |
-| **Coinflow** | Card → USDC (onramp), settles into the treasury | Sandbox, tested end to end | [coinflow.md](docs/providers/coinflow.md) |
-| **Mural Pay** | USDC → COP via Bre-B (offramp) | **Simulated** (no sandbox access yet) | [mural.md](docs/providers/mural.md) |
-| **Immersve** | Virtual card issuing (wallet login, ID check, card, payment simulator) | **Public sandbox** (shared; API keys disabled) | [immersve.md](docs/providers/immersve.md) |
-| **Polygon Amoy** | Balances and transactions (Circle USDC) | Public RPCs with fallback | [polygon-rpc.md](docs/providers/polygon-rpc.md) |
-| **Railway** | Hosting and Postgres | `main` deploys automatically | [Deploy](#deploy) |
+| **Sign-in** | Email and one-time code. The wallet is created on the first sign-in. | Privy, development app | — |
+| **Add money** | Buy USDC with a card. It lands in your wallet. | Coinflow, sandbox | [001](specs/001-add-funds/spec.md) |
+| **Send → USDC** | To another user by email, with no fee. | Polygon Amoy | [002](specs/002-send-usdc/spec.md) |
+| **Send → Colombia** | Pesos to a Bre-B key (Colombia's instant payments). | **Simulated** Mural Pay | [002](specs/002-send-usdc/spec.md) |
+| **Withdraw → Mexico** | Pesos to your own debit card. | Transak, staging | [003](specs/003-cash-out-mexico-transak/spec.md) |
+| **Virtual card** | A Mastercard that spends your balance: PIN, freeze, details, test purchases and refunds. | Immersve, public sandbox | [004](specs/004-virtual-card-immersve/spec.md) |
+| **Activity** | Every movement with its state, its steps and a PDF receipt. | — | [006](specs/006-ui-redesign/spec.md) |
+| **Admin** | Treasury balances, test faucet and limits. | — | — |
 
-## Quickstart
+*Borrow* on Home is only a mock-up.
 
-Requires **Node 20+** and **Postgres**.
+## How it works
+
+One Next.js app serves the screens and the API. Balances are read from the blockchain, and Postgres
+keeps every operation with its state.
+
+- **The server decides every destination and amount.** The browser only signs.
+- **The treasury pays the network fees.** Users sign an authorization (EIP-3009) and the app's wallet
+  broadcasts it. The USDC goes straight from the user to the destination.
+- **No double payments.** Every transaction's hash is stored before it's sent, and its final state is
+  decided against the blockchain. An unclear send is never repeated.
+- **Identity is checked on the server.** Each call carries a Privy token; the email, the wallet and
+  the admin role never come from the browser.
+
+Each flow, step by step: **[ARCHITECTURE.md](ARCHITECTURE.md)**. One page per provider:
+**[docs/providers/](docs/providers/)**.
+
+## Run it locally
+
+You need **Node 22** (22.12 or later) or 24, **Postgres 17** and your own test accounts at the
+providers.
 
 ```bash
 brew install postgresql@17 && brew services start postgresql@17   # local Postgres (once)
@@ -67,97 +105,104 @@ cp .env.example .env.local   # fill in; DATABASE_URL=postgres://localhost:5432/o
 npm run dev -- -p 3010       # applies migrations and starts http://localhost:3010
 ```
 
-Port 3010 is the one allowed in Privy for local development.
+Port 3010 is the one allowed in Privy for local development. The tests need only the test database:
 
-Other commands: `npm test`, `npm run lint`, `npm run build`, `npm run db:migrate`, `npx tsc --noEmit`.
+```bash
+npm test             # fake providers and a fake chain; the signatures are real
+npm run lint
+npx tsc --noEmit
+npm run build
+```
 
-## Configuration (`.env.local`)
+`LIVE=1 npx vitest run tests/live` talks to Polygon Amoy for real and spends treasury gas.
 
-See [`.env.example`](.env.example). Variables with the `NEXT_PUBLIC_` prefix reach the browser,
-so no secret has that prefix.
+<details>
+<summary><b>Configuration</b> (<code>.env.local</code>)</summary>
+
+<br>
+
+Variables with the `NEXT_PUBLIC_` prefix reach the browser, so no secret has that prefix.
 
 | Variable | Secret | Description |
 |---|---|---|
 | `DATABASE_URL` | — | Postgres connection string |
 | `NEXT_PUBLIC_PRIVY_APP_ID` | No | Privy App ID |
 | `PRIVY_APP_SECRET` | **Yes** | Privy App Secret: verifies tokens and looks up users |
+| `NEXT_PUBLIC_DEMO_EMAIL` · `NEXT_PUBLIC_DEMO_CODE` | No | The demo account, public by decision ([ADR 0016](docs/adr/0016-demo-account-credentials-are-public.md)). Unset = `/?demo` is off |
 | `ADMIN_EMAILS` | No | Admin emails, comma-separated |
-| `TREASURY_PRIVATE_KEY` | **Yes** | Admin/treasury wallet key (with or without `0x`) |
+| `TREASURY_PRIVATE_KEY` | **Yes** | Key of the admin's wallet, which is the treasury (with or without `0x`) |
 | `NEXT_PUBLIC_AMOY_RPC_URL` | No | Optional RPC tried before the public ones |
-| `FAUCET_DRIP_USDC` · `FAUCET_MAX_USDC_PER_DAY` · `FAUCET_MIN_SECONDS_BETWEEN` | No | Faucet: amount per send (0.01), max per user in 24 h (1), seconds between requests (10) |
-| `TRANSFER_MIN_USDC` · `TRANSFER_MAX_USDC_PER_DAY` | No | USDC transfers: minimum (1) and max per user in 24 h (500), up to 2 decimals |
+| `FAUCET_DRIP_USDC` · `FAUCET_MAX_USDC_PER_DAY` · `FAUCET_MIN_SECONDS_BETWEEN` | No | Faucet: amount per request (0.01), maximum per user in 24 h (1), seconds between requests (10) |
+| `TRANSFER_MIN_USDC` · `TRANSFER_MAX_USDC_PER_DAY` | No | USDC transfers: minimum (1) and maximum per user in 24 h (500) |
+| `PURCHASE_MAX_USDC` | No | Maximum per card purchase (100) |
+| `WITHDRAW_MIN_USDC` · `WITHDRAW_MAX_USDC_PER_DAY` | No | Withdraw → Mexico: minimum (20) and maximum per user in 24 h (200) |
 | `COINFLOW_ENV` · `COINFLOW_MERCHANT_ID` | No | `sandbox` (default) or `production`; merchant ID |
 | `COINFLOW_API_KEY` · `COINFLOW_WEBHOOK_KEY` | **Yes** | Coinflow API key and webhook validation key |
 | `OFFRAMP_PROVIDER` | No | `simulated` (default); `mural` isn't implemented yet |
-| `PENDING_IS_SUCCESS` | No | Testnet only: show a `pending` fiat payment as *Sent (sandbox)* (default `true`) |
-| `CARD_TOKEN_ENCRYPTION_KEY` | **Yes** | 32 bytes (64 hex chars or base64) to encrypt users' Immersve session tokens. Required for the card |
-| `CARD_MIRROR_ENABLED` | No | Testnet only: `true` keeps the card balance equal to the wallet and enables test payments (ADR 0013). Must be off in production |
-| `IMMERSVE_API_URL` · `IMMERSVE_CLIENT_APP_ID` · `IMMERSVE_LOGIN_ORIGIN` · `IMMERSVE_LOGIN_NETWORK` · `IMMERSVE_CARD_PROGRAM_ID` · `IMMERSVE_FUNDING_CHANNEL_ID` | No | Immersve; default to the public sandbox. A private sandbox only changes these |
-| `SIM_*`, `SIM_DEPOSIT_ADDRESS`, `MURAL_BLOCKCHAIN` | No | Mural simulator settings (see [mural.md](docs/providers/mural.md)) |
+| `PENDING_IS_SUCCESS` | No | Testnet only: shows a Colombia payout that stays `pending` as *Sent* (default `true`) |
+| `SIM_*` · `SIM_DEPOSIT_ADDRESS` · `MURAL_BLOCKCHAIN` | No | Mural simulator settings ([mural.md](docs/providers/mural.md)) |
+| `TRANSAK_API_KEY` · `TRANSAK_API_SECRET` | **Yes** | Transak partner keys |
+| `TRANSAK_ENV` · `TRANSAK_REFERRER_DOMAIN` | No | `staging` (default) or `production`; domain that opens Transak's screen (default `localhost`) |
+| `TRANSAK_TESTNET_BRIDGE` | No | Testnet only: `true` swaps the user's USDC for Transak's test token ([ADR 0011](docs/adr/0011-testnet-bridge-to-transak-test-token.md)) |
+| `CARD_TOKEN_ENCRYPTION_KEY` | **Yes** | 32 bytes (64 hex characters or base64) to encrypt the users' Immersve sessions. Required for the card |
+| `CARD_MIRROR_ENABLED` | No | Testnet only: `true` keeps the card's balance equal to the wallet's and allows test purchases ([ADR 0013](docs/adr/0013-testnet-card-mirrors-wallet-balance.md)) |
+| `IMMERSVE_API_URL` · `IMMERSVE_CLIENT_APP_ID` · `IMMERSVE_LOGIN_ORIGIN` · `IMMERSVE_LOGIN_NETWORK` · `IMMERSVE_CARD_PROGRAM_ID` · `IMMERSVE_FUNDING_CHANNEL_ID` | No | Immersve; by default, its public sandbox |
 
-## API
+</details>
 
-Every route requires `Authorization: Bearer <Privy access token>`. Every endpoint is specified
-in [openapi.yaml](openapi.yaml) (request and response bodies, error codes); this table is the
-quick map.
+<details>
+<summary><b>API</b></summary>
 
-| Method | Route | Who | What it does |
-|---|---|---|---|
-| `GET` / `POST` | `/api/faucet` | User / non-admin | Faucet status / request a drip |
-| `GET` / `PATCH` | `/api/admin` | Admin | Treasury, settings, stats, transfer limits / pause or resume the faucet |
-| `GET` | `/api/activity?limit=3` | User | Latest movements from the viewer's point of view |
-| `POST` | `/api/withdrawals/validate-key` | Non-admin | Validate a Bre-B key, return the holder |
-| `POST` | `/api/withdrawals/quote` | Non-admin | Bre-B quote |
-| `GET` / `POST` | `/api/withdrawals` | Non-admin | List cash-outs / start one (returns the authorization to sign) |
-| `GET` | `/api/withdrawals/[id]` | Owner | Cash-out status (advanced against chain and provider) |
-| `POST` | `/api/withdrawals/[id]/deposit` | Owner | Submit the signature; the treasury broadcasts the deposit |
-| `GET` | `/api/withdrawals/[id]/receipt` | Owner | PDF receipt (completed only) |
-| — | `/api/purchases/*`, `/api/webhooks/coinflow` | — | Add funds — see `openapi.yaml` |
-| — | `/api/transfers/*`, `/api/send/recents` | — | Send → USDC — see `openapi.yaml` |
-| — | `/api/card/*` | Non-admin | Virtual card — see `openapi.yaml` |
+<br>
 
-## Tests
+Every route requires `Authorization: Bearer <Privy access token>`, except the webhook, which
+verifies Coinflow's signature. [openapi.yaml](openapi.yaml) specifies every endpoint, with its
+bodies and its error codes.
 
-```bash
-npm test
-```
+| Route | Who | What it does |
+|---|---|---|
+| `/api/activity` | Any user | Latest movements, from the viewer's point of view |
+| `/api/purchases/*` | Non-admin | Add money: quote, checkout, state and receipt |
+| `/api/transfers/*` · `/api/send/recents` | Non-admin | USDC to another user: lookup, limits, signature, state and receipt |
+| `/api/withdrawals/*` | Non-admin | Colombia: key check, quote, deposit, state and receipt |
+| `/api/mx-withdrawals/*` | Non-admin | Mexico: limits, quote, Transak order, signature, state and receipt |
+| `/api/card/*` | Non-admin | Virtual card: login, creation, PIN, freeze, details and test purchases |
+| `/api/faucet` | Non-admin to request | Test faucet |
+| `/api/admin` | Admin | Treasury, settings, stats and faucet pause |
+| `/api/webhooks/coinflow` | Coinflow | Purchase events |
 
-Tests run against a separate database (`offramp_test`), migrated and emptied before each run,
-with fake providers and a fake chain (EIP-3009 signatures are real). Highlights:
-`purchases.*` (Add funds), `transfers.*` (Send → USDC), `withdrawals.*` (cash-out),
-`offramp.contract` / `simulated.scenarios` / `mural.mapping` (Mural adapter), `receipt` (PDF).
-`tests/live/` talks to Amoy for real and spends treasury gas: only with
-`LIVE=1 npx vitest run tests/live`.
+</details>
 
-## Deploy
+<details>
+<summary><b>Deploy</b></summary>
 
-- **Railway**, project with two services: `usdc_wallet` (this app) and `Postgres`
-  (`DATABASE_URL=${{Postgres.DATABASE_URL}}`). The other variables are the ones in `.env.example`.
-- **Every push to `main` is published automatically** (2–4 minutes). Migrations in
-  `db/migrations/` are applied on startup.
-- With Claude Code, `/deploy` runs the checks (types, lint, tests, build, secret scan), merges
-  the current branch into `main` and waits until the site responds.
+<br>
+
+- **Railway**, with two services: the app and Postgres (`DATABASE_URL=${{Postgres.DATABASE_URL}}`).
+- **Every push to `main` is published automatically** (2–4 minutes). Migrations in `db/migrations/`
+  are applied on startup.
 - A new public URL must be added to Privy's *Allowed origins* and, for webhooks, to Coinflow.
 
-## Documentation map
+</details>
+
+## Where everything is
 
 | File | For |
 |---|---|
-| [ARCHITECTURE.md](ARCHITECTURE.md) | How the system works: money flows, treasury and gas, auth, consistency |
+| [docs/business.md](docs/business.md) | Product, users, business rules and glossary |
+| [specs/](specs/) | One folder per feature: spec, plan, build decisions and prototype |
 | [docs/adr/](docs/adr/) | Product and architecture decisions, one per file |
-| [docs/business.md](docs/business.md) | Product, actors, business rules, glossary |
-| [docs/status.md](docs/status.md) | What's done, accounts and configuration, pending work |
+| [ARCHITECTURE.md](ARCHITECTURE.md) | How the system works: money flows, treasury, sign-in, consistency |
 | [docs/providers/](docs/providers/) | One file per external provider |
 | [docs/runbooks/](docs/runbooks/) | What to do when something breaks |
-| [specs/](specs/) | One folder per feature: spec, build plan, build decisions, prototype |
-| [AGENTS.md](AGENTS.md) · [CLAUDE.md](CLAUDE.md) | Instructions for AI coding agents |
+| [docs/status.md](docs/status.md) | What's done and what's pending |
 | [openapi.yaml](openapi.yaml) | API contract |
+| [AGENTS.md](AGENTS.md) · [CLAUDE.md](CLAUDE.md) | The rules the AI agent works under |
 
-## Limitations
+## Known limits
 
-- *Last transactions* only shows movements made by the app (public Amoy RPCs reject `eth_getLogs`).
-- The treasury key lives in an environment variable: acceptable only on testnet.
-- Cash-out works only with the Mural simulator; only Bre-B is in the UI (ACH is in the adapter).
-- If a cash-out fails after the deposit, the refund is manual.
-- `/admin` doesn't list purchases, cash-outs or USDC transfers; transfer limits are read-only there.
-- USDC can only be sent to registered users by email: no external addresses, no invitations.
+- Activity shows only the movements made by the app, not transfers from other wallets.
+- USDC can only be sent to registered users: no external addresses, no invitations.
+- If a transfer to Colombia fails after the deposit, the refund is manual.
+- The treasury key lives in an environment variable, which is acceptable only on a test network.
+- `/admin` doesn't list purchases, transfers or cash-outs.
