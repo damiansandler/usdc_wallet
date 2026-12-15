@@ -1,5 +1,5 @@
 /**
- * End-to-end cash-out flow with the Mural simulator, an in-memory SQLite database
+ * End-to-end cash-out flow with the Mural simulator, the test Postgres database
  * and a fake "network". EIP-3009 signatures are real (viem local keys).
  */
 import { randomUUID } from 'node:crypto';

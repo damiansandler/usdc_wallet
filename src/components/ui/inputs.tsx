@@ -28,7 +28,7 @@ export function AmountInput({
   autoFocus?: boolean;
   disabled?: boolean;
   ariaLabel?: string;
-  /** Decimales permitidos (USDC: 6, centavos: 2). */
+  /** Decimals allowed (USDC: 6, cents: 2). */
   maxDecimals?: number;
 }) {
   const id = useId();

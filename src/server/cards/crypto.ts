@@ -5,7 +5,7 @@ import { config } from '@/server/config';
 /**
  * Immersve session tokens are user credentials: they are stored encrypted (AES-256-GCM)
  * so a copy of the database alone is not enough to operate someone's card.
- * Formato: base64(iv[12] | tag[16] | texto cifrado).
+ * Format: base64(iv[12] | tag[16] | ciphertext).
  */
 export function sealToken(plain: string): string {
   const iv = randomBytes(12);

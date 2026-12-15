@@ -223,7 +223,7 @@ describe('1.3 lifecycle invariants and MXN amounts', () => {
     const t = await insertTransfer('created', null);
     expect(await pgError(`UPDATE transfers SET status = 'pending' WHERE id = $1`, [t])).toBe(CHECK);
     expect(await pgError(`UPDATE transfers SET status = 'confirmed' WHERE id = $1`, [t])).toBe(CHECK);
-    await query(`UPDATE transfers SET status = 'pending', tx_hash = $2 WHERE id = $1`, [t, hash()]); // camino real
+    await query(`UPDATE transfers SET status = 'pending', tx_hash = $2 WHERE id = $1`, [t, hash()]); // the real path
     await query(`UPDATE transfers SET status = 'confirmed' WHERE id = $1`, [t]);
     await insertTransfer('failed', null);
   });

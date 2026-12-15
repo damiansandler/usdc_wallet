@@ -428,8 +428,8 @@ describe('C20: never marked failed because of delay', () => {
   });
 });
 
-describe('movimientos y recientes', () => {
-  it('C24/C25: emisor ve Transfer "Sent to" y destinatario ve Deposit "Received from"', async () => {
+describe('movements and recents', () => {
+  it('C24/C25: the sender sees Transfer "Sent to" and the recipient sees Deposit "Received from"', async () => {
     const { start, sign, deps, sender, maria, chain } = setup();
     const { transfer } = await start('10');
     await submitTransfer(sender, transfer.id, await sign(transfer.authorization), deps);
@@ -476,7 +476,7 @@ describe('movimientos y recientes', () => {
     const { start, sign, deps, sender, maria, chain } = setup();
     const { transfer } = await start('10');
     await submitTransfer(sender, transfer.id, await sign(transfer.authorization), deps);
-    for (let i = 0; i < 6; i++) await start('1'); // abre y cierra Privy seis veces
+    for (let i = 0; i < 6; i++) await start('1'); // opens and closes Privy six times
     chain.txState = 'confirmed';
 
     const mine = await transferActivityFor(sender.id, deps, 3);

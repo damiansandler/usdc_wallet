@@ -22,7 +22,7 @@ describe('token sealing', () => {
     const sealed = sealToken('refresh-secret-123');
     expect(sealed).not.toContain('refresh-secret-123');
     expect(openToken(sealed)).toBe('refresh-secret-123');
-    // Mismo texto, distinto resultado (IV aleatorio).
+    // Same text, different result (random IV).
     expect(sealToken('refresh-secret-123')).not.toBe(sealed);
   });
 

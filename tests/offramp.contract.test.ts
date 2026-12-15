@@ -2,7 +2,7 @@
  * Contract tests: describe the behavior the app expects from ANY OffRampProvider.
  * They run against the simulator by default; with OFFRAMP_PROVIDER=mural they run against the real Mural.
  *
- *   npm test                                   → simulador
+ *   npm test                                   → simulator
  *   OFFRAMP_PROVIDER=mural OFFRAMP_TEST_BREB_KEY=@... npm test -- contract   → sandbox real
  *
  * They use no magic keys or anything specific to the simulator.

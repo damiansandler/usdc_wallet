@@ -91,7 +91,7 @@ async function testTokenView(): Promise<{ balance: string; minWithdrawalUsdc: st
   if (!on) return null;
   try {
     const balance = await treasuryTestTokenBalance();
-    // USDC (6 decimales) → TRNSK (18): mismo monto.
+    // USDC (6 decimals) → TRNSK (18): same amount.
     const minUnits = min * 10n ** BigInt(TRANSAK_TEST_TOKEN_DECIMALS - USDC_DECIMALS);
     return {
       balance: formatUnits(balance, TRANSAK_TEST_TOKEN_DECIMALS),

@@ -110,7 +110,7 @@ function useEmailSignIn(notice: string | null) {
   return { email, setEmail, code, setCode, step, error, setError, codeRejected, setCodeRejected, resent, sending, verifying, emailOk, waitS, submitEmail, submitCode, resend, changeEmail };
 }
 
-/* ------------------------------- Lado azul ------------------------------- */
+/* ------------------------------- Blue side ------------------------------- */
 
 function Rings({ className }: { className: string }) {
   return (

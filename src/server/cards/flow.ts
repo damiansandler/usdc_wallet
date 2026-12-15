@@ -82,7 +82,7 @@ export async function completeLogin(user: CardUser, input: { requestId: string; 
   return getCardState(user, deps);
 }
 
-// --------------------------------------------------------------------------- estado
+// --------------------------------------------------------------------------- state
 
 /** Where the user is in the signup, or their active card with the available balance (= their USDC). */
 export async function getCardState(user: CardUser, deps: CardDeps): Promise<CardState> {
@@ -161,7 +161,7 @@ export async function createCard(user: CardUser, input: { phone: string; nicknam
   return getCardState(user, deps);
 }
 
-// --------------------------------------------------------------------------- administrar
+// --------------------------------------------------------------------------- manage
 
 async function requireCard(user: CardUser, deps: CardDeps) {
   const session = await guard(() => accessToken(user, deps));

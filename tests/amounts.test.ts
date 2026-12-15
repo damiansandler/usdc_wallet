@@ -41,7 +41,7 @@ describe('usdcToCentsString / centsStringToUsdc', () => {
     expect(usdcToCentsString('5.675', 'down')).toBe('567');
     expect(usdcToCentsString('5.675', 'half-up')).toBe('568');
     expect(usdcToCentsString('5.674', 'half-up')).toBe('567');
-    expect(usdcToCentsString('5.670')).toBe('567'); // ceros extra no cuentan
+    expect(usdcToCentsString('5.670')).toBe('567'); // extra zeros don't count
   });
 
   it('rejects invalid input', () => {
