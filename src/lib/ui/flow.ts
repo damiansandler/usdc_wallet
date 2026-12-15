@@ -48,3 +48,6 @@ export function floor2(v: string) {
   const [i, d = ''] = v.split('.');
   return d ? `${i}.${d.slice(0, 2)}`.replace(/\.?0+$/, '') || '0' : i;
 }
+
+/** `busy` value while Privy's dialog waits for the user's signature: the app's own button shows no spinner then. */
+export const WAITING_CONFIRMATION = 'waiting_confirmation';

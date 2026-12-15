@@ -9,8 +9,7 @@ import { Button } from '../ui/button';
 import { AlertIcon, ChevronRightIcon, CopyIcon, DepositIcon, DownloadIcon, ExternalIcon, ListIcon, SendIcon } from '../ui/icons';
 import { StatusSteps, type Step } from '../ui/progress';
 import { useReceiptDownload } from '../ui/use-receipt';
-
-const EXPLORER = 'https://amoy.polygonscan.com';
+import { txUrl } from '@/lib/explorer';
 
 /** Amounts with at least 2 decimals ("1" → "1.00") without losing USDC precision ("0.000001"). */
 const formatAmount = (v: string) => Number(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 6 });
@@ -305,7 +304,7 @@ export function ActivityDetail({ item, onClose }: { item: ActivityItem; onClose:
           <div className="flex items-center justify-between gap-4 py-3.5">
             <dt className="text-sm text-muted">Transaction</dt>
             <dd className="flex items-center gap-1">
-              <a href={`${EXPLORER}/tx/${item.txHash}`} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center gap-1 font-mono text-sm font-semibold text-hero">
+              <a href={txUrl(item.txHash)} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center gap-1 font-mono text-sm font-semibold text-hero">
                 {item.txHash.slice(0, 6)}…{item.txHash.slice(-4)}
                 <ExternalIcon className="w-3.5 h-3.5" />
               </a>

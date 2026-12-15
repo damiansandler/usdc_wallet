@@ -34,10 +34,4 @@ export function toPublicPayment(p: CardPayment) {
   };
 }
 
-/** JSON body as an object (empty if it is not valid JSON). */
-export async function jsonBody(request: Request): Promise<Record<string, unknown>> {
-  const body = await request.json().catch(() => null);
-  return body && typeof body === 'object' ? (body as Record<string, unknown>) : {};
-}
-
 export const bad = (error: string) => Response.json({ error, code: 'invalid_request' }, { status: 400 });

@@ -6,7 +6,7 @@ import { withAdvisoryLock, withTransaction } from '@/server/db';
 import { toScaled } from '@/server/amounts';
 import type { SendResult } from '@/server/treasury';
 import { isCertainRejection } from '@/server/tx-rejection';
-import { isValidAuthorizationSignature, newAuthorization, typedDataFor, type TransferAuthorization } from '@/server/eip3009';
+import { isValidAuthorizationSignature, newAuthorization, typedDataFor, type TransferAuthorization, DROP_MARGIN_MS, MIN_VALIDITY_MS } from '@/server/eip3009';
 import { listWithdrawals } from '@/server/co-withdrawals/store';
 import {
   findByIdempotencyKey,
@@ -75,13 +75,6 @@ export type TransferDeps = {
 export type Sender = { id: string; email: string | null; walletAddress: Address };
 
 export type LookupStatus = 'found' | 'not_found' | 'self' | 'cannot_receive';
-
-// A transfer that does not show up on chain is considered dropped only once its authorization has expired (plus
-// a margin for clocks and blocks) and the contract confirms the nonce was not used: before that it could still
-// be mined, and marking it failed would allow a second transfer (double payment).
-const DROP_MARGIN_MS = 2 * 60 * 1000;
-// An authorization about to expire is not broadcast: it would revert and the treasury would pay the gas.
-const MIN_VALIDITY_MS = 60 * 1000;
 
 const NETWORK_REJECTED = 'The network rejected the transfer.';
 const EXPIRED = 'The authorization expired before it was signed.';

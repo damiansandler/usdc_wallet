@@ -6,7 +6,7 @@ import { withAdvisoryLock, withAdvisoryTryLock, withTransaction } from '@/server
 import { logEvent } from '@/server/logs';
 import { toScaled } from '@/server/amounts';
 import { isCertainRejection } from '@/server/tx-rejection';
-import { isValidAuthorizationSignature, newAuthorization, typedDataFor } from '@/server/eip3009';
+import { isValidAuthorizationSignature, newAuthorization, typedDataFor, MIN_VALIDITY_MS, DROP_MARGIN_MS } from '@/server/eip3009';
 import { accessToken, CardError, guard, UNAVAILABLE, type CardDeps, type CardUser } from './session';
 import {
   expireStaleCreated,
@@ -35,10 +35,6 @@ import { CardProviderError } from './types';
 const MIN_AMOUNT = 10_000n; // 0.01 USDC
 const MAX_AMOUNT = 100_000_000n; // 100 USDC
 const MERCHANT_MAX = 40;
-// An authorization about to expire is not broadcast (it would revert and the treasury would pay the gas).
-const MIN_VALIDITY_MS = 60 * 1000;
-// Margin for clocks and blocks before an expired authorization is considered dead.
-const DROP_MARGIN_MS = 2 * 60 * 1000;
 // A refund whose transaction does not show up on chain after this time is reported for review.
 const STUCK_REFUND_MS = 30 * 60 * 1000;
 

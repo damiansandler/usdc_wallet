@@ -18,11 +18,6 @@ export function handleError(e: unknown): Response {
   return baseHandleError(e);
 }
 
-export async function jsonBody(request: Request): Promise<Record<string, unknown>> {
-  const body = await request.json().catch(() => null);
-  return body && typeof body === 'object' ? (body as Record<string, unknown>) : {};
-}
-
 const mxn = (cents: bigint | null) => (cents === null ? null : `${cents / 100n}.${String(cents % 100n).padStart(2, '0')}`);
 
 /** Public view for the owner: no wallets, deposit addresses, authorization or personal data. */

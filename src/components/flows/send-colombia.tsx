@@ -4,20 +4,20 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSignTypedData } from '@privy-io/react-auth';
 import { ApiError, useApi } from '@/lib/api';
 import { formatCop } from '@/lib/format';
-import { floor2, message, messageAfterSigning, withDomainType, type TypedData } from '@/lib/ui/flow';
+import { floor2, message, messageAfterSigning, withDomainType, type TypedData, WAITING_CONFIRMATION } from '@/lib/ui/flow';
 import { cashFailureMoney, cashNoticeKind, cleanProviderText, exactUsd } from '@/lib/ui/cash';
 import { cashSteps } from '@/lib/ui/steps';
 import { cashPrompt } from '@/lib/ui/sign';
 import { AvailableBalance, SheetFrame } from '../sheet';
 import { Button } from '../ui/button';
-import { AlertIcon, BankIcon, CheckIcon, Flag, InfoIcon, Spinner } from '../ui/icons';
+import { BankIcon, CheckIcon, Flag, InfoIcon, Spinner } from '../ui/icons';
 import { AmountInput, TextField } from '../ui/inputs';
 import { DoneScreen, NoticeScreen, WaitingScreen } from '../ui/outcome';
 import { StatusSteps } from '../ui/progress';
 import { useReceiptDownload } from '../ui/use-receipt';
-
-const EXPLORER = 'https://amoy.polygonscan.com';
-const usd = (v: string) => Number(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+import { txUrl } from '@/lib/explorer';
+import { usd } from '@/lib/ui/format';
+import { ErrorBox } from '@/components/ui/error-box';
 
 type WithdrawalStatus =
   | 'quoted'
@@ -302,7 +302,7 @@ export function SendColombiaSheet({
                 { label: 'Network fee', value: 'Covered', tone: 'positive' },
                 { label: 'Bre-B key', value: key, mono: true },
                 ...(w.depositTxHash
-                  ? [{ label: 'Transaction', value: `${w.depositTxHash.slice(0, 6)}…${w.depositTxHash.slice(-6)}`, href: `${EXPLORER}/tx/${w.depositTxHash}`, copy: w.depositTxHash }]
+                  ? [{ label: 'Transaction', value: `${w.depositTxHash.slice(0, 6)}…${w.depositTxHash.slice(-6)}`, href: txUrl(w.depositTxHash), copy: w.depositTxHash }]
                   : []),
                 { label: 'Date', value: new Date(w.createdAt).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' }) },
               ],
@@ -538,8 +538,6 @@ export function SendColombiaSheet({
   );
 }
 
-const WAITING_CONFIRMATION = 'waiting_confirmation';
-
 function Line({ label, value, note, positive }: { label: string; value: string; note?: string; positive?: boolean }) {
   return (
     <div className="flex items-center justify-between gap-4 py-[13px]">
@@ -549,14 +547,5 @@ function Line({ label, value, note, positive }: { label: string; value: string; 
         {note && <span className="ml-1.5 text-meta font-medium text-muted">{note}</span>}
       </dd>
     </div>
-  );
-}
-
-function ErrorBox({ text }: { text: string }) {
-  return (
-    <p role="alert" className="mt-4 flex gap-2 rounded-2xl bg-danger-tint px-3.5 py-3 text-sm font-medium text-danger">
-      <AlertIcon className="mt-0.5 w-4 h-4 shrink-0" strokeWidth={2.2} />
-      {text}
-    </p>
   );
 }

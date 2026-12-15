@@ -107,3 +107,13 @@ export function transferWithAuthorizationArgs(auth: TransferAuthorization, signa
   const m = message(auth);
   return [m.from, m.to, m.value, m.validAfter, m.validBefore, m.nonce, signature] as const;
 }
+
+/** An authorization this close to expiring isn't broadcast: it would revert and the treasury would pay the gas. */
+export const MIN_VALIDITY_MS = 60 * 1000;
+
+/**
+ * Margin for clocks and blocks after an authorization expires. Only then, and if the contract confirms the nonce
+ * wasn't used, a send that isn't on chain counts as dropped: before that it can still be mined, and calling it
+ * failed would invite a second one (double payment, ADR 0009).
+ */
+export const DROP_MARGIN_MS = 2 * 60 * 1000;

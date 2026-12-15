@@ -12,9 +12,8 @@ import { AmountInput } from '../ui/inputs';
 import { DoneScreen, NoticeScreen, WaitingScreen } from '../ui/outcome';
 import { StatusSteps } from '../ui/progress';
 import { useReceiptDownload } from '../ui/use-receipt';
-
-const EXPLORER = 'https://amoy.polygonscan.com';
-const usd = (v: string) => Number(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+import { txUrl } from '@/lib/explorer';
+import { usd } from '@/lib/ui/format';
 
 type Fees = { card: string; chargebackProtection: string; gas: string; network: string; fx: string; total: string };
 
@@ -234,7 +233,7 @@ export function AddMoneySheet({ onClose }: { onClose: () => void }) {
                 { label: 'Fees', value: `$${p.fees.total}` },
                 { label: 'Total paid', value: `$${p.totalUsd}` },
                 ...(p.forwardTxHash
-                  ? [{ label: 'Transaction', value: `${p.forwardTxHash.slice(0, 6)}…${p.forwardTxHash.slice(-6)}`, href: `${EXPLORER}/tx/${p.forwardTxHash}`, copy: p.forwardTxHash }]
+                  ? [{ label: 'Transaction', value: `${p.forwardTxHash.slice(0, 6)}…${p.forwardTxHash.slice(-6)}`, href: txUrl(p.forwardTxHash), copy: p.forwardTxHash }]
                   : []),
                 { label: 'Date', value: new Date(p.depositedAt ?? p.createdAt).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' }) },
               ],

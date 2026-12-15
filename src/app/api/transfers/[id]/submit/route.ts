@@ -1,7 +1,8 @@
 import type { Hex } from 'viem';
 import { transferDeps } from '@/server/transfers/deps';
 import { submitTransfer } from '@/server/transfers/flow';
-import { handleError, jsonBody, requireTransferUser, toPublic } from '@/server/transfers/http';
+import { handleError, requireTransferUser, toPublic } from '@/server/transfers/http';
+import { jsonBody } from '@/server/http';
 
 /** Receives the user's EIP-3009 signature; the treasury broadcasts the transfer and pays the gas. Body: { signature } */
 export async function POST(request: Request, ctx: RouteContext<'/api/transfers/[id]/submit'>) {

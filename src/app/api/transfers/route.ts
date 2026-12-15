@@ -1,6 +1,7 @@
 import { transferDeps } from '@/server/transfers/deps';
 import { startTransfer } from '@/server/transfers/flow';
-import { handleError, jsonBody, requireTransferUser, toPublic } from '@/server/transfers/http';
+import { handleError, requireTransferUser, toPublic } from '@/server/transfers/http';
+import { jsonBody } from '@/server/http';
 
 /**
  * Starts a USDC transfer to another user and returns the authorization to sign.

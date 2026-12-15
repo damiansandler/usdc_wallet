@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useSignTypedData } from '@privy-io/react-auth';
 import { ApiError, useApi } from '@/lib/api';
-import { floor2, message, withDomainType, type TypedData } from '@/lib/ui/flow';
+import { floor2, message, withDomainType, type TypedData, WAITING_CONFIRMATION } from '@/lib/ui/flow';
 import { usdcPrompt } from '@/lib/ui/sign';
 import { AvailableBalance, initialsOf, SheetFrame } from '../sheet';
 import { Button, Pill } from '../ui/button';
@@ -11,8 +11,9 @@ import { AlertIcon, CheckIcon, ChevronRightIcon, InfoIcon, MailIcon, Spinner } f
 import { AmountInput } from '../ui/inputs';
 import { DoneScreen, NoticeScreen, WaitingScreen } from '../ui/outcome';
 import { useReceiptDownload } from '../ui/use-receipt';
+import { txUrl } from '@/lib/explorer';
+import { ErrorBox } from '@/components/ui/error-box';
 
-const EXPLORER = 'https://amoy.polygonscan.com';
 const money = (v: string) => Number(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 type TransferStatus = 'created' | 'pending' | 'confirmed' | 'failed';
@@ -32,8 +33,6 @@ type Limits = { minUsdc: string; maxPerDayUsdc: string; usedUsdc: string; remain
 type LookupState = { state: 'idle' | 'checking' | 'found' | 'not_found' | 'self' | 'cannot_receive' | 'error'; email: string; error?: string };
 
 type Step = 'recipient' | 'amount' | 'review' | 'status';
-
-const WAITING_CONFIRMATION = 'waiting_confirmation';
 // After this long without confirmation, tell the user it will arrive (never shown as failed because of a delay).
 const SLOW_AFTER_MS = 2 * 60 * 1000;
 
@@ -250,7 +249,7 @@ export function SendUsdcSheet({
                 { label: 'To', value: to },
                 { label: 'Fee', value: '$0.00 · network covered' },
                 ...(transfer.txHash
-                  ? [{ label: 'Transaction', value: `${transfer.txHash.slice(0, 6)}…${transfer.txHash.slice(-6)}`, href: `${EXPLORER}/tx/${transfer.txHash}`, copy: transfer.txHash }]
+                  ? [{ label: 'Transaction', value: `${transfer.txHash.slice(0, 6)}…${transfer.txHash.slice(-6)}`, href: txUrl(transfer.txHash), copy: transfer.txHash }]
                   : []),
                 { label: 'Date', value: new Date(transfer.submittedAt ?? transfer.createdAt).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' }) },
               ],
@@ -575,22 +574,13 @@ function TechnicalHash({ hash }: { hash: string }) {
   return (
     <details className="rounded-3xl border border-line bg-white px-5 text-left">
       <summary className="flex min-h-12 cursor-pointer list-none items-center text-sm font-semibold text-ink">Technical details</summary>
-      <a href={`${EXPLORER}/tx/${hash}`} target="_blank" rel="noopener noreferrer" className="flex min-h-11 items-center justify-between border-t border-line text-sm">
+      <a href={txUrl(hash)} target="_blank" rel="noopener noreferrer" className="flex min-h-11 items-center justify-between border-t border-line text-sm">
         <span className="text-muted">Transaction</span>
         <span className="font-mono font-semibold text-hero">
           {hash.slice(0, 8)}…{hash.slice(-6)} ↗
         </span>
       </a>
     </details>
-  );
-}
-
-function ErrorBox({ text }: { text: string }) {
-  return (
-    <p role="alert" className="mt-4 flex gap-2 rounded-2xl bg-danger-tint px-3.5 py-3 text-sm font-medium text-danger">
-      <AlertIcon className="mt-0.5 w-4 h-4 shrink-0" strokeWidth={2.2} />
-      {text}
-    </p>
   );
 }
 

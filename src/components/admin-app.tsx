@@ -4,8 +4,8 @@ import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useExportWallet, usePrivy } from '@privy-io/react-auth';
 import { ApiError, useApi } from '@/lib/api';
+import { txUrl, addressUrl } from '@/lib/explorer';
 
-const EXPLORER = 'https://amoy.polygonscan.com';
 const LOW_POL = 0.05; // warning when gas is running low
 
 type AdminData = {
@@ -178,7 +178,7 @@ function Dashboard() {
               {copied ? 'Copied' : 'Copy'}
             </button>
             <a
-              href={`${EXPLORER}/address/${treasury.address}`}
+              href={addressUrl(treasury.address)}
               target="_blank"
               rel="noopener noreferrer"
               className="text-xs font-semibold px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-200"
@@ -346,7 +346,7 @@ function Dashboard() {
                     </td>
                     <td className="py-2 font-mono">
                       {d.tx_hash ? (
-                        <a href={`${EXPLORER}/tx/${d.tx_hash}`} target="_blank" rel="noopener noreferrer" className="text-slate-600 hover:text-slate-900">
+                        <a href={txUrl(d.tx_hash)} target="_blank" rel="noopener noreferrer" className="text-slate-600 hover:text-slate-900">
                           {short(d.tx_hash)} ↗
                         </a>
                       ) : (

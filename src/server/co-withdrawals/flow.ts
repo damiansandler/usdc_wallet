@@ -16,7 +16,7 @@ import {
 import type { OffRampProvider, Recipient, SimulatedOffRampProvider } from '@/server/offramp/types';
 import type { SendResult } from '@/server/treasury';
 import { isCertainRejection } from '@/server/tx-rejection';
-import { isValidAuthorizationSignature, newAuthorization, typedDataFor, type TransferAuthorization } from '@/server/eip3009';
+import { isValidAuthorizationSignature, newAuthorization, typedDataFor, type TransferAuthorization, DROP_MARGIN_MS, MIN_VALIDITY_MS } from '@/server/eip3009';
 import { outcomeFromPayout, TERMINAL } from './status';
 import { findByClientKey, getWithdrawal, insertWithdrawal, listWithdrawals, updateWithdrawal, type Withdrawal } from './store';
 
@@ -60,13 +60,6 @@ export type WithdrawalDeps = {
 };
 
 export type SessionUser = { id: string; email: string | null; walletAddress: Address };
-
-// A deposit that does not show up on chain is only written off once its authorization expired (plus a
-// margin for clocks and blocks) and the contract confirms it was not used: before that it can still be mined, and
-// saying "nothing moved" invites the user to send the money twice (ADR 0009).
-const DROP_MARGIN_MS = 2 * 60 * 1000;
-// An authorization about to expire isn't broadcast: it would revert and the treasury would pay the gas.
-const MIN_VALIDITY_MS = 60 * 1000;
 
 // --------------------------------------------------------------------------- start
 

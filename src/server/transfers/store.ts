@@ -1,6 +1,6 @@
 import 'server-only';
 import type { PoolClient } from 'pg';
-import { query } from '@/server/db';
+import { query, DAY_MS } from '@/server/db';
 import type { TransferAuthorization } from '@/server/eip3009';
 
 /**
@@ -187,8 +187,6 @@ export async function pendingTransfers(userId: string | null, limit = 50): Promi
     : await query<Row>(`SELECT * FROM transfers WHERE status = 'pending' ORDER BY created_at LIMIT $1`, [limit]);
   return rows.map(toTransfer);
 }
-
-export const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
  * Transfers the user should see in their activity, newest first:

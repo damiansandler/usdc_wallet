@@ -1,6 +1,6 @@
 import 'server-only';
 import type { PoolClient } from 'pg';
-import { query } from '@/server/db';
+import { query, DAY_MS } from '@/server/db';
 import type { TransferAuthorization } from '@/server/eip3009';
 
 /** Mexico withdrawal states (spec 003, "Withdrawal states"). */
@@ -172,8 +172,6 @@ export async function transition(
   const [row] = await query<Row>(`UPDATE mx_withdrawals SET ${[...sets, 'updated_at = $3'].join(', ')} WHERE ${where} RETURNING *`, params);
   return row ? toWithdrawal(row) : null;
 }
-
-export const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** What was withdrawn or is in progress in the last 24 h (canceled, failed and returned ones do not count). */
 export async function usageOf(db: Db, userId: string, now: number): Promise<bigint> {

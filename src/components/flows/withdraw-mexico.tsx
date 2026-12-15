@@ -3,20 +3,22 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSignTypedData } from '@privy-io/react-auth';
 import { ApiError, useApi } from '@/lib/api';
-import { floor2, message, withDomainType, type TypedData } from '@/lib/ui/flow';
+import { floor2, message, withDomainType, type TypedData, WAITING_CONFIRMATION } from '@/lib/ui/flow';
 import { mxCancelCopy, mxFailure, mxNotice, mxPattern } from '@/lib/ui/mx';
 import { mxPrompt } from '@/lib/ui/sign';
 import { mxSteps } from '@/lib/ui/steps';
 import { AvailableBalance, SheetFrame } from '../sheet';
 import { Button, Pill } from '../ui/button';
-import { AlertIcon, CardIcon, ChevronDownIcon, ChevronRightIcon, Flag, GlobeIcon, InfoIcon, LockIcon, Spinner } from '../ui/icons';
+import { CardIcon, ChevronDownIcon, ChevronRightIcon, Flag, GlobeIcon, InfoIcon, LockIcon, Spinner } from '../ui/icons';
 import { AmountInput, TextField } from '../ui/inputs';
 import { BusyOverlay, DoneScreen, NoticeScreen, WaitingScreen } from '../ui/outcome';
 import { StatusSteps } from '../ui/progress';
 import { useReceiptDownload } from '../ui/use-receipt';
+import { txUrl } from '@/lib/explorer';
+import { usd } from '@/lib/ui/format';
+import { MX_STATES } from '@/lib/mx-states';
+import { ErrorBox } from '@/components/ui/error-box';
 
-const EXPLORER = 'https://amoy.polygonscan.com';
-const usd = (v: string) => Number(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const num2 = (v: string | null | undefined) => (v ? Number(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '—');
 const short = (v: string) => (v.length > 16 ? `${v.slice(0, 8)}…${v.slice(-5)}` : v);
 
@@ -49,15 +51,7 @@ type Details = { firstName: string; lastName: string; mobile: string; dob: strin
 type Step = 'country' | 'amount' | 'details' | 'transak' | 'sign' | 'status';
 
 const EMPTY: Details = { firstName: '', lastName: '', mobile: '', dob: '', addressLine1: '', addressLine2: '', city: '', state: '', postCode: '' };
-const MX_STATES = [
-  'Aguascalientes', 'Baja California', 'Baja California Sur', 'Campeche', 'Chiapas', 'Chihuahua', 'Ciudad de México',
-  'Coahuila', 'Colima', 'Durango', 'Estado de México', 'Guanajuato', 'Guerrero', 'Hidalgo', 'Jalisco', 'Michoacán',
-  'Morelos', 'Nayarit', 'Nuevo León', 'Oaxaca', 'Puebla', 'Querétaro', 'Quintana Roo', 'San Luis Potosí', 'Sinaloa',
-  'Sonora', 'Tabasco', 'Tamaulipas', 'Tlaxcala', 'Veracruz', 'Yucatán', 'Zacatecas',
-];
 const ACTIVE = ['sending', 'processing', 'on_hold'];
-const WAITING_CONFIRMATION = 'waiting_confirmation';
-
 
 /** `demo`: the shared demo account can't withdraw (Transak asks for a code that goes to an email nobody reads). */
 export function WithdrawMexicoSheet({ balance, onClose, onCashColombia, demo = false }: { balance: string | null; onClose: () => void; onCashColombia?: () => void; demo?: boolean }) {
@@ -679,7 +673,7 @@ function StatusScreen({ withdrawal: w, now, onClose, onRetry }: { withdrawal: Wi
             <div className="flex min-h-11 items-center justify-between gap-4">
               <dt className="text-sm text-muted">Transaction</dt>
               <dd>
-                <a href={`${EXPLORER}/tx/${w.depositTxHash}`} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center font-mono text-sm font-semibold text-hero">
+                <a href={txUrl(w.depositTxHash)} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center font-mono text-sm font-semibold text-hero">
                   {short(w.depositTxHash)} ↗
                 </a>
               </dd>
@@ -749,7 +743,7 @@ function StatusScreen({ withdrawal: w, now, onClose, onRetry }: { withdrawal: Wi
               { label: 'Card', value: card },
               ...(w.transakOrderId ? [{ label: 'Transak order', value: short(w.transakOrderId), mono: true, copy: w.transakOrderId }] : []),
               ...(w.depositTxHash
-                ? [{ label: 'Transaction', value: `${w.depositTxHash.slice(0, 6)}…${w.depositTxHash.slice(-6)}`, href: `${EXPLORER}/tx/${w.depositTxHash}`, copy: w.depositTxHash }]
+                ? [{ label: 'Transaction', value: `${w.depositTxHash.slice(0, 6)}…${w.depositTxHash.slice(-6)}`, href: txUrl(w.depositTxHash), copy: w.depositTxHash }]
                 : []),
               { label: 'Date', value: new Date(w.completedAt ?? w.updatedAt).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' }) },
             ],
@@ -804,14 +798,5 @@ function Line({ label, value, positive, strong, mono }: { label: string; value: 
         {value}
       </dd>
     </div>
-  );
-}
-
-function ErrorBox({ text }: { text: string }) {
-  return (
-    <p role="alert" className="mt-4 flex gap-2 rounded-2xl bg-danger-tint px-3.5 py-3 text-sm font-medium text-danger">
-      <AlertIcon className="mt-0.5 w-4 h-4 shrink-0" strokeWidth={2.2} />
-      {text}
-    </p>
   );
 }
