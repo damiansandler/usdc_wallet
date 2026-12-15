@@ -179,7 +179,7 @@ endpoint, with its bodies and its error codes.
 | File | For |
 |---|---|
 | [docs/ai-workflow.md](docs/ai-workflow.md) | How AI agents built it: the cycle, a real case and what it missed |
-| [docs/product.md](docs/product.md) | The problem, who it's for, what is still a guess and the main metric |
+| [docs/product.md](docs/product.md) | The problem, the customer segments, the key decisions and the roadmap |
 | [docs/business.md](docs/business.md) | Flows, business rules, limits and glossary |
 | [specs/](specs/) | One folder per feature: spec, plan, build decisions and prototype |
 | [docs/adr/](docs/adr/) | Product and architecture decisions, one per file |
