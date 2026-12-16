@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { useSignTypedData } from '@privy-io/react-auth';
 import { ApiError, useApi } from '@/lib/api';
-import { purchaseDone } from '@/lib/ui/card';
+import { purchaseDone, purchaseOutcome } from '@/lib/ui/card';
 import { withDomainType, type TypedData } from '@/lib/ui/flow';
 import { sentence } from '@/lib/ui/format';
 import { cardPaymentPrompt } from '@/lib/ui/sign';
@@ -26,7 +26,7 @@ export function TestPurchase({ card, available, onDone, onClose }: { card: NonNu
   const [amount, setAmount] = useState('2.00');
   const [confirm, setConfirm] = useState<{ payment: CardPayment; typedData: TypedData } | null>(null);
   const [busy, setBusy] = useState(false);
-  const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
   // Approved purchase: shown with the receipt as a ticket, like the other transactions.
   const [approved, setApproved] = useState<CardPayment | null>(null);
   const [key, setKey] = useState(() => crypto.randomUUID());
@@ -34,15 +34,30 @@ export function TestPurchase({ card, available, onDone, onClose }: { card: NonNu
   const [signed, setSigned] = useState(false);
   const amountOk = /^\d+(\.\d{1,2})?$/.test(amount) && Number(amount) > 0;
 
+  const showOutcome = (p: CardPayment) => {
+    const outcome = purchaseOutcome(p);
+    if (outcome.kind === 'approved') setApproved(p);
+    else setProblem(outcome.text);
+    setConfirm(null);
+    // Finished: the next one is a different payment. Still being checked: trying again is this same one.
+    if (outcome.kind !== 'checking') setKey(crypto.randomUUID());
+  };
+
   const start = async () => {
     setBusy(true);
-    setResult(null);
+    setProblem(null);
     try {
       const r = await api<{ payment: CardPayment; typedData: TypedData }>('/api/card/payments', { method: 'POST', body: JSON.stringify({ merchant, amountUsdc: amount, idempotencyKey: key }) });
+      // Already signed (its answer never arrived): show how it's going, never sign it again.
+      if (r.payment.status !== 'created') {
+        showOutcome(r.payment);
+        void onDone().catch(() => undefined);
+        return;
+      }
       setConfirm({ payment: r.payment, typedData: r.typedData });
     } catch (e) {
       // Before signing, no money leaves the wallet.
-      setResult({ ok: false, text: `${sentence(e instanceof ApiError ? e.message : 'Could not start the payment')} Nothing was charged.` });
+      setProblem(`${sentence(e instanceof ApiError ? e.message : 'Could not start the payment')} Nothing was charged.`);
     } finally {
       setBusy(false);
     }
@@ -59,34 +74,20 @@ export function TestPurchase({ card, available, onDone, onClose }: { card: NonNu
       didSign = true;
       setSigned(true);
       const r = await api<{ payment: CardPayment }>(`/api/card/payments/${confirm.payment.id}/submit`, { method: 'POST', body: JSON.stringify({ signature }) });
-      const p = r.payment;
-      if (p.status !== 'declined' && p.status !== 'expired' && p.status !== 'not_collected') setApproved(p);
-      setResult(
-        p.status === 'declined'
-          ? { ok: false, text: `Declined at ${p.merchant}: ${p.declineReason ?? 'declined'}. No money was moved.` }
-          : p.status === 'expired'
-            ? { ok: false, text: 'This payment expired before it was sent. Nothing was charged. Start a new one.' }
-            : p.status === 'not_collected'
-              ? { ok: false, text: "Not collected: the USDC couldn't be taken from your wallet." }
-              : { ok: true, text: `$${formatMoney(p.amountUsdc)} at ${p.merchant}.` },
-      );
-      setConfirm(null);
-      // Payment finished: the next one is a different order.
-      setKey(crypto.randomUUID());
+      showOutcome(r.payment);
       await onDone();
     } catch (e) {
       // Only before signing can it be "you canceled the signature".
       const cancelled = !didSign && e instanceof Error && !(e instanceof ApiError) && /reject|denied|cancel/i.test(e.message);
       // After signing, the outcome may be unknown: nothing is asserted and the user is sent to check the transactions.
       const unsure = 'Check Card transactions before trying again.';
-      setResult({
-        ok: false,
-        text: cancelled
+      setProblem(
+        cancelled
           ? 'You cancelled the signature. Nothing was charged.'
           : !didSign && e instanceof ApiError
             ? `${sentence(e.message)} Nothing was charged.`
             : `${sentence(e instanceof ApiError ? e.message : "We couldn't confirm the payment")} ${unsure}`,
-      });
+      );
       // If it was already signed, the transactions are reloaded: the message tells the user to look at them.
       if (didSign) void onDone().catch(() => undefined);
       // Same key: tapping Pay again resumes the same payment (if the amount and the store didn't change).
@@ -174,7 +175,7 @@ export function TestPurchase({ card, available, onDone, onClose }: { card: NonNu
           </div>
         </>
       )}
-      {result && !result.ok && <ErrorBox text={result.text} />}
+      {problem && <ErrorBox text={problem} />}
     </SheetFrame>
   );
 }

@@ -1,7 +1,7 @@
 /** Fixes from the impeccable critique (2026-11-23): card and signing window (src/lib/ui/card.ts, sign.ts). */
 import { describe, expect, it } from 'vitest';
 import type { CardPayment } from '@/components/card/types';
-import { cardHint, embossedLabel, isPlaceholderHolder, purchaseDone, revealErrorText } from '@/lib/ui/card';
+import { cardHint, embossedLabel, isPlaceholderHolder, purchaseDone, purchaseOutcome, revealErrorText } from '@/lib/ui/card';
 import { cardPaymentPrompt, cashPrompt, mxPrompt, usdcPrompt } from '@/lib/ui/sign';
 
 const SANDBOX_HOLDER = 'test_RXhLJZwCJj PASSALL SiZcThPwcQ';
@@ -74,6 +74,28 @@ describe('test purchase ends on the receipt ticket', () => {
   it('says the money is still being collected when it is', () => {
     const rows = purchaseDone({ ...payment, status: 'collecting' }, '3541').ticket.rows;
     expect(rows.find((r) => r.label === 'Status')?.value).toBe('Approved · collecting');
+  });
+});
+
+describe('a test purchase is approved only when the card network said so', () => {
+  const at = (status: CardPayment['status'], declineReason: string | null = null): CardPayment => ({
+    id: 'p1', merchant: 'Test Store', amountUsdc: '2.000000', status, declineReason, refundStatus: null, txHash: null, refundTxHash: null, createdAt: 0,
+  });
+  it('approved, collecting and collected show the receipt', () => {
+    for (const status of ['approved', 'collecting', 'collected'] as const) expect(purchaseOutcome(at(status))).toEqual({ kind: 'approved' });
+  });
+  it('signed without an answer is neither approved nor declined, and stays the same payment', () => {
+    for (const status of ['signed', 'created'] as const) {
+      const o = purchaseOutcome(at(status));
+      expect(o).toMatchObject({ kind: 'checking' });
+      expect('text' in o && o.text).toMatch(/Check Card transactions before trying again/);
+      expect('text' in o && o.text).not.toMatch(/approved|Nothing was charged/i);
+    }
+  });
+  it('the ones that ended say why', () => {
+    expect(purchaseOutcome(at('declined', 'Card frozen'))).toEqual({ kind: 'failed', text: 'Declined at Test Store: Card frozen. No money was moved.' });
+    expect(purchaseOutcome(at('expired'))).toMatchObject({ kind: 'failed' });
+    expect(purchaseOutcome(at('not_collected'))).toMatchObject({ kind: 'failed' });
   });
 });
 
