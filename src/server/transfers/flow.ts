@@ -7,7 +7,7 @@ import { toScaled } from '@/server/amounts';
 import type { SendResult } from '@/server/treasury';
 import { isCertainRejection } from '@/server/tx-rejection';
 import { isValidAuthorizationSignature, newAuthorization, typedDataFor, type TransferAuthorization, DROP_MARGIN_MS, MIN_VALIDITY_MS } from '@/server/eip3009';
-import { listWithdrawals } from '@/server/co-withdrawals/store';
+import { listSent } from '@/server/co-withdrawals/store';
 import {
   findByIdempotencyKey,
   getTransfer,
@@ -354,13 +354,11 @@ export type RecentRecipient =
 
 /** The user's latest recipients (USDC and Bre-B), without duplicates, newest first. */
 export async function recentRecipients(userId: string, limit = 5): Promise<RecentRecipient[]> {
-  const [transfers, withdrawals] = await Promise.all([sentWithHash(userId, 30), listWithdrawals(userId, 30)]);
+  const [transfers, withdrawals] = await Promise.all([sentWithHash(userId, 30), listSent(userId, 30)]);
   const all: RecentRecipient[] = [
     ...transfers.map((t) => ({ kind: 'usdc' as const, email: t.recipientEmail, lastAmountUsdc: fmtUsdc(t.amount), lastAt: t.createdAt })),
-    ...withdrawals
-      // Only those that left the wallet: a withdrawal without a deposit had no real recipient.
-      .filter((w) => w.depositTxHash)
-      .map((w) => ({ kind: 'bre-b' as const, keyValue: w.keyValue, holderName: w.holderName, lastAmountUsdc: w.amountUsdc, lastAt: w.createdAt })),
+    // Only those that left the wallet: a withdrawal without a deposit had no real recipient.
+    ...withdrawals.map((w) => ({ kind: 'bre-b' as const, keyValue: w.keyValue, holderName: w.holderName, lastAmountUsdc: w.amountUsdc, lastAt: w.createdAt })),
   ].sort((a, b) => b.lastAt - a.lastAt);
 
   const seen = new Set<string>();
