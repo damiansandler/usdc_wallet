@@ -5,7 +5,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Hex } from 'viem';
 import { completeLogin, createCard, getCardState, setFrozen, startLogin } from '@/server/cards/flow';
-import { listCardPayments, refundPayment, startPayment, submitPayment } from '@/server/cards/payments';
+import { listCardPayments, MAX_PAYMENTS_PER_DAY, refundPayment, startPayment, submitPayment } from '@/server/cards/payments';
 import { cardActivityFor } from '@/server/cards/activity';
 import { activityFor } from '@/server/activity';
 import type { CardDeps } from '@/server/cards/session';
@@ -277,6 +277,30 @@ describe('refund (criteria 12, 13)', () => {
     await submitPayment(s.user, payment.id, signature, s.deps);
     const other = newUser('x@example.com');
     await expect(refundPayment(other.user, payment.id, s.deps)).rejects.toMatchObject({ code: 'not_found', httpStatus: 404 });
+  });
+});
+
+describe('daily cap: every approved payment, and its refund, uses treasury gas', () => {
+  it('after the last one of the day the next is refused, refunded or not, until the first is 24 h old', async () => {
+    const s = await setup();
+    const { payment, signature } = await pay(s, '1.00');
+    await submitPayment(s.user, payment.id, signature, s.deps);
+    await query(`UPDATE card_payments SET status = 'collected', refund_status = 'refunded' WHERE id = $1`, [payment.id]);
+    // Other payments of the same day, without paying each one.
+    const copy = (status: string, hash: boolean) =>
+      query(
+        `INSERT INTO card_payments (id, user_id, wallet, merchant, amount, status, idempotency_key, authorization_data, expires_at, tx_hash, created_at, updated_at)
+         SELECT gen_random_uuid(), user_id, wallet, merchant, amount, $2, gen_random_uuid()::text, authorization_data, expires_at,
+                CASE WHEN $3 THEN gen_random_uuid()::text END, created_at, updated_at FROM card_payments WHERE id = $1`,
+        [payment.id, status, hash],
+      );
+    for (let n = 0; n < MAX_PAYMENTS_PER_DAY - 2; n++) await copy('collected', true);
+    for (let n = 0; n < 5; n++) await copy('declined', false); // those used no gas
+    await pay(s, '1.00'); // the last one fits
+    await copy('collected', true);
+    await expect(pay(s, '1.00')).rejects.toMatchObject({ code: 'daily_limit', httpStatus: 429 });
+    s.clock.advance(24 * 60 * 60 * 1000 + 1000);
+    await expect(pay(s, '1.00')).resolves.toBeTruthy();
   });
 });
 

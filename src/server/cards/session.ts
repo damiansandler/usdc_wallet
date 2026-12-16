@@ -48,6 +48,7 @@ export class CardError extends Error {
       | 'invalid_amount'
       | 'insufficient_balance'
       | 'payment_in_progress'
+      | 'daily_limit'
       | 'idempotency_conflict'
       | 'not_found'
       | 'authorization_expired'

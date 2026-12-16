@@ -1288,6 +1288,7 @@ paths:
         '404': { description: not_available (mirror off) }
         '409': { description: 'payment_in_progress, idempotency_conflict, no_card' }
         '422': { description: insufficient_balance (availableUsdc) }
+        '429': { description: 'daily_limit: 50 test payments per user in 24 h (declined ones do not count)' }
         '403': { $ref: '#/components/responses/CardForbidden' }
         '503': { $ref: '#/components/responses/CardUnavailable' }
   /api/card/payments/{id}:
