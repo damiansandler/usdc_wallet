@@ -31,7 +31,7 @@ Why it works that way: [docs/adr/](docs/adr/).
 | One file per external provider | `docs/providers/` |
 | What to do when something breaks | `docs/runbooks/` |
 | How the agents work here, with a real case | `docs/ai-workflow.md` |
-| Product analytics: events, screens, user properties, conventions | `docs/analytics/tracking-plan.html` ([ADR 0015](docs/adr/0015-product-analytics-amplitude.md)) |
+| Product analytics: events, screens, user properties, conventions | `docs/analytics/tracking-plan.md` ([ADR 0015](docs/adr/0015-product-analytics-amplitude.md)) |
 | Feature specs, build plans and build decisions | `specs/NNN-name/` (`spec.md`, `tasks.md`, `decisions.md`) |
 | API contract | `openapi.yaml` |
 
