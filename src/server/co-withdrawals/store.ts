@@ -91,7 +91,7 @@ export async function listSent(userId: string, limit: number): Promise<Withdrawa
   ).map((r) => r.data);
 }
 
-/** The ones that can still change, those already sent first: however old, they must keep advancing. */
+/** The ones that can still change, those already sent first: newer unsigned ones must not stop them from advancing. */
 export async function listOpen(userId: string, limit = 50): Promise<Withdrawal[]> {
   return (
     await query<{ data: Withdrawal }>(

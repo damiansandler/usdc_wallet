@@ -34,6 +34,8 @@ app refuses the automatic sign-in if its email is in `ADMIN_EMAILS`.
   other party of a transfer is: emails, Bre-B keys and account holders are left out
   (`src/server/shared-account.ts`). It is done on the server because anyone can sign in and read the
   responses. (Changed 2026-12-15; until then it was accepted.)
+- Limits are per account, so visitors share them: one can use up the day's 50 card test payments, the daily
+  transfer limit or the request limits for everyone.
 - Exception, accepted by the PM on 2026-12-15: the card nickname and the store name of a test payment stay
   visible to the next visitor. They are free text about the visitor's own test, not data that identifies
   someone else.

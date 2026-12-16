@@ -83,8 +83,7 @@ To be defined with `/spec` (provider and local payment method to be confirmed).
 - **Fees:** paid by the user and shown before paying. The app adds no fee of its own.
 - **Destination:** the user's wallet is always decided by the server (the Privy one), never by the browser.
 - **Admin account (treasury):** can't add funds, send, receive transfers from users or use the faucet.
-- **Card:** one virtual card per user; not for the admin (treasury). Test payments: 0.01–100 USDC each, one at a time, testnet only. The card number, CVV and PIN are never stored by the app.
-- **Card test payment:** 0.01 to 100 USDC, maximum 50 per user in 24 h (testnet only).
+- **Card:** one virtual card per user; not for the admin (treasury). Test payments: 0.01–100 USDC each, one at a time, maximum 50 per user in 24 h, testnet only. The card number, CVV and PIN are never stored by the app.
 - **Test faucet:** 0.01 USDC per request, maximum 1 USDC per user in 24 h (testnet only).
 - **Looking people up:** 30 searches per user every 10 minutes, counting emails and Bre-B keys together, so nobody can go through a list to see who has an account.
 - **Amounts:** USDC with 6 decimals and pesos in cents; never floating-point numbers.
