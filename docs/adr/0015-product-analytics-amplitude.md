@@ -22,7 +22,7 @@ of their own, so page views alone can't follow them.
    attribution; a small set of coded events for decisions and money outcomes.
 
 ## Decision
-Option 3. The plan is [`docs/analytics/tracking-plan.html`](../analytics/tracking-plan.html) (also
+Option 3. The plan is [`docs/analytics/tracking-plan.md`](../analytics/tracking-plan.md) (also
 published as a page); events and properties are added there first, then in code. Its conventions
 are binding, and these in particular:
 - Event names are Object + past action in Title Case (`Deposit Completed`); properties are
