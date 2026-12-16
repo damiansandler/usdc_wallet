@@ -3,7 +3,6 @@
 @theme inline {
   --font-sans: var(--font-hanken), -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif;
   --font-mono: "SF Mono", ui-monospace, Menlo, monospace;
-  --color-usdc: #2775ca;
   /* Direction B (spec 006, ADR 0014): blue for the "money moments", white flows. */
   --color-hero: #1b4e9b;
   --color-hero-deep: #0e2a57;
@@ -51,8 +50,6 @@
   --shadow-card: 0 1px 0 rgba(255, 255, 255, 0.2) inset, 0 26px 44px -26px rgba(3, 10, 28, 0.6);
   --shadow-dialog: 0 40px 80px -30px rgba(3, 10, 28, 0.55);
   --shadow-glow-blue: 0 12px 30px -8px rgba(39, 117, 202, 0.08), 0 4px 6px -4px rgba(39, 117, 202, 0.03);
-  --shadow-card-subtle: 0 1px 2px 0 rgba(0, 0, 0, 0.03), 0 1px 6px -1px rgba(0, 0, 0, 0.02);
-  --shadow-popover: 0 10px 30px -5px rgba(15, 23, 42, 0.12), 0 4px 12px -2px rgba(15, 23, 42, 0.06);
 }
 
 body {
@@ -99,9 +96,7 @@ select:focus-visible {
 
 /* Redesign animations: one-off moments, never permanent decoration. */
 @keyframes b-pop { 0% { transform: scale(.7); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
-@keyframes b-ring { 0% { transform: scale(1); opacity: .5; } 100% { transform: scale(2.3); opacity: 0; } }
 @keyframes b-rise { from { transform: translateY(10px); opacity: 0; } to { transform: none; opacity: 1; } }
-@keyframes b-ticket { from { transform: translateY(-14px) scale(.98); opacity: 0; } to { transform: none; opacity: 1; } }
 @keyframes b-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
 @keyframes b-shimmer { 0% { background-position: -200px 0; } 100% { background-position: 200px 0; } }
 @keyframes b-float-a { 0%, 100% { transform: translateY(0) rotate(-12deg); } 50% { transform: translateY(-10px) rotate(-10deg); } }
@@ -110,9 +105,7 @@ select:focus-visible {
 @keyframes b-shake { 0%, 100% { transform: translateX(0); } 20% { transform: translateX(-10px); } 40% { transform: translateX(9px); } 60% { transform: translateX(-6px); } 80% { transform: translateX(4px); } }
 /* Gentle deceleration (no bounce): the check appears and settles. */
 .b-pop { animation: b-pop .45s cubic-bezier(.22, 1, .36, 1) both; }
-.b-ring { animation: b-ring 1.6s ease-out .2s infinite; }
 .b-rise { animation: b-rise .45s ease-out both; }
-.b-ticket { animation: b-ticket .6s cubic-bezier(.16,.9,.25,1) .25s both; }
 .b-pulse { animation: b-pulse 1.2s ease-in-out infinite; }
 .b-shimmer { background: linear-gradient(90deg, #eef2f7 0, #f7f9fc 50%, #eef2f7 100%); background-size: 400px 100%; animation: b-shimmer 1.4s linear infinite; }
 .b-float-a { animation: b-float-a 6s ease-in-out infinite; }
@@ -132,8 +125,6 @@ select:focus-visible {
 .b-rise-1 { animation: b-rise .6s ease-out 1s both; }
 .b-rise-2 { animation: b-rise .6s ease-out 1.15s both; }
 .b-rise-3 { animation: b-rise .6s ease-out 1.3s both; }
-/* The check that draws itself on the success screens. */
-.b-draw { stroke-dasharray: 30; stroke-dashoffset: 30; animation: draw .45s ease-out .3s forwards; }
 
 .glass-card {
   background: #ffffff;
@@ -148,26 +139,9 @@ select:focus-visible {
   padding-bottom: max(env(safe-area-inset-bottom, 20px), 1.5rem);
 }
 
-@keyframes faucet-progress {
-  0% { transform: translateX(-100%); }
-  100% { transform: translateX(300%); }
-}
-
-/* Animations for the transfer status screen */
-@keyframes pop-in {
-  0% { transform: scale(0.4); opacity: 0; }
-  100% { transform: scale(1); opacity: 1; }
-}
+/* The check that draws itself (`check-draw`) */
 @keyframes draw {
   to { stroke-dashoffset: 0; }
-}
-@keyframes ring-out {
-  0% { transform: scale(1); opacity: 0.7; }
-  100% { transform: scale(1.9); opacity: 0; }
-}
-@keyframes fade-up {
-  0% { transform: translateY(6px); opacity: 0; }
-  100% { transform: translateY(0); opacity: 1; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
@@ -178,16 +152,6 @@ select:focus-visible {
   stroke-dasharray: 24;
   stroke-dashoffset: 24;
   animation: draw 0.45s 0.25s ease-out forwards;
-}
-
-/* Sign-in screen: gently floating cards */
-@keyframes float-a {
-  0%, 100% { transform: translateY(0) rotate(-14deg); }
-  50% { transform: translateY(-14px) rotate(-12deg); }
-}
-@keyframes float-b {
-  0%, 100% { transform: translateY(0) rotate(10deg); }
-  50% { transform: translateY(12px) rotate(8deg); }
 }
 
 /*

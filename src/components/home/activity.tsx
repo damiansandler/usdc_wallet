@@ -58,8 +58,6 @@ function useActivity(limit: number, refreshKey: number) {
   return { items, error };
 }
 
-const titleOf = activityTitle;
-
 function ItemIcon({ item }: { item: ActivityItem }) {
   const st = activityStatus(item.status, item.description);
   if (st.tone === 'danger')
@@ -85,7 +83,7 @@ function Row({ item, when, onOpen }: { item: ActivityItem; when: string; onOpen:
         <ItemIcon item={item} />
         {/* As on the canvas: detail and time on the left; amount and status (with its dot) on the right. */}
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <span className="truncate text-copy font-semibold text-ink">{titleOf(item)}</span>
+          <span className="truncate text-copy font-semibold text-ink">{activityTitle(item)}</span>
           <span className="truncate text-meta text-muted">
             {activitySubtitle(item, when)}
           </span>
@@ -251,7 +249,7 @@ export function ActivityDetail({ item, onClose }: { item: ActivityItem; onClose:
 
   return (
     <SheetFrame
-      title={titleOf(item)}
+      title={activityTitle(item)}
       onClose={onClose}
       footer={
         receipt ? (
@@ -290,7 +288,7 @@ export function ActivityDetail({ item, onClose }: { item: ActivityItem; onClose:
         {got?.rate && <Detail label="Rate" value={got.rate} />}
         <Detail label="Details" value={item.description} />
         <Detail label="Date" value={dateTimeOf(item.createdAt)} />
-        <Detail label="Reference" value={shortReference(item.id)} mono />
+        <Detail label="Reference" value={shortReference(item.id)} />
       </dl>
 
       {item.txHash && (
@@ -333,7 +331,7 @@ export function ActivityDetail({ item, onClose }: { item: ActivityItem; onClose:
   );
 }
 
-function Detail({ label, value }: { label: string; value: string; mono?: boolean }) {
+function Detail({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex items-start justify-between gap-6 py-[9px]">
       <dt className="shrink-0 text-copy text-muted">{label}</dt>

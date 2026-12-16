@@ -11,8 +11,6 @@ export function AmountInput({
   value,
   onChange,
   label,
-  prefix = '$',
-  suffix,
   invalid = false,
   autoFocus = false,
   disabled = false,
@@ -22,8 +20,6 @@ export function AmountInput({
   value: string;
   onChange: (v: string) => void;
   label?: string;
-  prefix?: string;
-  suffix?: string;
   invalid?: boolean;
   autoFocus?: boolean;
   disabled?: boolean;
@@ -50,11 +46,9 @@ export function AmountInput({
         </label>
       )}
       <div className="mt-1.5 flex items-baseline justify-center">
-        {prefix && (
-          <span aria-hidden className="text-amount-lg font-semibold leading-tight tracking-[-0.05em] text-faint">
-            {prefix}
-          </span>
-        )}
+        <span aria-hidden className="text-amount-lg font-semibold leading-tight tracking-[-0.05em] text-faint">
+          $
+        </span>
         {/*
           An invisible mirror text with the same content sets the width (works in all browsers):
           the number sits right next to the symbol and the cursor right after the last digit. Proportional digits:
@@ -88,7 +82,6 @@ export function AmountInput({
             style={{ font: 'inherit', letterSpacing: 'inherit' }}
           />
         </span>
-        {suffix && <span className="ml-2 text-2xl font-bold text-hero">{suffix}</span>}
       </div>
     </div>
   );

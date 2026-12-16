@@ -121,8 +121,8 @@ describe('success screen rows', () => {
     const { splitReceiptRows } = await import('@/lib/ui/receipt');
     const { main, technical } = splitReceiptRows([
       { label: 'You sent', value: '$1.00' },
-      { label: 'Bre-B key', value: 'pepe', mono: true },
-      { label: 'Transak order', value: 'abc…', mono: true, copy: 'abcdef' },
+      { label: 'Bre-B key', value: 'pepe' },
+      { label: 'Transak order', value: 'abc…', copy: 'abcdef' },
       { label: 'Transaction', value: '0x12…34', href: 'https://x/tx', copy: '0x1234' },
       { label: 'Date', value: 'Nov 23' },
     ]);

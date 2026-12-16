@@ -129,7 +129,7 @@ export function StatusScreen({ withdrawal: w, now, onClose, onRetry }: { withdra
               { label: 'Transak fee', value: `${num2(f?.feeMxn)} MXN` },
               { label: 'Network fee', value: 'Covered', tone: 'positive' },
               { label: 'Card', value: card },
-              ...(w.transakOrderId ? [{ label: 'Transak order', value: short(w.transakOrderId), mono: true, copy: w.transakOrderId }] : []),
+              ...(w.transakOrderId ? [{ label: 'Transak order', value: short(w.transakOrderId), copy: w.transakOrderId }] : []),
               ...(w.depositTxHash
                 ? [{ label: 'Transaction', value: `${w.depositTxHash.slice(0, 6)}…${w.depositTxHash.slice(-6)}`, href: txUrl(w.depositTxHash), copy: w.depositTxHash }]
                 : []),

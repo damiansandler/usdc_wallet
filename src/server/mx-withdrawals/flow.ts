@@ -73,7 +73,7 @@ export type MxDeps = {
   };
   /** Testnet bridge (ADR 0011). */
   bridge: () => boolean;
-  /** Unidades on-chain (6 decimales). */
+  /** On-chain units (6 decimals). */
   limits: () => { min: bigint; maxPerDay: bigint };
   authorizationTtlSeconds: number;
   /** How long a withdrawal can stay in `created` (Transak open without confirming) before expiring. */

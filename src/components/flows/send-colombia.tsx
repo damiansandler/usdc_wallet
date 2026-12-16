@@ -295,7 +295,7 @@ export function SendColombiaSheet({
                 { label: 'Rate', value: `$1 ≈ ${rate} COP` },
                 { label: 'Fees', value: `$${exactUsd(w.quote.feeTotalUsdc)}` },
                 { label: 'Network fee', value: 'Covered', tone: 'positive' },
-                { label: 'Bre-B key', value: key, mono: true },
+                { label: 'Bre-B key', value: key },
                 ...(w.depositTxHash
                   ? [{ label: 'Transaction', value: `${w.depositTxHash.slice(0, 6)}…${w.depositTxHash.slice(-6)}`, href: txUrl(w.depositTxHash), copy: w.depositTxHash }]
                   : []),
