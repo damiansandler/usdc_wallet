@@ -68,7 +68,7 @@ export function WaitingScreen({
   );
 }
 
-export type TicketRow = { label: string; value: string; tone?: 'positive'; mono?: boolean; copy?: string; href?: string };
+export type TicketRow = { label: string; value: string; tone?: 'positive'; copy?: string; href?: string };
 
 /** Receipt data each flow builds (the same as before: amount, unit, status and rows). */
 export type Receipt = {

@@ -1,7 +1,6 @@
 import 'server-only';
-import { requireUser } from '@/server/auth';
+import { AuthError, requireUser } from '@/server/auth';
 import { handleError as baseHandleError } from '@/server/http';
-import { AuthError } from '@/server/auth';
 import { isSharedAccount } from '@/server/shared-account';
 import { WithdrawalError, type SessionUser } from './flow';
 import type { Withdrawal } from './store';

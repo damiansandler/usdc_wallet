@@ -81,6 +81,27 @@ export async function listWithdrawals(userId: string, limit = 20): Promise<Withd
   );
 }
 
+/** The ones whose USDC left the wallet (or may have), newest first: what counts as activity. */
+export async function listSent(userId: string, limit: number): Promise<Withdrawal[]> {
+  return (
+    await query<{ data: Withdrawal }>(
+      `SELECT data FROM withdrawals WHERE user_id = $1 AND deposit_tx_hash IS NOT NULL ORDER BY created_at DESC LIMIT $2`,
+      [userId, limit],
+    )
+  ).map((r) => r.data);
+}
+
+/** The ones that can still change, those already sent first: newer unsigned ones must not stop them from advancing. */
+export async function listOpen(userId: string, limit = 50): Promise<Withdrawal[]> {
+  return (
+    await query<{ data: Withdrawal }>(
+      `SELECT data FROM withdrawals WHERE user_id = $1 AND status NOT IN ('completed', 'failed')
+       ORDER BY deposit_tx_hash IS NULL, created_at DESC LIMIT $2`,
+      [userId, limit],
+    )
+  ).map((r) => r.data);
+}
+
 export async function listAllWithdrawals(limit = 50): Promise<Withdrawal[]> {
   return (await query<{ data: Withdrawal }>(`SELECT data FROM withdrawals ORDER BY created_at DESC LIMIT $1`, [limit])).map((r) => r.data);
 }

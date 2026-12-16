@@ -66,6 +66,16 @@ Product vision, actors, rules and open questions: `docs/business.md`.
 - **No scheduled job:** pending operations advance when the user opens the app (or, for purchases, when a webhook arrives).
 - **The same "sign, broadcast, confirm" steps are written once per flow** (transfers, Colombia, Mexico, card). Next refactor: one shared helper.
 
+### Found in the code review of 2026-12-15, not fixed yet
+- **Withdraw → Mexico:** if the rate or the limits don't load there is no retry button, and an order Transak reports just as
+  the connection drops isn't reported again. Saving the order also hides any database error as "already used".
+- **Home's balance** isn't refreshed when a waiting screen is closed before the operation ends.
+- **Keyboard:** the app's dialogs keep the Tab key to themselves; check it with Privy's window open on top.
+- **Coinflow:** the saved test card is shared between demo visitors, and only the latest 100 payments are read when looking
+  for an unfinished one.
+- **Missing tests:** the admin check end to end, the faucet, rejected sends in Mexico and the card, Coinflow's HTTP client
+  and the order of treasury sends.
+
 ### Product / UX
 - Purchase minimum: 5 USDC today. At $10 the fees are ~8–13%; consider raising the minimum or the first shortcut to 25.
 - `/admin` doesn't show purchases, cash-outs or USDC transfers between users.

@@ -308,6 +308,15 @@ export async function expireStaleCreated(db: Pick<PoolClient, 'query'>, userId: 
   );
 }
 
+/** Payments since `since` that used treasury gas or still can (not the declined nor the never signed ones). */
+export async function countPaymentsSince(db: Pick<PoolClient, 'query'>, userId: string, since: number): Promise<number> {
+  const { rows } = await db.query<{ n: number }>(
+    `SELECT count(*)::int AS n FROM card_payments WHERE user_id = $1 AND created_at > $2 AND (tx_hash IS NOT NULL OR status IN ('signed', 'approved'))`,
+    [userId, new Date(since)],
+  );
+  return rows[0].n;
+}
+
 /** Test payments of several users for "Last transactions" (collected, on the way or refunded). */
 export async function paymentsForActivity(userId: string, limit: number): Promise<CardPayment[]> {
   return (

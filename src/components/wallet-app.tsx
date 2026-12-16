@@ -7,6 +7,7 @@ import Link from 'next/link';
 import { getUsdcBalance } from '@/lib/usdc';
 import { useApi, type FaucetStatus } from '@/lib/api';
 import { APP_NAME } from '@/lib/brand';
+import { primaryWallet } from '@/lib/primary-wallet';
 import { DEMO_UNAVAILABLE, demoCredentials, demoStatus, isDemoAccount, runDemoLogin, shouldStartDemo, stripDemoParam, wantsDemo, type DemoResult, type DemoStatus } from '@/lib/demo';
 import { AddMoneySheet } from './flows/add-money';
 import { SendSheet } from './flows/send';
@@ -28,7 +29,13 @@ export type AppView = 'home' | 'transactions' | 'card';
 export default function WalletApp({ view = 'home' }: { view?: AppView }) {
   const { ready, authenticated, user, logout } = usePrivy();
   const { wallets, ready: walletsReady } = useWallets();
-  const embedded = wallets.find((w) => w.walletClientType === 'privy');
+  // The same wallet the server uses (src/lib/primary-wallet.ts), not just the first one connected.
+  const mine = primaryWallet(
+    (user?.linkedAccounts ?? []).flatMap((a) =>
+      a.type === 'wallet' && a.connectorType === 'embedded' && a.chainType === 'ethereum' ? [{ address: a.address, imported: a.imported, index: a.walletIndex }] : [],
+    ),
+  );
+  const embedded = wallets.find((w) => w.walletClientType === 'privy' && (!mine || w.address.toLowerCase() === mine.address.toLowerCase()));
   const address = embedded?.address as Address | undefined;
 
   const demo = useDemoLogin(ready, authenticated);

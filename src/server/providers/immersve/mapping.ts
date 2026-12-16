@@ -12,10 +12,6 @@ export function unitsToCents(units: bigint): bigint {
   return units / UNITS_PER_CENT;
 }
 
-export function centsToUnits(cents: bigint): bigint {
-  return cents * UNITS_PER_CENT;
-}
-
 /** "YYYYMM…" or "YYYY-MM…" → the first 6 digits (year and month). */
 function yearMonth(raw: string): string {
   const digits = String(raw ?? '').replace(/\D/g, '');

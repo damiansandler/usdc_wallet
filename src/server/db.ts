@@ -1,4 +1,5 @@
 import 'server-only';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { Pool, type PoolClient, type QueryResultRow } from 'pg';
 
 /**
@@ -6,16 +7,26 @@ import { Pool, type PoolClient, type QueryResultRow } from 'pg';
  * The schema lives in db/migrations and is applied with `npm run db:migrate`.
  */
 
-const g = globalThis as unknown as { __pgPool?: Pool };
+const g = globalThis as unknown as { __pgPools?: Map<string, Pool> };
 
-export function pool(): Pool {
-  if (!g.__pgPool) {
+function poolNamed(name: string, max: number): Pool {
+  const pools: Map<string, Pool> = (g.__pgPools ??= new Map());
+  let p = pools.get(name);
+  if (!p) {
     const connectionString = process.env.DATABASE_URL;
     if (!connectionString) throw new Error('DATABASE_URL is not set');
     // With no free connection within 10 s, fail instead of hanging the request.
-    g.__pgPool = new Pool({ connectionString, max: 20, connectionTimeoutMillis: 10_000 });
+    p = new Pool({ connectionString, max, connectionTimeoutMillis: 10_000 });
+    // An idle connection the server closed (a restart) is replaced on the next use; unheard, the event would be an uncaught error.
+    p.on('error', (e) => console.error('Postgres closed an idle connection:', e.message));
+    pools.set(name, p);
   }
-  return g.__pgPool;
+  return p;
+}
+
+/** Connections for queries. Locks never use them: see `acquireLock`. */
+export function pool(): Pool {
+  return poolNamed('queries', 20);
 }
 
 export async function query<T extends QueryResultRow>(sql: string, params: unknown[] = []): Promise<T[]> {
@@ -38,21 +49,72 @@ export async function withTransaction<T>(fn: (client: PoolClient) => Promise<T>)
   }
 }
 
+// Connections for locks, by how many locks the caller already holds (a send holds its own and asks for the
+// treasury's). Whoever holds one only waits for the next level, never for its own: they can't block each other.
+const LOCK_POOL_SIZES = [12, 6, 4];
+const heldLocks = new AsyncLocalStorage<number>();
+
+// The last one waiting for each lock in this instance. Only for order: exclusion is always Postgres's.
+const lastInLine = new Map<string, Promise<void>>();
+
+// Unheard, it would be an uncaught error. The work goes on: every step checks its state again before moving money.
+const lostConnection = (e: Error) => console.error('Postgres closed the connection holding a lock:', e.message);
+
+/**
+ * Takes the lock and returns the connection that holds it; `null` if it is taken and `wait` is false.
+ * While waiting it holds no connection: it asks again every so often. Together with the separate pools, many
+ * requests waiting for one lock never leave the others, or the one holding it, without the database.
+ */
+async function acquireLock(key: string, wait: boolean): Promise<PoolClient | null> {
+  const level = Math.min(heldLocks.getStore() ?? 0, LOCK_POOL_SIZES.length - 1);
+  const locks = poolNamed(`locks-${level}`, LOCK_POOL_SIZES[level]);
+  for (;;) {
+    const client = await locks.connect();
+    let ok: boolean;
+    try {
+      ok = !!(await client.query<{ ok: boolean }>(`SELECT pg_try_advisory_lock(hashtextextended($1, 0)) AS ok`, [key])).rows[0]?.ok;
+    } catch (e) {
+      client.release(true);
+      throw e;
+    }
+    if (ok) {
+      client.on('error', lostConnection);
+      return client;
+    }
+    client.release();
+    if (!wait) return null;
+    // Uneven pauses, so several instances don't ask at the same time.
+    await new Promise((r) => setTimeout(r, 25 + Math.random() * 25));
+  }
+}
+
+async function runLocked<T>(client: PoolClient, key: string, fn: () => Promise<T>): Promise<T> {
+  try {
+    return await heldLocks.run((heldLocks.getStore() ?? 0) + 1, fn);
+  } finally {
+    const released = await client.query(`SELECT pg_advisory_unlock(hashtextextended($1, 0))`, [key]).then(() => true, () => false);
+    client.off('error', lostConnection);
+    // If it couldn't be released, closing the connection releases it.
+    client.release(!released);
+  }
+}
+
 /**
  * Mutual exclusion across processes and instances: only one at a time runs `fn` for the same `key`.
  * Uses a Postgres advisory lock, which is released automatically if the connection drops.
+ * Within an instance they go in order of arrival, so only the first in line asks Postgres.
  */
 export async function withAdvisoryLock<T>(key: string, fn: () => Promise<T>): Promise<T> {
-  const client = await pool().connect();
+  const previous = lastInLine.get(key);
+  let leave = () => {};
+  const mine = new Promise<void>((resolve) => (leave = resolve));
+  lastInLine.set(key, mine);
   try {
-    await client.query(`SELECT pg_advisory_lock(hashtextextended($1, 0))`, [key]);
-    try {
-      return await fn();
-    } finally {
-      await client.query(`SELECT pg_advisory_unlock(hashtextextended($1, 0))`, [key]).catch(() => undefined);
-    }
+    await previous;
+    return await runLocked((await acquireLock(key, true))!, key, fn);
   } finally {
-    client.release();
+    leave();
+    if (lastInLine.get(key) === mine) lastInLine.delete(key);
   }
 }
 
@@ -60,18 +122,8 @@ export async function withAdvisoryLock<T>(key: string, fn: () => Promise<T>): Pr
  * Like `withAdvisoryLock`, but if someone else holds the lock it does not wait: it returns `null`.
  */
 export async function withAdvisoryTryLock<T>(key: string, fn: () => Promise<T>): Promise<T | null> {
-  const client = await pool().connect();
-  try {
-    const { rows } = await client.query<{ ok: boolean }>(`SELECT pg_try_advisory_lock(hashtextextended($1, 0)) AS ok`, [key]);
-    if (!rows[0]?.ok) return null;
-    try {
-      return await fn();
-    } finally {
-      await client.query(`SELECT pg_advisory_unlock(hashtextextended($1, 0))`, [key]).catch(() => undefined);
-    }
-  } finally {
-    client.release();
-  }
+  const client = await acquireLock(key, false);
+  return client && runLocked(client, key, fn);
 }
 
 // ============================================================================ faucet

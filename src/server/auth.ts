@@ -1,5 +1,6 @@
 import 'server-only';
 import { NotFoundError, PrivyClient } from '@privy-io/node';
+import { primaryWallet } from '@/lib/primary-wallet';
 import { config } from './config';
 import { limitRequests } from './rate-limit';
 
@@ -50,7 +51,7 @@ type PrivyUser = Awaited<ReturnType<ReturnType<PrivyClient['users']>['_get']>>;
 /** Email and embedded (Ethereum) wallet of a Privy user, as Privy has them. */
 function accountsOf(user: PrivyUser) {
   let email: string | null = null;
-  let walletAddress: `0x${string}` | null = null;
+  const wallets: { address: string; imported: boolean; index: number }[] = [];
   for (const acc of user.linked_accounts) {
     if (acc.type === 'email' && 'address' in acc) email = acc.address.toLowerCase();
     if (
@@ -58,11 +59,13 @@ function accountsOf(user: PrivyUser) {
       'connector_type' in acc &&
       acc.connector_type === 'embedded' &&
       'chain_type' in acc &&
-      acc.chain_type === 'ethereum'
+      acc.chain_type === 'ethereum' &&
+      'wallet_index' in acc
     ) {
-      walletAddress = acc.address as `0x${string}`;
+      wallets.push({ address: acc.address, imported: acc.imported, index: acc.wallet_index });
     }
   }
+  const walletAddress = (primaryWallet(wallets)?.address ?? null) as `0x${string}` | null;
 
   return { email, walletAddress };
 }

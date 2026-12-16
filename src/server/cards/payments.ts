@@ -2,13 +2,14 @@ import 'server-only';
 import { randomUUID } from 'node:crypto';
 import { formatUnits, type Hash, type Hex } from 'viem';
 import { USDC_DECIMALS } from '@/lib/usdc';
-import { withAdvisoryLock, withAdvisoryTryLock, withTransaction } from '@/server/db';
+import { DAY_MS, withAdvisoryLock, withAdvisoryTryLock, withTransaction } from '@/server/db';
 import { logEvent } from '@/server/logs';
 import { toScaled } from '@/server/amounts';
 import { isCertainRejection } from '@/server/tx-rejection';
 import { isValidAuthorizationSignature, newAuthorization, typedDataFor, MIN_VALIDITY_MS, DROP_MARGIN_MS } from '@/server/eip3009';
 import { accessToken, CardError, guard, UNAVAILABLE, type CardDeps, type CardUser } from './session';
 import {
+  countPaymentsSince,
   expireStaleCreated,
   findPaymentByKey,
   getAccount,
@@ -35,6 +36,8 @@ import { CardProviderError } from './types';
 const MIN_AMOUNT = 10_000n; // 0.01 USDC
 const MAX_AMOUNT = 100_000_000n; // 100 USDC
 const MERCHANT_MAX = 40;
+/** Per user in 24 h. Paying and refunding gives the USDC back, so only a count protects the treasury's gas (ADR 0008). */
+export const MAX_PAYMENTS_PER_DAY = 50;
 // A refund whose transaction does not show up on chain after this time is reported for review.
 const STUCK_REFUND_MS = 30 * 60 * 1000;
 
@@ -122,6 +125,9 @@ export async function startPayment(user: CardUser, input: { merchant: string; am
     const existing = await findPaymentByKey(tx, user.id, key);
     if (existing) return sameRequest(existing, amount, merchant);
     const now = deps.now();
+    if ((await countPaymentsSince(tx, user.id, now - DAY_MS)) >= MAX_PAYMENTS_PER_DAY) {
+      throw new CardError('daily_limit', `You can make up to ${MAX_PAYMENTS_PER_DAY} test payments in 24 hours. Try again later.`, 429);
+    }
     // A previous unsigned payment is replaced (it moved nothing); a signed or approved one keeps blocking.
     await expireStaleCreated(tx, user.id, now, { all: true });
     const authorization = newAuthorization({ from: user.walletAddress, to: deps.chain.treasuryAddress(), valueUnits: amount, ttlSeconds: deps.authorizationTtlSeconds, nowMs: now });
@@ -167,8 +173,8 @@ export async function startPayment(user: CardUser, input: { merchant: string; am
  * the USDC transfer. Repeating the request never collects or broadcasts twice.
  */
 export async function submitPayment(user: CardUser, id: string, signature: Hex, deps: CardDeps): Promise<CardPayment> {
+  await ownPayment(user, id); // before the lock: a made-up id is rejected without waiting
   return withAdvisoryLock(lockKey(user.id), async () => {
-    await ownPayment(user, id);
     // Previous payments are brought up to date before computing the balance (a confirmed collection is not subtracted twice).
     await reconcileLocked(user, deps);
     const p = await ownPayment(user, id);
@@ -253,6 +259,7 @@ async function broadcastLocked(p: CardPayment, deps: CardDeps): Promise<CardPaym
 /** Refunds a collected payment: Immersve credits the card and the treasury returns the USDC (once only). */
 export async function refundPayment(user: CardUser, id: string, deps: CardDeps): Promise<CardPayment> {
   if (!deps.mirrorEnabled()) throw new CardError('not_available', 'Test payments are only available on testnet', 404);
+  await ownPayment(user, id);
   return withAdvisoryLock(lockKey(user.id), async () => {
     const p = await ownPayment(user, id);
     if (p.refundStatus) return advanceLocked(p, deps);

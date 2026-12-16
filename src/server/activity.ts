@@ -7,7 +7,7 @@ import { reconcilePending } from './reconcile';
 import { isSharedAccount, SOME_BANK } from './shared-account';
 import { treasuryAddress } from './treasury';
 import { withdrawalDeps } from './co-withdrawals/deps';
-import { listUserWithdrawals } from './co-withdrawals/flow';
+import { listSentWithdrawals } from './co-withdrawals/flow';
 import { listAllWithdrawals, type Withdrawal } from './co-withdrawals/store';
 import { purchaseDeps } from './purchases/deps';
 import { fmtUsdc, listUserPurchases } from './purchases/flow';
@@ -138,9 +138,10 @@ export async function activityFor(user: SessionUser, limit: number): Promise<Act
           createdAt: p.createdAt,
         });
       }
-      const withdrawals = await listUserWithdrawals(
+      const withdrawals = await listSentWithdrawals(
         { id: user.id, email: user.email, walletAddress: user.walletAddress },
         await withdrawalDeps(),
+        limit,
       );
       items.push(...(await transferActivityFor(user.id, transferDeps(), limit, { hideCounterparty })));
       // Card test payments (sandbox, ADR 0013) and their refunds.
@@ -166,7 +167,6 @@ export async function activityFor(user: SessionUser, limit: number): Promise<Act
         });
       }
       for (const w of withdrawals) {
-        if (!w.depositTxHash) continue; // never left the wallet (unsigned or rejected earlier)
         items.push({
           id: `wd_${w.id}`,
           type: 'transfer',

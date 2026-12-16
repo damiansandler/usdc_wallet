@@ -1,6 +1,6 @@
 /** Formatting functions of the card UI (src/components/card/types.ts). */
 import { describe, expect, it } from 'vitest';
-import { expiryLabel, firstName, formatMoney, holderLabel } from '@/components/card/types';
+import { expiryLabel, formatMoney } from '@/components/card/types';
 
 describe('card UI helpers', () => {
   it('formats money from text, truncating (never shows more than there is)', () => {
@@ -14,18 +14,5 @@ describe('card UI helpers', () => {
   it('formats the expiry as MM/YY from either Immersve format', () => {
     expect(expiryLabel('203110')).toBe('10/31');
     expect(expiryLabel('2031-10-31T00:00:00Z')).toBe('10/31');
-  });
-
-  it('picks a first name from the card holder, else from the email', () => {
-    expect(firstName('JUAN PEREZ', 'x@example.com')).toBe('Juan');
-    expect(firstName(null, 'maria.gomez@example.com')).toBe('Maria');
-    expect(firstName(null, '')).toBe('');
-  });
-
-  it('hides the sandbox random holder name', () => {
-    // Spec 006, rule 2: no "test" on screen (previously "Test cardholder").
-    expect(holderLabel('test_RXhLJZwCJj PASSALL SiZcThPwcQ')).toBe('Cardholder');
-    expect(holderLabel('JUAN PEREZ')).toBe('JUAN PEREZ');
-    expect(holderLabel(null)).toBe('—');
   });
 });

@@ -7,7 +7,7 @@ import { toScaled } from '@/server/amounts';
 import type { SendResult } from '@/server/treasury';
 import { isCertainRejection } from '@/server/tx-rejection';
 import { isValidAuthorizationSignature, newAuthorization, typedDataFor, type TransferAuthorization, DROP_MARGIN_MS, MIN_VALIDITY_MS } from '@/server/eip3009';
-import { listWithdrawals } from '@/server/co-withdrawals/store';
+import { listSent } from '@/server/co-withdrawals/store';
 import {
   findByIdempotencyKey,
   getTransfer,
@@ -205,10 +205,11 @@ export async function startTransfer(
  * twice: a transfer that is no longer `created` is returned as-is (updated against the chain).
  */
 export async function submitTransfer(sender: Sender, id: string, signature: Hex, deps: TransferDeps): Promise<Transfer> {
+  // Before the lock: a made-up id is rejected without waiting.
+  if ((await getTransfer(id))?.senderId !== sender.id) throw new TransferError('not_found', 'Transfer not found', 404);
   // Per-sender lock: serializes their transfers so the balance check sees earlier pending ones.
   return withAdvisoryLock(`transfer-submit:${sender.id}`, async () => {
-    const t = await getTransfer(id);
-    if (!t || t.senderId !== sender.id) throw new TransferError('not_found', 'Transfer not found', 404);
+    const t = (await getTransfer(id))!;
     if (t.status !== 'created') return advance(t, deps);
 
     if (t.expiresAt - MIN_VALIDITY_MS <= deps.now()) {
@@ -353,13 +354,11 @@ export type RecentRecipient =
 
 /** The user's latest recipients (USDC and Bre-B), without duplicates, newest first. */
 export async function recentRecipients(userId: string, limit = 5): Promise<RecentRecipient[]> {
-  const [transfers, withdrawals] = await Promise.all([sentWithHash(userId, 30), listWithdrawals(userId, 30)]);
+  const [transfers, withdrawals] = await Promise.all([sentWithHash(userId, 30), listSent(userId, 30)]);
   const all: RecentRecipient[] = [
     ...transfers.map((t) => ({ kind: 'usdc' as const, email: t.recipientEmail, lastAmountUsdc: fmtUsdc(t.amount), lastAt: t.createdAt })),
-    ...withdrawals
-      // Only those that left the wallet: a withdrawal without a deposit had no real recipient.
-      .filter((w) => w.depositTxHash)
-      .map((w) => ({ kind: 'bre-b' as const, keyValue: w.keyValue, holderName: w.holderName, lastAmountUsdc: w.amountUsdc, lastAt: w.createdAt })),
+    // Only those that left the wallet: a withdrawal without a deposit had no real recipient.
+    ...withdrawals.map((w) => ({ kind: 'bre-b' as const, keyValue: w.keyValue, holderName: w.holderName, lastAmountUsdc: w.amountUsdc, lastAt: w.createdAt })),
   ].sort((a, b) => b.lastAt - a.lastAt);
 
   const seen = new Set<string>();

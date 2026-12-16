@@ -13,8 +13,9 @@ import { SimulatedMuralProvider } from '@/server/providers/mural/simulated/provi
 import { MemorySimStore } from '@/server/providers/mural/simulated/store';
 import type { SendResult } from '@/server/treasury';
 import { isValidAuthorizationSignature, typedDataFor, type TransferAuthorization } from '@/server/eip3009';
-import { advanceWithdrawal, listUserWithdrawals, recipientFromHolder, startWithdrawal, submitDeposit, WithdrawalError, type WithdrawalDeps } from '@/server/co-withdrawals/flow';
+import { advanceWithdrawal, listSentWithdrawals, listUserWithdrawals, recipientFromHolder, startWithdrawal, submitDeposit, WithdrawalError, type WithdrawalDeps } from '@/server/co-withdrawals/flow';
 import { getWithdrawal } from '@/server/co-withdrawals/store';
+import { recentRecipients } from '@/server/transfers/flow';
 import { fakeClock } from './helpers';
 
 const DELAY = 1_000;
@@ -308,6 +309,20 @@ describe('listing', () => {
     const { deps, user } = setup();
     for (let n = 0; n < 20; n++) await startWithdrawal(user, { amountUsdc: '1', keyValue: '@CBTEST', idempotencyKey: randomUUID() }, deps);
     expect(await listUserWithdrawals(user, deps)).toHaveLength(20);
+  }, 30_000);
+
+  it('a sent transfer keeps advancing and stays in Activity however many unsigned ones came after it', async () => {
+    const { deps, user, sign, chain, clock } = setup();
+    chain.txState = 'pending';
+    const { withdrawal } = await startWithdrawal(user, { amountUsdc: '10', keyValue: '@CBTEST', idempotencyKey: randomUUID() }, deps);
+    await submitDeposit(user, withdrawal.id, await sign(withdrawal.authorization!), deps);
+    for (let n = 0; n < 22; n++) {
+      clock.advance(1000);
+      await startWithdrawal(user, { amountUsdc: '1', keyValue: '@CBTEST', idempotencyKey: randomUUID() }, deps);
+    }
+    chain.txState = 'confirmed';
+    expect(await listSentWithdrawals(user, deps, 10)).toMatchObject([{ id: withdrawal.id, status: 'executed_pending' }]);
+    expect((await recentRecipients(user.id)).map((r) => r.kind)).toEqual(['bre-b']);
   }, 30_000);
 
   it('one transfer that cannot be updated does not break the list', async () => {

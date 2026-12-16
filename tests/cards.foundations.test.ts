@@ -5,7 +5,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { openToken, sealToken } from '@/server/cards/crypto';
 import { config, ConfigError } from '@/server/config';
-import { centsToUnits, unitsToCents, expiryLabel, simulatorExpiry, kycFromPrerequisites } from '@/server/providers/immersve/mapping';
+import { unitsToCents, expiryLabel, simulatorExpiry, kycFromPrerequisites } from '@/server/providers/immersve/mapping';
 import { immersveRequest, ImmersveHttpError, redactUrl } from '@/server/providers/immersve/http';
 import { immersveProvider } from '@/server/providers/immersve/provider';
 
@@ -78,10 +78,9 @@ describe('config', () => {
 });
 
 describe('amount conversions', () => {
-  it('converts USDC units (6 decimals) to USD cents and back without floats', () => {
+  it('converts USDC units (6 decimals) to USD cents without floats', () => {
     expect(unitsToCents(2_000_000n)).toBe(200n);
     expect(unitsToCents(10_000n)).toBe(1n);
-    expect(centsToUnits(4250n)).toBe(42_500_000n);
     expect(() => unitsToCents(1n)).toThrow();
   });
 

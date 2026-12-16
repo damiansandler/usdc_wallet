@@ -18,7 +18,7 @@ import type { SendResult } from '@/server/treasury';
 import { isCertainRejection } from '@/server/tx-rejection';
 import { isValidAuthorizationSignature, newAuthorization, typedDataFor, type TransferAuthorization, DROP_MARGIN_MS, MIN_VALIDITY_MS } from '@/server/eip3009';
 import { outcomeFromPayout, TERMINAL } from './status';
-import { findByClientKey, getWithdrawal, insertWithdrawal, listWithdrawals, updateWithdrawal, type Withdrawal } from './store';
+import { findByClientKey, getWithdrawal, insertWithdrawal, listOpen, listSent, listWithdrawals, updateWithdrawal, type Withdrawal } from './store';
 
 export class WithdrawalError extends Error {
   constructor(
@@ -79,7 +79,8 @@ export async function startWithdrawal(
   const clientKey = input.idempotencyKey.trim();
   if (!clientKey || clientKey.length > 100) throw new WithdrawalError('invalid_request', 'idempotencyKey is required');
 
-  return withAdvisoryLock(`withdrawal-start:${user.id}:${clientKey}`, async () => {
+  // One per user, not per key: one account can't hold many locks at once.
+  return withAdvisoryLock(`withdrawal-start:${user.id}`, async () => {
     const previous = await findByClientKey(user.id, clientKey);
     if (!previous) return authorizeDeposit(await quoteWithdrawal(user, { amountUsdc, keyValue, clientKey }, deps), deps);
     if (previous.amountUsdc !== amountUsdc || previous.keyValue.toLowerCase() !== keyValue.toLowerCase()) {
@@ -189,6 +190,7 @@ async function authorizeDeposit(withdrawal: Withdrawal, deps: WithdrawalDeps) {
 
 /** Receives the user's signature, verifies it and sends it to the network from the treasury. */
 export async function submitDeposit(user: SessionUser, id: string, signature: Hex, deps: WithdrawalDeps) {
+  await getOwned(user, id); // before the lock: a made-up id is rejected without waiting
   return withLock(id, async () => {
     const w = await getOwned(user, id);
     if (w.status !== 'payout_created' || !w.authorization) {
@@ -343,21 +345,26 @@ export async function getUserWithdrawal(user: SessionUser, id: string, deps: Wit
   return advanceWithdrawal(id, deps);
 }
 
+/** The user's latest cash-outs, whatever their status. */
 export async function listUserWithdrawals(user: SessionUser, deps: WithdrawalDeps) {
-  const list = await listWithdrawals(user.id);
-  const updated: Withdrawal[] = [];
-  // One at a time: each update holds one database connection for the lock and asks for another, so doing
-  // them all at once could use up the pool. If someone else is updating one, or it fails, it's shown as stored.
-  for (const w of list) {
-    const next = TERMINAL.includes(w.status)
-      ? w
-      : await withAdvisoryTryLock(lockKey(w.id), () => advanceLocked(w.id, deps)).catch(async (e: unknown) => {
-          await logEvent('withdrawals', { event: 'advance_error', withdrawalId: w.id, error: e instanceof Error ? e.message : String(e) });
-          return null;
-        });
-    updated.push(next ?? w);
+  await advanceOpen(user, deps);
+  return listWithdrawals(user.id);
+}
+
+/** The ones that took USDC out of the wallet (Activity): the unsigned ones don't use up the limit. */
+export async function listSentWithdrawals(user: SessionUser, deps: WithdrawalDeps, limit: number) {
+  await advanceOpen(user, deps);
+  return listSent(user.id, limit);
+}
+
+async function advanceOpen(user: SessionUser, deps: WithdrawalDeps) {
+  // One at a time, so one person doesn't use many database connections at once. If someone else is updating one,
+  // or it fails, it stays as stored.
+  for (const w of await listOpen(user.id)) {
+    await withAdvisoryTryLock(lockKey(w.id), () => advanceLocked(w.id, deps)).catch((e: unknown) =>
+      logEvent('withdrawals', { event: 'advance_error', withdrawalId: w.id, error: e instanceof Error ? e.message : String(e) }),
+    );
   }
-  return updated;
 }
 
 // --------------------------------------------------------------------------- helpers

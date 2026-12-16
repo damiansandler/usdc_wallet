@@ -60,3 +60,24 @@ export function purchaseDone(p: CardPayment, last4: string): { title: string; su
     },
   };
 }
+
+/**
+ * What to tell the user about a test purchase. Approved only when the card network said so: `signed` means it
+ * hasn't answered yet, so nothing is asserted and trying again must be the same payment.
+ */
+export function purchaseOutcome(p: CardPayment): { kind: 'approved' } | { kind: 'checking' | 'failed'; text: string } {
+  switch (p.status) {
+    case 'approved':
+    case 'collecting':
+    case 'collected':
+      return { kind: 'approved' };
+    case 'declined':
+      return { kind: 'failed', text: `Declined at ${p.merchant}: ${p.declineReason ?? 'declined'}. No money was moved.` };
+    case 'expired':
+      return { kind: 'failed', text: 'This payment expired before it was sent. Nothing was charged. Start a new one.' };
+    case 'not_collected':
+      return { kind: 'failed', text: "Not collected: the USDC couldn't be taken from your wallet." };
+    default:
+      return { kind: 'checking', text: "The card network hasn't confirmed this payment yet. Check Card transactions before trying again." };
+  }
+}

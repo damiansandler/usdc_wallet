@@ -453,7 +453,7 @@ async function saveSettleHash(id: string, hash: string, now: number) {
  */
 export async function advancePurchase(id: string, deps: PurchaseDeps): Promise<Purchase> {
   // If another request is already advancing this purchase, don't wait: return the current state.
-  // That way frequent UI polling doesn't pile up holding pool connections.
+  // That way frequent UI polling doesn't pile up.
   const result = await withAdvisoryTryLock(`purchase:${id}`, () => advanceLocked(id, deps));
   if (result !== null) return result;
   const p = await getPurchase(id);
