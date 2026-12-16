@@ -18,7 +18,7 @@ is at stake, but the steps are the ones a production version would need.
 ## Where to look
 - **Database (Railway):** project → `Postgres` service → *Data* tab (or `railway connect Postgres`).
   Tables: `drips`, `purchases`, `coinflow_webhook_events`, `withdrawals` (detail in the `data`
-  JSONB column), `transfers`, `mx_withdrawals`, `settings`, `sim_mural_kv`, `card_accounts` (tokens encrypted), `card_payments`.
+  JSONB column), `transfers`, `mx_withdrawals`, `settings`, `sim_mural_kv`, `card_accounts` (tokens encrypted), `card_payments`, `rate_limits` (request counters, safe to empty).
 - **App logs (Railway):** `usdc_wallet` service → *Deployments* → *View logs*.
 - **Provider calls:** `logs/coinflow.jsonl` and `logs/transak.jsonl` (local) — every Coinflow / Transak request;
   `logs/immersve.jsonl` — every Immersve call (no tokens or card data); `logs/cards.jsonl` — card events;

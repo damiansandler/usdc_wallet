@@ -1,6 +1,7 @@
 import { withdrawalDeps } from '@/server/co-withdrawals/deps';
 import { listUserWithdrawals, startWithdrawal } from '@/server/co-withdrawals/flow';
 import { handleError, requireWithdrawalUser, toPublic } from '@/server/co-withdrawals/http';
+import { limitRequests } from '@/server/rate-limit';
 
 /** The user's withdrawals (active ones are updated against the chain and the provider). */
 export async function GET(request: Request) {
@@ -30,6 +31,8 @@ export async function POST(request: Request) {
       return Response.json({ error: 'idempotencyKey is required', code: 'invalid_request' }, { status: 400 });
     }
 
+    // It also returns the holder of the key.
+    await limitRequests(user.id, 'lookup');
     const { withdrawal, typedData } = await startWithdrawal(
       user,
       { amountUsdc: body.amountUsdc, keyValue: body.keyValue, idempotencyKey: body.idempotencyKey },

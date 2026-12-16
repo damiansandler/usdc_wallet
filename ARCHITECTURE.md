@@ -184,6 +184,9 @@ against the chain on every faucet/admin read.
 - **Locks, not memory:** limits, the treasury nonce queue and each operation's progress use
   Postgres advisory locks ([ADR 0005](docs/adr/0005-postgres-advisory-locks-instead-of-memory.md)),
   so several instances can run.
+- **Request limits:** counted per user in Postgres (`rate_limits`). Every request counts (600 per minute), and
+  the routes that reveal something about another person have a lower limit (30 every 10 minutes). Over it, the
+  API answers `429` with `Retry-After`.
 - **Migrations:** plain SQL in `db/migrations/`, applied on startup (`scripts/migrate.mjs`).
 
 ## Code map
@@ -198,6 +201,7 @@ src/lib/            client helpers: api (authenticated fetch), rpc (Amoy fallbac
 src/server/         server only
   auth.ts           Privy token verification, user lookup, admin role
   config.ts         environment variables and limits
+  rate-limit.ts     requests per user
   db.ts             pool, transactions, advisory locks, faucet
   treasury.ts       balances, serialized sends, EIP-3009 relay, tx status
   activity.ts       "Last transactions" for each viewer

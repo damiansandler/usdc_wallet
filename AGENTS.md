@@ -60,6 +60,8 @@ Why it works that way: [docs/adr/](docs/adr/).
 - Everything that uses secrets goes in `src/server/` (with `import 'server-only'`) or `src/app/api/`.
 - **Every API route validates the session** with `requireUser` or `requireAdmin`
   (`src/server/auth.ts`). The admin role is decided on the server, never in the UI.
+- **A route that reveals something about another person** (an email's account, a key's holder) calls
+  `limitRequests(user.id, 'lookup')` before looking it up (`src/server/rate-limit.ts`).
 - **Destinations come from the server:** a send always goes to the wallet Privy returns for
   the user (or the recipient looked up by email). Never accept an address from the client.
   An amount the user types is validated on the server and fixed in the authorization they sign.

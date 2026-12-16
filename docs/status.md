@@ -70,9 +70,11 @@ Product vision, actors, rules and open questions: `docs/business.md`.
 - Purchase minimum: 5 USDC today. At $10 the fees are ~8–13%; consider raising the minimum or the first shortcut to 25.
 - `/admin` doesn't show purchases, cash-outs or USDC transfers between users.
 - The webhook doesn't recognize *Card Payment Voided* (the app finds out anyway by querying Coinflow).
-- `/api/transfers/lookup` lets a user check whether an email is registered; before production, rate-limit lookups per user.
 
 ### Before production (real money)
+- **Request limits** are per account (`src/server/rate-limit.ts`): every visitor of the demo shares one, and nothing limits requests without a session. Add a limit per IP at the edge.
+- **Content Security Policy:** today it only stops other sites from framing the app (`next.config.ts`). Add a `script-src` list, testing sign-in, Coinflow and Transak with it.
+- **Dependencies:** `npm audit` (2026-12-15) lists 33 issues, 21 high, all brought in by Privy's SDK and `viem`. Updating both within their current major versions, with the rest of the packages, leaves 15; it needs a full test of sign-in and signatures.
 - **Treasury:** today it's a key exported into an environment variable. Move to a server wallet with policies or custody.
 - **Coinflow:** ask for direct settlement into the user's wallet (`destinationAuthKey`) so the treasury doesn't intermediate (regulatory risk of custody / money transmission); install the anti-fraud component (`CoinflowPurchaseProtection`, see `specs/001-add-funds/decisions.md`); user KYC and AFT data; 3DS.
 - **Company and regulation:** KYB at Coinflow (do they accept a Uruguayan company or is a US LLC needed?), MSB registration / MTL licenses depending on the model, terms and privacy policy. Consult a fintech lawyer.

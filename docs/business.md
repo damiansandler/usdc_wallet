@@ -85,6 +85,7 @@ To be defined with `/spec` (provider and local payment method to be confirmed).
 - **Admin account (treasury):** can't add funds, send, receive transfers from users or use the faucet.
 - **Card:** one virtual card per user; not for the admin (treasury). Test payments: 0.01–100 USDC each, one at a time, testnet only. The card number, CVV and PIN are never stored by the app.
 - **Test faucet:** 0.01 USDC per request, maximum 1 USDC per user in 24 h (testnet only).
+- **Looking people up:** 30 searches per user every 10 minutes, counting emails and Bre-B keys together, so nobody can go through a list to see who has an account.
 - **Amounts:** USDC with 6 decimals and pesos in cents; never floating-point numbers.
 - **Language:** the app is in English only.
 

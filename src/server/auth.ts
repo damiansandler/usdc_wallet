@@ -1,6 +1,7 @@
 import 'server-only';
 import { NotFoundError, PrivyClient } from '@privy-io/node';
 import { config } from './config';
+import { limitRequests } from './rate-limit';
 
 const globalForPrivy = globalThis as unknown as { __privy?: PrivyClient };
 
@@ -37,6 +38,8 @@ export async function requireUser(request: Request): Promise<SessionUser> {
   } catch {
     throw new AuthError(401, 'Invalid or expired access token');
   }
+  // Before asking Privy for the account, which is the slow part and has its own limits.
+  await limitRequests(userId, 'any');
 
   const { email, walletAddress } = accountsOf(await client.users()._get(userId));
   return { id: userId, email, walletAddress, isAdmin: !!email && config.adminEmails().includes(email) };
