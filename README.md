@@ -200,3 +200,6 @@ endpoint, with its bodies and its error codes.
 - If a transfer to Colombia fails after the deposit, the refund is manual.
 - The treasury key lives in an environment variable, which is acceptable only on a test network.
 - `/admin` doesn't list purchases, transfers or cash-outs.
+- `npm audit` reports known issues in packages that Privy's SDK brings in (mostly denial of service in `ws`
+  and `zod`). Its automatic fix goes back to an older Privy version, so it isn't applied; the app's own code
+  doesn't import those packages. Review them again before production.
