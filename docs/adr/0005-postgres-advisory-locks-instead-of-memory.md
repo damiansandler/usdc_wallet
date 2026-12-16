@@ -20,8 +20,10 @@ version kept some of this in process memory, which breaks with more than one ins
 ## Consequences
 - Works with several instances and survives restarts.
 - Each lock in use holds a database connection, taken from connections reserved for locks (12, plus 6 and 4
-  for locks taken inside another one). Waiting for a lock holds none: it asks again every 10 to 300 ms, so
-  the order of arrival isn't guaranteed. (Changed 2026-12-15; before, 40 simultaneous requests from one
+  for locks taken inside another one). Waiting for one with `withAdvisoryLock` holds none: each
+  instance serves its requests in order of arrival, and only the first in line asks again every 25 to 50 ms.
+  Between instances the order isn't guaranteed. `pg_advisory_xact_lock` does hold its connection while it
+  waits, so those transactions only run short queries. (Changed 2026-12-15; before, 40 simultaneous requests from one
   account could leave everyone waiting for about 10 seconds.)
 - One instance can open up to 42 connections.
 - Tests need a real Postgres (`offramp_test`).

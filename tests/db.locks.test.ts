@@ -47,6 +47,31 @@ describe('advisory locks', () => {
     expect(sent).toBe(40);
   }, 30_000);
 
+  it('requests are served in the order they arrived', async () => {
+    const key = randomUUID();
+    const served: number[] = [];
+    const all: Promise<unknown>[] = [];
+    for (let n = 0; n < 25; n++) {
+      all.push(withAdvisoryLock(key, async () => {
+        served.push(n);
+        await sleep(20);
+      }));
+      await sleep(10); // they keep arriving while others wait
+    }
+    await Promise.all(all);
+    expect(served).toEqual([...served].sort((a, b) => a - b));
+  }, 30_000);
+
+  it('if the connection drops while the lock is held, only that connection is lost', async () => {
+    const key = randomUUID();
+    await withAdvisoryLock(key, async () => {
+      await query(`SELECT pg_terminate_backend(l.pid) FROM pg_locks l WHERE l.locktype = 'advisory'
+        AND ((l.classid::bigint << 32) | l.objid::bigint) = hashtextextended($1, 0)`, [key]);
+      await sleep(100); // an unheard error here would fail the test run
+    });
+    expect(await withAdvisoryTryLock(key, async () => 'free')).toBe('free');
+  });
+
   it('the lock is released when the work fails', async () => {
     const key = randomUUID();
     await expect(withAdvisoryLock(key, async () => Promise.reject(new Error('boom')))).rejects.toThrow('boom');

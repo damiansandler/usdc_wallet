@@ -54,6 +54,12 @@ export async function withTransaction<T>(fn: (client: PoolClient) => Promise<T>)
 const LOCK_POOL_SIZES = [12, 6, 4];
 const heldLocks = new AsyncLocalStorage<number>();
 
+// The last one waiting for each lock in this instance. Only for order: exclusion is always Postgres's.
+const lastInLine = new Map<string, Promise<void>>();
+
+// Unheard, it would be an uncaught error. The work goes on: every step checks its state again before moving money.
+const lostConnection = (e: Error) => console.error('Postgres closed the connection holding a lock:', e.message);
+
 /**
  * Takes the lock and returns the connection that holds it; `null` if it is taken and `wait` is false.
  * While waiting it holds no connection: it asks again every so often. Together with the separate pools, many
@@ -62,7 +68,7 @@ const heldLocks = new AsyncLocalStorage<number>();
 async function acquireLock(key: string, wait: boolean): Promise<PoolClient | null> {
   const level = Math.min(heldLocks.getStore() ?? 0, LOCK_POOL_SIZES.length - 1);
   const locks = poolNamed(`locks-${level}`, LOCK_POOL_SIZES[level]);
-  for (let attempt = 0; ; attempt++) {
+  for (;;) {
     const client = await locks.connect();
     let ok: boolean;
     try {
@@ -71,11 +77,14 @@ async function acquireLock(key: string, wait: boolean): Promise<PoolClient | nul
       client.release(true);
       throw e;
     }
-    if (ok) return client;
+    if (ok) {
+      client.on('error', lostConnection);
+      return client;
+    }
     client.release();
     if (!wait) return null;
-    // Uneven pauses, so those waiting don't all ask at the same time.
-    await new Promise((r) => setTimeout(r, Math.min(20 * 2 ** attempt, 200) * (0.5 + Math.random())));
+    // Uneven pauses, so several instances don't ask at the same time.
+    await new Promise((r) => setTimeout(r, 25 + Math.random() * 25));
   }
 }
 
@@ -84,6 +93,7 @@ async function runLocked<T>(client: PoolClient, key: string, fn: () => Promise<T
     return await heldLocks.run((heldLocks.getStore() ?? 0) + 1, fn);
   } finally {
     const released = await client.query(`SELECT pg_advisory_unlock(hashtextextended($1, 0))`, [key]).then(() => true, () => false);
+    client.off('error', lostConnection);
     // If it couldn't be released, closing the connection releases it.
     client.release(!released);
   }
@@ -92,9 +102,20 @@ async function runLocked<T>(client: PoolClient, key: string, fn: () => Promise<T
 /**
  * Mutual exclusion across processes and instances: only one at a time runs `fn` for the same `key`.
  * Uses a Postgres advisory lock, which is released automatically if the connection drops.
+ * Within an instance they go in order of arrival, so only the first in line asks Postgres.
  */
 export async function withAdvisoryLock<T>(key: string, fn: () => Promise<T>): Promise<T> {
-  return runLocked((await acquireLock(key, true))!, key, fn);
+  const previous = lastInLine.get(key);
+  let leave = () => {};
+  const mine = new Promise<void>((resolve) => (leave = resolve));
+  lastInLine.set(key, mine);
+  try {
+    await previous;
+    return await runLocked((await acquireLock(key, true))!, key, fn);
+  } finally {
+    leave();
+    if (lastInLine.get(key) === mine) lastInLine.delete(key);
+  }
 }
 
 /**

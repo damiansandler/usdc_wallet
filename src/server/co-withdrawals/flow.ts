@@ -79,7 +79,8 @@ export async function startWithdrawal(
   const clientKey = input.idempotencyKey.trim();
   if (!clientKey || clientKey.length > 100) throw new WithdrawalError('invalid_request', 'idempotencyKey is required');
 
-  return withAdvisoryLock(`withdrawal-start:${user.id}:${clientKey}`, async () => {
+  // One per user, not per key: one account can't hold many locks at once.
+  return withAdvisoryLock(`withdrawal-start:${user.id}`, async () => {
     const previous = await findByClientKey(user.id, clientKey);
     if (!previous) return authorizeDeposit(await quoteWithdrawal(user, { amountUsdc, keyValue, clientKey }, deps), deps);
     if (previous.amountUsdc !== amountUsdc || previous.keyValue.toLowerCase() !== keyValue.toLowerCase()) {
