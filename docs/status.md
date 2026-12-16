@@ -33,7 +33,7 @@ Last updated: 2026-12-15. Read this when starting a new session.
 ## Accounts and configuration (secret values do NOT go here)
 - **Privy:** `usdcwallet` app in development mode. *Allowed origins*: the Railway URL and `http://localhost:3010` (if one is missing, login fails with "Origin not allowed").
 - **Railway:** project with two services, `usdc_wallet` and `Postgres`. `DATABASE_URL=${{Postgres.DATABASE_URL}}`. The other variables are the ones in `.env.example`.
-- **Immersve (card):** public sandbox by default (no account needed). Needs `CARD_TOKEN_ENCRYPTION_KEY` (32 bytes) and, on testnet, `CARD_MIRROR_ENABLED=true`. Optional `IMMERSVE_*` for a private sandbox. Add these to `.env.example` (it couldn't be edited from the build session). Details: `docs/providers/immersve.md`.
+- **Immersve (card):** public sandbox by default (no account needed). Needs `CARD_TOKEN_ENCRYPTION_KEY` (32 bytes) and, on testnet, `CARD_MIRROR_ENABLED=true`. Optional `IMMERSVE_*` for a private sandbox. Details: `docs/providers/immersve.md`.
 - **Coinflow sandbox:** API key, merchant ID and webhook key set in `.env.local` and in Railway. Details and learnings in `docs/providers/coinflow.md`.
 - **Treasury / admin:** the Privy wallet of the admin account (`0x64Aa32E78CaAa86B6154dB5895C6465c38CFeDD5`). Needs POL for gas (it pays the gas of faucet sends, purchase forwards, cash-out deposits and USDC transfers).
 - Local dev: `npm run dev -- -p 3010` (local Postgres, `offramp_dev` and `offramp_test` databases).
@@ -45,7 +45,7 @@ Last updated: 2026-12-15. Read this when starting a new session.
 - **Virtual card:** ask Immersve for a **private sandbox** and for **approval-based (non-custodial) funding on Polygon** (or Base) — today the card balance is a testnet mirror that can't go to production (ADR 0013).
 - **Product analytics (Amplitude):** the tracking plan is written and approved (`docs/analytics/tracking-plan.html`, [ADR 0015](adr/0015-product-analytics-amplitude.md)): 50 events, 3 screens as Amplitude custom events, 7 user properties. Nothing is instrumented yet; start with `/spec`. Before turning on Session Replay, mask the elements that show emails, Bre-B keys, the wallet address and card data.
 - **"Send pays with card":** if the balance isn't enough when sending, pay the difference with a card. It was out of scope for Add funds; start with `/spec`.
-- **Withdraw → Mexico, first staging run:** see the open questions in `docs/providers/transak.md` (TRNSK from the treasury, MXN card payouts in staging, KYC for a Mexican user). Before: Transak partner fee to 0%, TRNSK in the treasury, the `TRANSAK_*` / `WITHDRAW_*` variables in `.env.local` (and `.env.example`).
+- **Withdraw → Mexico, first staging run:** see the open questions in `docs/providers/transak.md` (TRNSK from the treasury, MXN card payouts in staging, KYC for a Mexican user). Before: Transak partner fee to 0%, TRNSK in the treasury, the `TRANSAK_*` / `WITHDRAW_*` variables in `.env.local`.
 - **Withdraw → Mexico on Railway:** Transak wants whitelisted static egress IPs and the referrer domain; Railway needs a static IP. Ask Transak support.
 - **Send to Mexico (pay someone else):** still *Soon* in Send → Bank account. Neither Transak nor MoonPay pays third parties in MXN; MoonPay Enterprise plans SPEI for Q4 2026.
 - **Send → USDC, pending:** edit the limits from `/admin` (today they are only shown), email notifications to the recipient, inviting people without an account, sending to external addresses (decided: not for now).
