@@ -472,7 +472,7 @@ export function SendColombiaSheet({
       }
     >
       <section className="flex flex-col items-center pt-2">
-        <AmountInput label="You send" value={form.amountUsdc} onChange={setAmount} maxDecimals={2} invalid={!!amountHint} autoFocus={!initialKey} />
+        <AmountInput label="You send" value={form.amountUsdc} onChange={setAmount} maxDecimals={2} invalid={!!amountHint} disabled={!!busy} autoFocus={!initialKey} />
         <p className={`mt-2 min-h-5 text-sm tabular-nums ${amountHint ? 'font-semibold text-danger' : 'text-muted'}`} aria-live="polite">
           {amountHint ?? (amountOk && liveNow?.cop ? <>They get ≈ <span className="font-semibold text-ink">{formatCop(liveNow.cop)} COP</span></> : '')}
         </p>
@@ -480,7 +480,7 @@ export function SendColombiaSheet({
           <div className="mt-1.5 flex items-center gap-2 text-sm text-muted tabular-nums">
             {/* On desktop the balance is already in the header ("$X available"): here only Max remains. */}
             <span className="lg:hidden">Balance ${usd(balance)}</span>
-            <button type="button" onClick={() => setAmount(floor2(balance))} className="-my-2 inline-flex min-h-11 items-center">
+            <button type="button" onClick={() => setAmount(floor2(balance))} disabled={!!busy} className="-my-2 inline-flex min-h-11 items-center">
               <span className="rounded-full bg-surface px-3 py-1.5 text-meta font-bold text-hero">Max</span>
             </button>
           </div>
@@ -495,7 +495,12 @@ export function SendColombiaSheet({
           spellCheck={false}
           value={form.keyValue}
           onChange={(e) => setKey(e.target.value)}
-          onBlur={verifyKey}
+          // A key already checked isn't checked again: it would disable Continue right under the click.
+          onBlur={() => {
+            if (holder.status === 'idle') verifyKey();
+          }}
+          // While the rate loads, what it was asked for can't change.
+          disabled={!!busy}
           // Enter verifies, like the button (before it did nothing).
           onKeyDown={(e) => {
             if (e.key === 'Enter') {
@@ -509,7 +514,7 @@ export function SendColombiaSheet({
             <button
               type="button"
               onClick={verifyKey}
-              disabled={!form.keyValue.trim() || holder.status === 'checking'}
+              disabled={!form.keyValue.trim() || holder.status === 'checking' || !!busy}
               className="flex h-11 min-w-16 items-center justify-center rounded-xl bg-surface px-3.5 text-sm font-semibold text-ink disabled:text-muted"
             >
               {holder.status === 'checking' ? <Spinner className="w-4 h-4" /> : 'Verify'}

@@ -173,4 +173,38 @@ describe('Colombia: checking the Bre-B key', () => {
     await waitFor(() => expect(screen.getByText('Someone Else')).toBeTruthy());
     expect(screen.queryByText('Wrong Person')).toBeNull();
   });
+
+  it('a key already checked is not checked again when leaving the field: the first click on Continue works', async () => {
+    server();
+    const user = userEvent.setup();
+    render(<SendColombiaSheet balance="50" onClose={() => undefined} initialKey="@maria" />);
+    await screen.findByText('Maria Gomez');
+    await user.type(screen.getByRole('textbox', { name: /You send/i }), '10');
+    await user.click(screen.getByPlaceholderText(/@alias/));
+    await user.click(screen.getByRole('button', { name: 'Continue' }));
+    expect(await screen.findByRole('button', { name: /Confirm & send/ })).toBeTruthy();
+    expect(fake.calls.filter((c) => c.path.endsWith('/validate-key'))).toHaveLength(1);
+  });
+
+  it('leaving the field checks a key that was not checked yet', async () => {
+    server();
+    const user = userEvent.setup();
+    render(<SendColombiaSheet balance="50" onClose={() => undefined} />);
+    await user.type(screen.getByPlaceholderText(/@alias/), '@maria');
+    await user.click(screen.getByRole('textbox', { name: /You send/i }));
+    expect(await screen.findByText('Maria Gomez')).toBeTruthy();
+  });
+
+  it('while the rate loads, the amount and the key cannot change', async () => {
+    server();
+    const normal = fake.answer;
+    const user = userEvent.setup();
+    render(<SendColombiaSheet balance="50" onClose={() => undefined} initialKey="@maria" />);
+    await screen.findByText('Maria Gomez');
+    await user.type(screen.getByRole('textbox', { name: /You send/i }), '10');
+    fake.answer = (c) => (c.path.endsWith('/quote') ? new Promise(() => undefined) : normal(c));
+    await user.click(screen.getByRole('button', { name: 'Continue' }));
+    await waitFor(() => expect((screen.getByRole('textbox', { name: /You send/i }) as HTMLInputElement).disabled).toBe(true));
+    expect((screen.getByPlaceholderText(/@alias/) as HTMLInputElement).disabled).toBe(true);
+  });
 });
