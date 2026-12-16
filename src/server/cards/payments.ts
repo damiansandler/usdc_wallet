@@ -167,8 +167,8 @@ export async function startPayment(user: CardUser, input: { merchant: string; am
  * the USDC transfer. Repeating the request never collects or broadcasts twice.
  */
 export async function submitPayment(user: CardUser, id: string, signature: Hex, deps: CardDeps): Promise<CardPayment> {
+  await ownPayment(user, id); // before the lock: a made-up id is rejected without waiting
   return withAdvisoryLock(lockKey(user.id), async () => {
-    await ownPayment(user, id);
     // Previous payments are brought up to date before computing the balance (a confirmed collection is not subtracted twice).
     await reconcileLocked(user, deps);
     const p = await ownPayment(user, id);
@@ -253,6 +253,7 @@ async function broadcastLocked(p: CardPayment, deps: CardDeps): Promise<CardPaym
 /** Refunds a collected payment: Immersve credits the card and the treasury returns the USDC (once only). */
 export async function refundPayment(user: CardUser, id: string, deps: CardDeps): Promise<CardPayment> {
   if (!deps.mirrorEnabled()) throw new CardError('not_available', 'Test payments are only available on testnet', 404);
+  await ownPayment(user, id);
   return withAdvisoryLock(lockKey(user.id), async () => {
     const p = await ownPayment(user, id);
     if (p.refundStatus) return advanceLocked(p, deps);

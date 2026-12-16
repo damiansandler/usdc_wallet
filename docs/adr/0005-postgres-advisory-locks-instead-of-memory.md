@@ -19,6 +19,9 @@ version kept some of this in process memory, which breaks with more than one ins
 
 ## Consequences
 - Works with several instances and survives restarts.
-- Each lock holds a database connection; with the pool at 20, very high concurrency can exhaust it
-  (known, acceptable on testnet).
+- Each lock in use holds a database connection, taken from connections reserved for locks (12, plus 6 and 4
+  for locks taken inside another one). Waiting for a lock holds none: it asks again every 10 to 300 ms, so
+  the order of arrival isn't guaranteed. (Changed 2026-12-15; before, 40 simultaneous requests from one
+  account could leave everyone waiting for about 10 seconds.)
+- One instance can open up to 42 connections.
 - Tests need a real Postgres (`offramp_test`).

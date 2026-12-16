@@ -189,6 +189,7 @@ async function authorizeDeposit(withdrawal: Withdrawal, deps: WithdrawalDeps) {
 
 /** Receives the user's signature, verifies it and sends it to the network from the treasury. */
 export async function submitDeposit(user: SessionUser, id: string, signature: Hex, deps: WithdrawalDeps) {
+  await getOwned(user, id); // before the lock: a made-up id is rejected without waiting
   return withLock(id, async () => {
     const w = await getOwned(user, id);
     if (w.status !== 'payout_created' || !w.authorization) {

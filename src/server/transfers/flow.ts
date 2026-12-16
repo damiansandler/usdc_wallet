@@ -205,10 +205,11 @@ export async function startTransfer(
  * twice: a transfer that is no longer `created` is returned as-is (updated against the chain).
  */
 export async function submitTransfer(sender: Sender, id: string, signature: Hex, deps: TransferDeps): Promise<Transfer> {
+  // Before the lock: a made-up id is rejected without waiting.
+  if ((await getTransfer(id))?.senderId !== sender.id) throw new TransferError('not_found', 'Transfer not found', 404);
   // Per-sender lock: serializes their transfers so the balance check sees earlier pending ones.
   return withAdvisoryLock(`transfer-submit:${sender.id}`, async () => {
-    const t = await getTransfer(id);
-    if (!t || t.senderId !== sender.id) throw new TransferError('not_found', 'Transfer not found', 404);
+    const t = (await getTransfer(id))!;
     if (t.status !== 'created') return advance(t, deps);
 
     if (t.expiresAt - MIN_VALIDITY_MS <= deps.now()) {
