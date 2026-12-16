@@ -65,6 +65,32 @@ an open-source way of taking software from idea to production with Claude Code a
 
 *Borrow* on Home is only a mock-up.
 
+## Where everything is
+
+| File | For |
+|---|---|
+| [docs/ai-workflow.md](docs/ai-workflow.md) | How AI agents built it: the cycle, a real case and what it missed |
+| [docs/product.md](docs/product.md) | The problem, the customer segments, the key decisions and the roadmap |
+| [docs/business.md](docs/business.md) | Flows, business rules, limits and glossary |
+| [docs/analytics/tracking-plan.md](docs/analytics/tracking-plan.md) | What will be measured: funnels, events and conventions (not built yet) |
+| [specs/](specs/README.md) | One folder per feature: spec, plan, build decisions and prototype |
+| [docs/adr/](docs/adr/) | Product and architecture decisions, one per file |
+| [ARCHITECTURE.md](ARCHITECTURE.md) | How the system works: money flows, treasury, sign-in, consistency |
+| [docs/providers/](docs/providers/) | One file per external provider |
+| [docs/runbooks/](docs/runbooks/) | What to do when something breaks |
+| [docs/status.md](docs/status.md) | What's done and what's pending |
+| [openapi.yaml](openapi.yaml) | API contract |
+| [AGENTS.md](AGENTS.md) · [CLAUDE.md](CLAUDE.md) | The rules the AI agent works under |
+
+And the code:
+
+| Folder | What's in it |
+|---|---|
+| [src/app/](src/app/) | The pages, and the API in [src/app/api/](src/app/api/) |
+| [src/components/](src/components/) | The screens: [home](src/components/home/), [money flows](src/components/flows/), [card](src/components/card/) and shared [ui](src/components/ui/) pieces |
+| [src/server/](src/server/) | The money logic, one folder per flow: [purchases](src/server/purchases/) (Add money), [transfers](src/server/transfers/) (USDC), [co-withdrawals](src/server/co-withdrawals/) (Colombia), [mx-withdrawals](src/server/mx-withdrawals/) (Mexico) and [cards](src/server/cards/). Each provider's code is in [providers](src/server/providers/) |
+| [tests/](tests/) | Named after what they test: `transfers.*`, `cards.*`, `screens.*` |
+
 ## How it works
 
 One Next.js app serves the screens and the API. Balances are read from the blockchain, and Postgres
@@ -177,22 +203,6 @@ endpoint, with its bodies and its error codes.
 
 </details>
 
-## Where everything is
-
-| File | For |
-|---|---|
-| [docs/ai-workflow.md](docs/ai-workflow.md) | How AI agents built it: the cycle, a real case and what it missed |
-| [docs/product.md](docs/product.md) | The problem, the customer segments, the key decisions and the roadmap |
-| [docs/business.md](docs/business.md) | Flows, business rules, limits and glossary |
-| [specs/](specs/) | One folder per feature: spec, plan, build decisions and prototype |
-| [docs/adr/](docs/adr/) | Product and architecture decisions, one per file |
-| [ARCHITECTURE.md](ARCHITECTURE.md) | How the system works: money flows, treasury, sign-in, consistency |
-| [docs/providers/](docs/providers/) | One file per external provider |
-| [docs/runbooks/](docs/runbooks/) | What to do when something breaks |
-| [docs/status.md](docs/status.md) | What's done and what's pending |
-| [openapi.yaml](openapi.yaml) | API contract |
-| [AGENTS.md](AGENTS.md) · [CLAUDE.md](CLAUDE.md) | The rules the AI agent works under |
-
 ## Known limits
 
 - Activity shows only the movements made by the app, not transfers from other wallets.
@@ -200,6 +210,3 @@ endpoint, with its bodies and its error codes.
 - If a transfer to Colombia fails after the deposit, the refund is manual.
 - The treasury key lives in an environment variable, which is acceptable only on a test network.
 - `/admin` doesn't list purchases, transfers or cash-outs.
-- `npm audit` reports known issues in packages that Privy's SDK brings in (mostly denial of service in `ws`
-  and `zod`). Its automatic fix goes back to an older Privy version, so it isn't applied; the app's own code
-  doesn't import those packages. Review them again before production.
