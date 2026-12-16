@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { RecipientKeyValidation } from '@/server/offramp/types';
 import { insertWithdrawal } from '@/server/co-withdrawals/store';
+import { RULES } from '@/server/rate-limit';
 import { breBWithdrawal } from './helpers';
 
 const session = vi.hoisted(() => ({
@@ -52,6 +53,18 @@ describe('POST /api/withdrawals/validate-key', () => {
     const res = await validateKey(post({ keyValue: '3009999999' }));
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ valid: false, reason: 'Key not found' });
+  });
+
+  it('is limited, because it returns the name of a third party; starting a cash-out counts too', async () => {
+    const before = session.user;
+    session.user = { ...before, id: `did:privy:${randomUUID()}` };
+    validation.result = { valid: true, holderName: 'Juan Pérez' } as RecipientKeyValidation;
+    for (let i = 0; i < RULES.lookup.max; i++) expect((await validateKey(post({ keyValue: `300${i}` }))).status).toBe(200);
+    const blocked = await validateKey(post({ keyValue: '3001234567' }));
+    expect(blocked.status).toBe(429);
+    expect(JSON.stringify(await blocked.json())).not.toContain('Juan');
+    expect((await start(post({ amountUsdc: '10', keyValue: '3001234567', idempotencyKey: randomUUID() }))).status).toBe(429);
+    session.user = before;
   });
 });
 

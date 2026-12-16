@@ -6,6 +6,7 @@ import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import type { DirectoryUser, TransferDeps } from '@/server/transfers/flow';
 import { typedDataFor, type TransferAuthorization } from '@/server/eip3009';
 import { insertWithdrawal } from '@/server/co-withdrawals/store';
+import { RULES } from '@/server/rate-limit';
 import { breBWithdrawal } from './helpers';
 
 const keys = vi.hoisted(() => ({ sender: '' as `0x${string}` }));
@@ -95,6 +96,24 @@ describe('USDC transfers API', () => {
     const addr = await lookup(post({ email: MARIA.walletAddress }));
     expect(addr.status).toBe(400);
     expect(await addr.json()).toMatchObject({ code: 'wallet_address_not_accepted' });
+  });
+
+  it('looking people up by email is limited: past the limit the directory is not asked, and sending counts too', async () => {
+    const asked = vi.fn(findMaria);
+    deps.directory.findByEmail = asked;
+    for (let i = 0; i < RULES.lookup.max; i++) expect((await lookup(post({ email: `someone${i}@example.com` }))).status).toBe(200);
+    expect(asked).toHaveBeenCalledTimes(RULES.lookup.max);
+
+    const blocked = await lookup(post({ email: MARIA.email }));
+    expect(blocked.status).toBe(429);
+    expect(Number(blocked.headers.get('retry-after'))).toBeGreaterThan(0);
+    expect(await blocked.json()).toMatchObject({ code: 'rate_limited', retryAt: expect.any(Number) });
+    // Starting a transfer also says whether an email is registered: it can't be the way around the limit.
+    expect((await createTransfer(post({ email: MARIA.email, amountUsdc: '5', idempotencyKey: randomUUID() }))).status).toBe(429);
+    expect(asked).toHaveBeenCalledTimes(RULES.lookup.max);
+
+    session.user = { ...session.user, id: `did:privy:${randomUUID()}` };
+    expect((await lookup(post({ email: MARIA.email }))).status).toBe(200);
   });
 
   it('C16: the server decides the destination and amount even if the client sends others', async () => {

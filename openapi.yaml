@@ -12,6 +12,10 @@ info:
     Every user route requires `Authorization: Bearer <Privy access token>`; without a valid one it answers
     `401` with `{ error }`. The admin (treasury) account gets `403` on the faucet's POST and on every
     purchase, transfer, cash-out and card route.
+
+    Every user route also answers `429` with `code: rate_limited`, `retryAt` (ms) and a `Retry-After` header
+    above 600 requests per minute. The routes that reveal something about another person (an email's account,
+    a Bre-B key's holder) share a lower limit: 30 per user every 10 minutes.
 servers:
   - url: http://localhost:3010
   - url: https://usdcwallet-testnet.up.railway.app
@@ -29,6 +33,11 @@ components:
     WalletNotReady:
       description: The user's Privy wallet isn't ready yet (code `invalid_request`)
       content: { application/json: { schema: { $ref: '#/components/schemas/TransferError' } } }
+    RateLimited:
+      description: 'Too many lookups (rate_limited): 30 per user every 10 minutes. This request started nothing'
+      headers:
+        Retry-After: { description: Seconds to wait, schema: { type: integer } }
+      content: { application/json: { schema: { $ref: '#/components/schemas/RateLimitError' } } }
   securitySchemes:
     privy:
       type: http
@@ -40,6 +49,13 @@ components:
       properties:
         error: { type: string }
         code: { type: string }
+    RateLimitError:
+      type: object
+      required: [error, code, retryAt]
+      properties:
+        error: { type: string }
+        code: { type: string, enum: [rate_limited] }
+        retryAt: { type: integer, description: When to try again (ms since epoch) }
     Fees:
       type: object
       description: Coinflow fees, in USD with 2 decimals (string). Paid by the user.
@@ -692,6 +708,7 @@ paths:
         '400': { description: Invalid email or wallet address, content: { application/json: { schema: { $ref: '#/components/schemas/TransferError' } } } }
         '403': { description: Admin account }
         '409': { $ref: '#/components/responses/WalletNotReady' }
+        '429': { $ref: '#/components/responses/RateLimited' }
 
   /api/transfers/limits:
     get:
@@ -735,7 +752,7 @@ paths:
         '403': { description: Admin account }
         '409': { description: 'The key was already used with other details (idempotency_conflict) or the Privy wallet isn''t ready (invalid_request)', content: { application/json: { schema: { $ref: '#/components/schemas/TransferError' } } } }
         '422': { description: 'Recipient not registered, self or admin; insufficient balance (balanceUsdc)', content: { application/json: { schema: { $ref: '#/components/schemas/TransferError' } } } }
-        '429': { description: 'Over the 24 h maximum (daily_limit, with remainingUsdc and retryAt)', content: { application/json: { schema: { $ref: '#/components/schemas/TransferError' } } } }
+        '429': { description: 'Over the 24 h maximum (daily_limit, with remainingUsdc and retryAt), or too many lookups (rate_limited, with retryAt)', content: { application/json: { schema: { oneOf: [{ $ref: '#/components/schemas/TransferError' }, { $ref: '#/components/schemas/RateLimitError' }] } } } }
 
   /api/transfers/{id}:
     get:
@@ -802,6 +819,7 @@ paths:
         '400': { description: Missing keyValue, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
         '403': { description: Admin account }
         '409': { description: 'The Privy wallet isn''t ready (invalid_state)', content: { application/json: { schema: { $ref: '#/components/schemas/WithdrawalError' } } } }
+        '429': { $ref: '#/components/responses/RateLimited' }
 
   /api/withdrawals/quote:
     post:
@@ -864,6 +882,7 @@ paths:
         '403': { description: Admin account }
         '409': { description: 'The Privy wallet isn''t ready (invalid_state), or the key was used with other details (idempotency_conflict)', content: { application/json: { schema: { $ref: '#/components/schemas/WithdrawalError' } } } }
         '422': { description: 'The provider rejected the payout (provider_rejected); the cash-out is failed and nothing moved', content: { application/json: { schema: { $ref: '#/components/schemas/WithdrawalError' } } } }
+        '429': { $ref: '#/components/responses/RateLimited' }
         '503': { description: 'No quote available (quote_unavailable); nothing created', content: { application/json: { schema: { $ref: '#/components/schemas/WithdrawalError' } } } }
 
   /api/withdrawals/{id}:

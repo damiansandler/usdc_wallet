@@ -75,7 +75,7 @@ plan shows that tab (*not verified for this project*). It doesn't replace the du
 
 ### 3b. If the database has no public URL (or `pg_dump` is too old): JSON export
 Used on 2026-11-23 (Trial plan, no public URL, server on Postgres 18). In the Postgres service's *Data* tab, run a
-read-only query that returns every table as one JSON document (add any new table to the list):
+read-only query that returns every table as one JSON document (add any new table to the list; `rate_limits` is left out on purpose, it only holds request counters):
 ```sql
 SELECT json_build_object('exported_at', now(), 'tables', json_build_object(
   'schema_migrations', (SELECT coalesce(json_agg(t ORDER BY name), '[]'::json) FROM schema_migrations t),
